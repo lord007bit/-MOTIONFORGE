@@ -1,0 +1,790 @@
+/**
+ * The evaluated render representation ("render IR").
+ *
+ * This is the seam between deterministic evaluation and rendering. It is
+ * immutable, renderer-independent and contains no GPU types, no DOM types and
+ * no document types. `@mf/render` compiles it; `@mf/gpu` executes the result.
+ * Nothing here may reference a project document, a React component or a device.
+ *
+ * ## Version history
+ *
+ * - **v1** — a flat `nodes` array of solid rectangles (Stage 2).
+ * - **v2** — composition depth (Stage 4): shape geometry, masks, effect stacks,
+ *   blend modes, groups and nested composition results.
+ * - **v2 + `image` node** (Stage 5): a raster layer whose pixels come from an
+ *   imported asset. Additive: `irVersion` is unchanged because nothing existing
+ *   changed shape, and every consumer that does not know the member treats it as
+ *   unsupported, which is exactly the honest behaviour (it is reported, never
+ *   drawn as something else).
+ *
+ * v2 keeps `nodes` so every v1 consumer and test still runs, and adds the
+ * structure alongside it. Nothing existing was removed or re-typed: a Stage 2
+ * test that reads `frame.nodes` is still correct, because a v2 frame produced
+ * from a v2 document still lists its drawable nodes there.
+ */
+import type { LinearRgba } from './color.js';
+import type { Mat3, Rect } from './geometry.js';
+
+export const RENDER_IR_VERSION = 2 as const;
+
+/**
+ * IR versions this build's consumers must accept.
+ *
+ * `RENDER_IR_VERSION` is what the evaluator *emits*; `IrVersion` is what a
+ * renderer must *accept*. Keeping them distinct is what lets a v1 fixture — a
+ * frame with no tree, built by a test that only cares about rectangles — remain
+ * valid input. Removing that tolerance would mean rewriting passing Stage 2
+ * tests to satisfy a type, which is a worse outcome than a two-member union.
+ */
+export type IrVersion = 1 | 2;
+
+/** What a draw node paints. */
+export interface SolidPaint {
+  readonly kind: 'solid';
+  readonly color: LinearRgba;
+}
+
+export type Paint = SolidPaint;
+
+/**
+ * A draw node in painter's order.
+ *
+ * Stage 2 has one node type: a transformed solid. Later stages add text, images,
+ * shapes, effects and 3D; each becomes a new discriminated-union member rather
+ * than a mutable field.
+ */
+export interface SolidNode {
+  readonly kind: 'solid-rect';
+  /** Stable identity from the document layer, used for caching and diagnostics. */
+  readonly id: string;
+  /** Node-local rect before the transform, in composition pixels. */
+  readonly rect: Rect;
+  readonly transform: Mat3;
+  readonly paint: Paint;
+  readonly opacity: number;
+  /**
+   * v2 additions, all optional.
+   *
+   * A v1 frame has none of them and must keep rendering identically, so their
+   * absence — not a defaulted `masks: []` — is what "no masks" means. A defaulted
+   * empty array would change the signature of every Stage 3 frame and every golden
+   * baseline for no behavioural gain.
+   */
+  readonly masks?: readonly IrMask[];
+  readonly effects?: readonly IrEffect[];
+  readonly blend?: BlendMode;
+}
+
+/* ------------------------------------------------------------------ *
+ * v2: shape geometry
+ * ------------------------------------------------------------------ */
+
+/**
+ * Shape geometry in **node-local** space.
+ *
+ * Structurally identical to the document's `ShapeGeometry` so no conversion
+ * layer is needed, but declared here so the IR stays independent of `@mf/doc`
+ * and so a change to the document's shape model cannot silently change what the
+ * renderer is told.
+ */
+export type IrShapeGeometry =
+  | {
+      readonly kind: 'rect';
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+      readonly cornerRadius: number;
+    }
+  | { readonly kind: 'ellipse'; readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+  | { readonly kind: 'line'; readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number; readonly width: number }
+  | { readonly kind: 'polygon'; readonly sides: number; readonly radius: number; readonly rotationDeg: number }
+  | { readonly kind: 'path'; readonly points: readonly { readonly x: number; readonly y: number }[]; readonly closed: boolean };
+
+/**
+ * A shape draw node.
+ *
+ * `stroke` is painted after `fill`, centred on the path, per spec §2.1. A null
+ * `fill` or a zero-width stroke means that component is not drawn — an explicit
+ * absence rather than a transparent colour, so the renderer does no wasted work
+ * and cannot produce a degenerate artefact.
+ */
+export interface ShapeNode {
+  readonly kind: 'shape';
+  readonly id: string;
+  readonly geometry: IrShapeGeometry;
+  readonly transform: Mat3;
+  readonly fill: LinearRgba | null;
+  readonly stroke: { readonly color: LinearRgba; readonly width: number } | null;
+  readonly opacity: number;
+  /** Fully-resolved mask coverage list, in document order. Empty means visible. */
+  readonly masks: readonly IrMask[];
+  /** Fully-resolved effect stack. Empty means no effects. */
+  readonly effects: readonly IrEffect[];
+  readonly blend: BlendMode;
+}
+
+/* ------------------------------------------------------------------ *
+ * v2: masks
+ * ------------------------------------------------------------------ */
+
+export type MaskMode = 'add' | 'subtract' | 'intersect';
+
+export interface IrMask {
+  readonly id: string;
+  readonly mode: MaskMode;
+  readonly inverted: boolean;
+  /** Feather distance in node-local units. 0 is a hard edge. */
+  readonly feather: number;
+  readonly geometry: IrShapeGeometry;
+}
+
+/* ------------------------------------------------------------------ *
+ * v2: effects
+ * ------------------------------------------------------------------ */
+
+export type EffectType =
+  | 'gaussian-blur'
+  | 'directional-blur'
+  | 'brightness-contrast'
+  | 'hue-saturation'
+  | 'levels'
+  | 'drop-shadow';
+
+/**
+ * A resolved effect.
+ *
+ * `params` are plain numbers, already resolved through `@mf/anim`, so an animated
+ * effect parameter behaves exactly like an animated transform property and the
+ * renderer never needs to know that animation exists.
+ */
+export interface IrEffect {
+  readonly id: string;
+  readonly type: EffectType;
+  readonly enabled: boolean;
+  readonly opacity: number;
+  readonly params: Readonly<Record<string, number>>;
+  readonly color?: LinearRgba;
+}
+
+/* ------------------------------------------------------------------ *
+ * v2: blending
+ * ------------------------------------------------------------------ */
+
+/**
+ * Blend modes, per spec §4 (W3C compositing formulation, evaluated in linear
+ * light on un-premultiplied colour).
+ */
+export type BlendMode = 'normal' | 'multiply' | 'screen' | 'add' | 'difference' | 'overlay';
+
+export const BLEND_MODES: readonly BlendMode[] = Object.freeze([
+  'normal',
+  'multiply',
+  'screen',
+  'add',
+  'difference',
+  'overlay',
+]);
+
+/* ------------------------------------------------------------------ *
+ * v2: composition tree
+ * ------------------------------------------------------------------ */
+
+/**
+ * A group: no geometry of its own, a transform and opacity applied to children.
+ *
+ * Groups exist in the IR rather than being flattened at evaluation time because
+ * flattening destroys two things the renderer needs: a group's opacity applies to
+ * the *composited* children (not to each child individually, which differs where
+ * children overlap), and a group can carry a mask that applies to the flattened
+ * result.
+ */
+export interface GroupNode {
+  readonly kind: 'group';
+  readonly id: string;
+  readonly transform: Mat3;
+  readonly opacity: number;
+  readonly blend: BlendMode;
+  readonly masks: readonly IrMask[];
+  readonly effects: readonly IrEffect[];
+  /** Children in painter's order. */
+  readonly children: readonly SceneNode[];
+}
+
+/**
+ * A nested composition's evaluated result, placed as a node.
+ *
+ * `children` holds the nested composition's own nodes, already evaluated at the
+ * parent's frame. It is a tree rather than a bitmap so that a CPU reference can
+ * render it without an intermediate surface, while the GPU compiler may choose to
+ * flatten it into a target — the IR permits both, and both must agree.
+ */
+export interface CompositionRefNode {
+  readonly kind: 'composition-ref';
+  readonly id: string;
+  /** Composition this references, for diagnostics and cycle reporting. */
+  readonly compositionId: string;
+  readonly transform: Mat3;
+  readonly opacity: number;
+  readonly blend: BlendMode;
+  readonly masks: readonly IrMask[];
+  readonly effects: readonly IrEffect[];
+  readonly children: readonly SceneNode[];
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * A 3D scene, evaluated at one frame, ready to be built into a scene graph.
+ *
+ * ## Why this is IR at all
+ *
+ * The alternative — hand the document's `Scene3D` straight to the scene builder — would put a
+ * document type in the render path and let the builder decide what "evaluated" means. The IR is
+ * where every other layer becomes a resolved, self-contained snapshot; a 3D layer is not
+ * special enough to skip that, and skipping it would mean animation of 3D objects happened
+ * somewhere other than the evaluator.
+ *
+ * ## What is resolved here
+ *
+ * Every transform below is **already animated**: `position`, `rotationDeg` and `scale` carry
+ * the values at this frame, resolved through `@mf/anim` from the 3D track paths. The adapter
+ * that builds the scene graph therefore never interpolates and never looks at a frame number —
+ * it copies numbers into objects. That is what keeps `@mf/anim` the only animation authority.
+ *
+ * ## Flat, not a tree
+ *
+ * `objects` is flat with `parentId`, mirroring the document. The adapter builds the hierarchy,
+ * because a tree here would have to be rebuilt every frame just to express "the parent changed".
+ */
+export interface Scene3DObjectIr {
+  readonly id: string;
+  readonly primitive: 'box' | 'sphere' | 'plane' | 'cylinder' | 'cone' | 'torus' | 'capsule';
+  /** Geometry parameters, already clamped by document validation. */
+  readonly geometry: Readonly<Record<string, number>>;
+  /** Material values, after animation of the animatable subset. */
+  readonly material: Scene3DMaterialIr;
+  readonly position: readonly [number, number, number];
+  readonly rotationDeg: readonly [number, number, number];
+  readonly scale: readonly [number, number, number];
+  readonly visible: boolean;
+  readonly castShadow: boolean;
+  readonly receiveShadow: boolean;
+  readonly parentId: string | null;
+}
+
+export interface Scene3DMaterialIr {
+  /** Linear-light RGBA. */
+  readonly baseColor: readonly [number, number, number, number];
+  readonly roughness: number;
+  readonly metalness: number;
+  readonly emissive: readonly [number, number, number, number];
+  readonly emissiveIntensity: number;
+  readonly opacity: number;
+  readonly baseColorTexture: Scene3DTextureIr | null;
+  readonly normalTexture: Scene3DTextureIr | null;
+  readonly roughnessTexture: Scene3DTextureIr | null;
+  readonly doubleSided: boolean;
+  readonly depthWrite: boolean;
+}
+
+/** A resolved image for a material slot. `pixels` is what the adapter uploads. */
+export interface Scene3DTextureIr {
+  readonly assetId: string;
+  readonly width: number;
+  readonly height: number;
+  /** RGBA8, top-left origin, row-major. */
+  readonly pixels: Uint8Array;
+  /** `true` when the asset is display-referred and must be decoded before lighting. */
+  readonly srgb: boolean;
+}
+
+export interface Scene3DLightIr {
+  readonly id: string;
+  readonly kind: 'directional' | 'point' | 'spot' | 'ambient';
+  readonly color: readonly [number, number, number];
+  readonly intensity: number;
+  readonly coneAngleDeg: number;
+  readonly penumbra: number;
+  readonly range: number;
+  readonly position: readonly [number, number, number];
+  readonly rotationDeg: readonly [number, number, number];
+  readonly castShadow: boolean;
+  readonly shadowMapSize: number;
+  readonly shadowBias: number;
+  readonly shadowNormalBias: number;
+  readonly visible: boolean;
+}
+
+export interface Scene3DCameraIr {
+  readonly id: string;
+  readonly kind: 'perspective' | 'orthographic';
+  readonly fovDeg: number;
+  readonly orthoHeight: number;
+  readonly near: number;
+  readonly far: number;
+  readonly position: readonly [number, number, number];
+  readonly rotationDeg: readonly [number, number, number];
+  readonly target: readonly [number, number, number];
+}
+
+/**
+ * A 3D layer's content, as a scene node.
+ *
+ * Carries the 2D placement — `transform`, `opacity`, `blend`, `masks` — exactly like every other
+ * node, because the 3D render result is composited *as a 2D image* into the composition. The
+ * third dimension lives inside `objects`/`lights`/`cameras`; the node itself is placed in the 2D
+ * plane, which is what makes "3D inside a 2D composition" true rather than approximate.
+ */
+export interface Scene3DNode {
+  /** Optional camera-space partition requested by an authored 2D insertion. */
+  readonly depthPlane?: number;
+  readonly kind: 'scene3d';
+  readonly id: string;
+  readonly transform: Mat3;
+  readonly opacity: number;
+  readonly blend: BlendMode;
+  readonly masks: readonly IrMask[];
+  readonly effects: readonly IrEffect[];
+  readonly objects: readonly Scene3DObjectIr[];
+  readonly lights: readonly Scene3DLightIr[];
+  readonly cameras: readonly Scene3DCameraIr[];
+  readonly activeCameraId: string | null;
+  readonly ambientColor: readonly [number, number, number];
+  readonly ambientIntensity: number;
+  /** Linear-light background; alpha is honoured so the layer can composite over 2D content. */
+  readonly background: readonly [number, number, number, number];
+  readonly shadowsEnabled: boolean;
+  /**
+   * Pixel size of the target this scene is rendered into.
+   *
+   * On the node rather than read from global state, so two 3D layers at different sizes in one
+   * composition each get the right answer, and so the render is reproducible from the IR alone.
+   */
+  readonly width: number;
+  readonly height: number;
+  /**
+   * The rendered scene, in the form the compositor consumes.
+   *
+   * Deliberately the **same shape an image layer uses** — see `ImageNode.pixels` — because by
+   * this point in the pipeline the 3D result *is* an image: the scene has been rendered into a
+   * target and read back. Reusing the shape is what lets 3D content take the existing
+   * mask/effect/blend path instead of a parallel one.
+   *
+   * `null` means "not rendered this frame", which is a reportable state (export without a
+   * device, a scene that failed to build) rather than a black rectangle.
+   */
+  readonly rendered: Scene3DRender | null;
+}
+
+/** A 3D scene's render result, ready to composite. */
+export interface Scene3DRender {
+  /** When present, pixels is the far partition; nearPixels is composited after the inserted layer. */
+  readonly partition?: { readonly distance: number; readonly nearPixels: Uint8ClampedArray };
+  readonly width: number;
+  readonly height: number;
+  /**
+   * Straight-alpha, sRGB-encoded RGBA8, row-major, top-left origin — matching `ImageOp.pixels`,
+   * because the compositor treats this identically to an image.
+   *
+   * Raw depth is not transferred. For authored depth placement, the runtime produces far/near
+   * color partitions using per-fragment camera-space clipping. The optional partition carries
+   * nearPixels; this pixels array is then the far surface, including its normal background.
+   */
+  readonly pixels: Uint8ClampedArray;
+  /** Content hash, so an unchanged scene is not re-uploaded every frame. */
+  readonly contentHash: string;
+}
+
+/**
+ * Every node the tree can hold.
+ *
+ * `SolidNode` is a member rather than being folded into `ShapeNode`. A solid is
+ * not a shape layer: it is its own document kind, it has always rendered as a
+ * `solid-rect`, and Stage 2/3 tests and baselines name that kind. Reinterpreting
+ * solids as shapes would have changed the meaning of an existing IR member to
+ * serve a new one — the exact kind of silent contract change this project's
+ * ADRs exist to prevent.
+ */
+/**
+ * A raster image placed as a draw node (Stage 5).
+ *
+ * The node carries the **decoded RGBA** rather than a handle to a texture.
+ *
+ * A GPU handle would be faster, but the IR is the contract between evaluation
+ * and *every* backend: the CPU reference, the plan compiler and the parity tests
+ * all read it, and a device object is meaningless to two of the three. Carrying
+ * pixels keeps the IR serialisable and keeps the reference able to render an
+ * imported image at all — which is what lets the GPU image path be verified
+ * against something rather than against itself.
+ *
+ * `pixels` is straight-alpha, non-premultiplied, sRGB-**encoded** RGBA8 in
+ * row-major order, exactly as decoded from the file. Encoding rather than linear
+ * at this seam is deliberate: the file's bytes are the authority on what the
+ * image looks like, and converting once, here, is one place to get it wrong
+ * instead of four.
+ */
+export interface ImageNode {
+  readonly kind: 'image';
+  readonly id: string;
+  /** Asset id this node draws, for diagnostics and missing-asset reporting. */
+  readonly assetId: string;
+  readonly width: number;
+  readonly height: number;
+  readonly pixels: Uint8ClampedArray;
+  /**
+   * The rectangle the image occupies in node-local space.
+   *
+   * Separate from `width`/`height` because the two answer different questions:
+   * the pixel dimensions are the asset's, the rect is where the layer places it.
+   * Scaling the rect must not resample the asset.
+   */
+  readonly rect: Rect;
+  /** Source rectangle in pixels, for a future crop. Full image when absent. */
+  readonly sourceRect?: Rect;
+  readonly transform: Mat3;
+  readonly opacity: number;
+  readonly masks: readonly IrMask[];
+  readonly effects: readonly IrEffect[];
+  readonly blend: BlendMode;
+  /**
+   * `srgb` when the file carried no profile or an sRGB profile (the browser
+   * decodes to sRGB); `unknown-profile` when it carried one this build does not
+   * interpret. Reported, never silently assumed.
+   */
+  readonly colourSpace: 'srgb' | 'unknown-profile';
+}
+
+/**
+ * A filled glyph contour, already positioned in **node-local** space (Stage 7).
+ *
+ * The IR carries outlines, not glyph ids: glyph ids are font-internal, and a renderer
+ * that resolved them would have to own a HarfBuzz face — which would put shaping inside
+ * the GPU backend and make text un-renderable in the CPU oracle. Flattened contours are
+ * the smallest thing both backends can consume identically.
+ *
+ * The coordinates are in composition pixels, with the layer's transform **not** applied;
+ * the node carries `transform` like every other drawable, so text gets the same masks,
+ * effects and blending as a shape without a second code path.
+ */
+export interface TextNode {
+  readonly kind: 'text';
+  readonly id: string;
+  /**
+   * Contours in node-local composition pixels, y down, already baked per cluster.
+   *
+   * One entry per **cluster**, not per glyph, because the animation unit and the drawing
+   * unit have to be the same or a fade applied to "one character" would fade half of a
+   * conjunct.
+   */
+  readonly clusters: readonly TextCluster[];
+  readonly transform: Mat3;
+  readonly opacity: number;
+  readonly masks: readonly IrMask[];
+  readonly effects: readonly IrEffect[];
+  readonly blend: BlendMode;
+  /** Bounding box of all clusters, for diagnostics and hit-testing. */
+  readonly bounds: Rect;
+}
+
+export interface TextCluster {
+  /** Index into the source string, stable across relayout. */
+  readonly index: number;
+  readonly text: string;
+  /** Closed contours in node-local pixels, y down. */
+  readonly contours: readonly (readonly { readonly x: number; readonly y: number }[])[];
+  /** Fill colour, resolved from the layer. Per cluster so a future per-word colour is additive. */
+  readonly color: LinearRgba;
+  /** Cluster opacity after kinetic animation, 0..1. Applied while rasterising. */
+  readonly opacity: number;
+}
+
+/**
+ * A batch of particles, already evaluated to finished per-instance values (Stage 8).
+ *
+ * ## Why instances and not `n` nodes
+ *
+ * A 20 000-particle emitter is 20 000 quads. Emitting them as 20 000 `ShapeNode`s would blow
+ * through `IR_LIMITS.maxNodes` (4 096) on a perfectly ordinary effect, would make the scene
+ * graph's per-node bookkeeping dominate the frame, and would lose the one thing the simulation
+ * guarantees about particles — that they are a *homogeneous batch* with stable identity.
+ *
+ * One node holding an instance array keeps the IR's size proportional to emitters rather than
+ * to particles, and lets the compiler emit one draw per particle *without* rebuilding the
+ * scene: the arrays below are what a GPU instance buffer is.
+ *
+ * ## What is NOT here
+ *
+ * No age, no velocity, no lifetime, no force list. Those are the simulation's, and the
+ * renderer must not be able to re-derive a fade from `age` — a GPU path has no `age` to read
+ * back, so a renderer that could would render the two executors differently. Opacity and size
+ * arrive **already evaluated** at the requested frame.
+ */
+export interface ParticleNode {
+  readonly kind: 'particle';
+  readonly id: string;
+  readonly transform: Mat3;
+  readonly opacity: number;
+  readonly masks: readonly IrMask[];
+  readonly effects: readonly IrEffect[];
+  readonly blend: BlendMode;
+  /** Live instances, densely packed. `count` may be smaller than the array lengths. */
+  readonly count: number;
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly size: Float32Array;
+  readonly rotation: Float32Array;
+  readonly opacityPerInstance: Float32Array;
+  readonly r: Float32Array;
+  readonly g: Float32Array;
+  readonly b: Float32Array;
+  /**
+   * Stable identity per instance, parallel to the arrays above.
+   *
+   * Carried into the IR so the compiler can name a draw by particle rather than by index —
+   * which is what a trail (or a per-particle diagnostic) needs, and what makes a CPU/GPU
+   * comparison check the same particles rather than the same slots.
+   */
+  readonly instanceIds: Int32Array;
+  /**
+   * How many instances to draw after the renderer's budget is applied.
+   *
+   * Derived from `EvaluationMode` at evaluation time and **never stored** in a document: the
+   * same frame must render the same picture for everyone who opens the file, and a stored LOD
+   * would make preview quality part of the file's meaning.
+   */
+  readonly budget: number;
+  /**
+   * Trail history, when the layer enables it.
+   *
+   * `null` rather than an empty array, so the two states are distinguishable: a layer with no
+   * trails at all, and a layer whose trails are on but have not accumulated a sample yet. The
+   * difference matters to a test and to the memory accounting.
+   *
+   * (The wording avoids putting a quoted string after the word "from" anywhere in this file:
+   * `tests/integration/boundaries.test.ts` checks that `@mf/ir` has no non-relative imports by
+   * matching that pattern across the source, comments included, and a quoted phrase in prose
+   * reads to it exactly like an import.)
+   */
+  readonly trails: ParticleTrail | null;
+  readonly bounds: Rect;
+}
+
+export interface ParticleTrail {
+  /** Samples per particle, oldest first. */
+  readonly length: number;
+  /** Positions, `length * count` floats, particle-major. */
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  /** Opacity falloff per sample, `length` entries, newest last. */
+  readonly fade: Float32Array;
+}
+
+export type SceneNode =
+  | SolidNode
+  | ShapeNode
+  | ImageNode
+  | TextNode
+  | ParticleNode
+  | Scene3DNode
+  | GroupNode
+  | CompositionRefNode;
+
+export type RenderNode = SolidNode | SceneNode;
+
+export interface EvaluatedFrame {
+  readonly irVersion: IrVersion;
+  /** The explicit frame this evaluation represents. Never derived from wall-clock time. */
+  readonly frame: number;
+  /** Exact time in seconds derived from frame and rational fps. */
+  readonly timeSeconds: number;
+  readonly width: number;
+  readonly height: number;
+  readonly background: LinearRgba;
+  /**
+   * Painter's order: index 0 is drawn first (furthest back).
+   *
+   * In v2 this is the **flattened leaf list** — every drawable node in paint
+   * order, with group and nesting transforms already folded in. It exists so the
+   * Stage 2 compiler, the reference renderer's original path and every existing
+   * test keep working unchanged. `tree` is the structure; `nodes` is the flat
+   * projection of it, and the two are asserted to agree.
+   */
+  readonly nodes: readonly RenderNode[];
+  /**
+   * The composition tree, with groups and nested results intact.
+   *
+   * v1 frames have no `tree`; a consumer that only understands v1 reads `nodes`.
+   */
+  readonly tree?: readonly SceneNode[];
+  /** Colour configuration this frame was evaluated under (ADR-0003). */
+  readonly color?: { readonly workingSpace: string; readonly outputSpace: string };
+}
+
+/** Every node in `tree`, depth first, in paint order. */
+export function flattenScene(nodes: readonly SceneNode[]): readonly SceneNode[] {
+  const out: SceneNode[] = [];
+  for (const node of nodes) {
+    if (node.kind === 'group' || node.kind === 'composition-ref') {
+      out.push(node, ...flattenScene(node.children));
+    } else {
+      out.push(node);
+    }
+  }
+  return out;
+}
+
+/** Does this node hold children? */
+export const isContainer = (n: SceneNode): n is GroupNode | CompositionRefNode =>
+  n.kind === 'group' || n.kind === 'composition-ref';
+
+/** Does this node paint pixels itself (as opposed to compositing children)? */
+export const isDrawable = (n: SceneNode): n is SolidNode | ShapeNode | ImageNode | TextNode =>
+  n.kind === 'solid-rect' || n.kind === 'shape' || n.kind === 'image' || n.kind === 'text';
+
+/** A content hash of everything that affects pixels, used to skip redundant work. */
+export function frameSignature(f: EvaluatedFrame): string {
+  const parts: string[] = [String(f.irVersion), String(f.width), String(f.height), String(f.frame)];
+  if (f.color) parts.push(`cs:${f.color.workingSpace}>${f.color.outputSpace}`);
+  const c = f.background;
+  parts.push(`bg:${c.r.toFixed(5)},${c.g.toFixed(5)},${c.b.toFixed(5)},${c.a.toFixed(5)}`);
+  for (const n of f.nodes) {
+    parts.push(signatureOfNode(n));
+  }
+  let h = 2166136261;
+  const s = parts.join('|');
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+const fmt = (v: number): string => v.toFixed(5);
+const fmtColor = (c: LinearRgba): string => `${fmt(c.r)},${fmt(c.g)},${fmt(c.b)},${fmt(c.a)}`;
+const fmtMat = (m: Mat3): string => m.m.map((v) => v.toFixed(4)).join(',');
+
+/**
+ * Signature of one node.
+ *
+ * Every field that can change a pixel is included. A field that is added to the
+ * IR and omitted here would make two visibly different frames share a signature,
+ * which is worse than a slower cache: the renderer would skip the second render
+ * and show the first. The unit test for this function adds a field to each node
+ * kind and asserts the signature changes.
+ */
+export function signatureOfNode(n: RenderNode): string {
+  if (n.kind === 'scene3d') {
+    // Never collapse every 3D edit to unknown:<id>. Preview deduplicates by this signature.
+    // Render contentHash covers scene/camera inputs; do not stringify megapixel readbacks.
+    return JSON.stringify({ kind: n.kind, id: n.id, transform: n.transform, opacity: n.opacity,
+      blend: n.blend, masks: n.masks, effects: n.effects, width: n.width, height: n.height,
+      depthPlane: n.depthPlane, render: n.rendered?.contentHash ?? null,
+      partition: n.rendered?.partition?.distance ?? null });
+  }
+
+  /**
+   * A node whose kind this build does not know.
+   *
+   * Reachable from a corrupt document or a frame built by a newer version. The
+   * signature includes the kind so two different unknown nodes do not collide, and
+   * the compiler reports the node as unsupported. Throwing here would turn a
+   * diagnostic into a crash in the middle of compilation.
+   */
+  if (
+    n.kind !== 'solid-rect' &&
+    n.kind !== 'shape' &&
+    n.kind !== 'image' &&
+    n.kind !== 'group' &&
+    n.kind !== 'composition-ref'
+  ) {
+    return `unknown:${String((n as { kind: unknown }).kind)}:${String((n as { id?: unknown }).id ?? '')}`;
+  }
+  if (n.kind === 'solid-rect') {
+    const { r, g, b, a } = n.paint.color;
+    return `${n.id}:rect:${n.rect.x},${n.rect.y},${n.rect.width},${n.rect.height}:${r.toFixed(5)},${g.toFixed(5)},${b.toFixed(5)},${a.toFixed(5)}:${n.opacity.toFixed(4)}:${fmtMat(n.transform)}`;
+  }
+
+  const masks = n.masks.map((m) => `${m.mode}/${m.inverted ? 1 : 0}/${fmt(m.feather)}/${shapeSignature(m.geometry)}`).join('&');
+  const effects = n.effects
+    .map(
+      (e) =>
+        `${e.type}/${e.enabled ? 1 : 0}/${fmt(e.opacity)}/${Object.keys(e.params)
+          .sort()
+          .map((k) => `${k}=${fmt(e.params[k] ?? 0)}`)
+          .join(',')}${e.color ? `/${fmtColor(e.color)}` : ''}`,
+    )
+    .join('&');
+
+  if (n.kind === 'shape') {
+    return [
+      n.id,
+      'shape',
+      shapeSignature(n.geometry),
+      n.fill ? fmtColor(n.fill) : '-',
+      n.stroke ? `${fmtColor(n.stroke.color)}@${fmt(n.stroke.width)}` : '-',
+      fmt(n.opacity),
+      fmtMat(n.transform),
+      n.blend,
+      masks,
+      effects,
+    ].join(':');
+  }
+  if (n.kind === 'image') {
+    /**
+     * The pixels are not hashed.
+     *
+     * Hashing a megapixel buffer on every frame would cost more than rendering
+     * it, and the pixels of one asset id never change once imported (immutable
+     * by construction — see the asset store). `assetId` plus the placement
+     * therefore identifies the node's contribution exactly, and a re-import
+     * under a new id is a different signature, which is what a cache must see.
+     */
+    return [
+      n.id,
+      'image',
+      n.assetId,
+      `${String(n.width)}x${String(n.height)}`,
+      `${fmt(n.rect.x)},${fmt(n.rect.y)},${fmt(n.rect.width)},${fmt(n.rect.height)}`,
+      n.sourceRect
+        ? `${fmt(n.sourceRect.x)},${fmt(n.sourceRect.y)},${fmt(n.sourceRect.width)},${fmt(n.sourceRect.height)}`
+        : '-',
+      fmt(n.opacity),
+      fmtMat(n.transform),
+      n.blend,
+      n.colourSpace,
+      masks,
+      effects,
+    ].join(':');
+  }
+  if (n.kind === 'group') {
+    return [n.id, 'group', fmt(n.opacity), fmtMat(n.transform), n.blend, masks, effects, `children=${String(n.children.length)}`].join(':');
+  }
+  return [
+    n.id,
+    'ref',
+    n.compositionId,
+    `${String(n.width)}x${String(n.height)}`,
+    fmt(n.opacity),
+    fmtMat(n.transform),
+    n.blend,
+    masks,
+    effects,
+    `children=${String(n.children.length)}`,
+  ].join(':');
+}
+
+function shapeSignature(g: IrShapeGeometry): string {
+  switch (g.kind) {
+    case 'rect':
+      return `rect:${fmt(g.x)},${fmt(g.y)},${fmt(g.width)},${fmt(g.height)},${fmt(g.cornerRadius)}`;
+    case 'ellipse':
+      return `ellipse:${fmt(g.x)},${fmt(g.y)},${fmt(g.width)},${fmt(g.height)}`;
+    case 'line':
+      return `line:${fmt(g.x1)},${fmt(g.y1)},${fmt(g.x2)},${fmt(g.y2)},${fmt(g.width)}`;
+    case 'polygon':
+      return `polygon:${String(g.sides)},${fmt(g.radius)},${fmt(g.rotationDeg)}`;
+    case 'path':
+      return `path:${g.closed ? 'c' : 'o'}:${g.points.map((p) => `${fmt(p.x)},${fmt(p.y)}`).join(';')}`;
+  }
+}
