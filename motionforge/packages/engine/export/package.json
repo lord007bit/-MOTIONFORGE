@@ -1,0 +1,20 @@
+{
+  "name": "@mf/export",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./webm": "./src/webm.ts",
+    "./webm-read": "./src/webm-read.ts",
+    "./ebml": "./src/ebml.ts",
+    "./buffer": "./src/buffer.ts"
+  },
+  "dependencies": {
+    "@mf/core": "workspace:*",
+    "@mf/ir": "workspace:*",
+    "@mf/doc": "workspace:*",
+    "@mf/eval": "workspace:*",
+    "@mf/render": "workspace:*"
+  }
+}
