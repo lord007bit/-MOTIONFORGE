@@ -1,0 +1,13 @@
+{
+  "name": "@mf/scene3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@mf/core": "workspace:*",
+    "@mf/ir": "workspace:*",
+    "@mf/doc": "workspace:*",
+    "three": "^0.187.0"
+  }
+}
