@@ -1,0 +1,11 @@
+import { chromium } from '@playwright/test';
+const b = await chromium.launch({ args:['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-vulkan=swiftshader','--use-angle=swiftshader','--no-sandbox'] });
+const p = await b.newPage();
+p.on('pageerror', e => console.log('[pageerror]', e.message.slice(0,300)));
+await p.goto('http://127.0.0.1:5199/gpu-fixtures/ref-compare.html');
+await p.waitForFunction(() => typeof window.__refCompare !== 'undefined', undefined, { timeout: 20000 });
+const r = await p.evaluate(() => window.__refCompare.run());
+for (const c of r.cases) console.log(`${c.name}: diff=${c.differingPixels}/${c.totalPixels} maxDelta=${c.maxChannelDelta} tol=${c.tolerance}`);
+console.log('globalMax', r.globalMaxDelta, 'ok', r.ok, 'vendor', r.vendor);
+if (r.cases.some(c=>c.samples.length)) console.log('sample diffs:', JSON.stringify(r.cases.flatMap(c=>c.samples).slice(0,4)));
+await b.close();
