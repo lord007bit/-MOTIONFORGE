@@ -1,0 +1,77 @@
+{
+  "measuredAt": "2026-10-31T05:23:12.852Z",
+  "environment": {
+    "runtime": "node v20.20.2",
+    "platform": "linux 6.1.158+ x64",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+    "cpuCount": 2,
+    "container": "shared sandbox, not a dedicated benchmark host",
+    "gpu": "none — Chromium uses SwiftShader (CPU) for WebGPU in this container",
+    "gitCommit": "unavailable",
+    "honesty": "CPU numbers only. No GPU frame time is reported because there is no physical GPU here; SwiftShader results describe software emulation, not device performance."
+  },
+  "results": {
+    "evaluation": {
+      "unit": "ms per evaluateFrame(doc, frame)",
+      "cases": [
+        {
+          "name": "10 layers · 6 curves · 20 keys each (1 200 keys)",
+          "medianMs": 0.0786955,
+          "minMs": 0.046923,
+          "maxMs": 3.813899
+        },
+        {
+          "name": "50 layers · 6 curves · 20 keys each (6 000 keys)",
+          "medianMs": 0.251542,
+          "minMs": 0.222718,
+          "maxMs": 0.502791
+        },
+        {
+          "name": "50 layers · 6 curves · 100 keys each (30 000 keys)",
+          "medianMs": 0.2811145,
+          "minMs": 0.243164,
+          "maxMs": 2.361931
+        }
+      ]
+    },
+    "reference-raster": {
+      "unit": "ms per renderReference(frame) on CPU, tolerance 0",
+      "cases": [
+        {
+          "name": "1920×1080, 10 solid nodes",
+          "medianMs": 5924.0334495,
+          "minMs": 5516.342748,
+          "maxMs": 6245.056301
+        },
+        {
+          "name": "1920×1080, 200 solid nodes",
+          "medianMs": 844.8072385,
+          "minMs": 745.276069,
+          "maxMs": 963.237065
+        }
+      ]
+    },
+    "document-shape": {
+      "denseLayers": 50,
+      "denseTracks": 300,
+      "denseKeys": 30000
+    },
+    "persistence": {
+      "unit": "ms for the 30 000-key document",
+      "cases": [
+        {
+          "name": "serialise (JSON.stringify)",
+          "medianMs": 7.9470515,
+          "minMs": 7.340371,
+          "maxMs": 8.463982
+        },
+        {
+          "name": "parse (JSON.parse)",
+          "medianMs": 18.679906,
+          "minMs": 17.185302,
+          "maxMs": 34.401771
+        }
+      ]
+    }
+  }
+}
