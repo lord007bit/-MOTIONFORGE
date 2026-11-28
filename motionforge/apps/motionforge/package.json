@@ -1,0 +1,14 @@
+{
+  "name": "@mf/app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@mf/core": "workspace:*",
+    "@mf/doc": "workspace:*",
+    "@mf/editor-core": "workspace:*",
+    "@mf/persistence": "workspace:*",
+    "@mf/project-store": "workspace:*",
+    "@mf/ui": "workspace:*"
+  }
+}
