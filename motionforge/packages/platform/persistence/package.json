@@ -1,0 +1,17 @@
+{
+  "name": "@mf/persistence",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./indexeddb": "./src/indexeddb.ts",
+    "./memory": "./src/memory.ts",
+    "./bytes": "./src/bytes.ts",
+    "./faults": "./src/faults.ts",
+    "./hash": "./src/hash.ts"
+  },
+  "dependencies": {
+    "@mf/core": "workspace:*"
+  }
+}
