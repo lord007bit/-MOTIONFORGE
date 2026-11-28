@@ -1,0 +1,65 @@
+[WebServer] [36mvite v6.3.5 [32mbuilding for production...[36m[39m
+[WebServer] transforming...
+[WebServer] [33m[plugin vite:resolve] Module "module" has been externalized for browser compatibility, imported by "/home/user/motionforge/node_modules/.pnpm/harfbuzzjs@1.6.4/node_modules/harfbuzzjs/dist/harfbuzz.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.[39m
+[WebServer] [32m✓[39m 270 modules transformed.
+[WebServer] rendering chunks...
+[WebServer] computing gzip size...
+[WebServer] [2mdist/[22m[32mindex.html                                       [39m[1m[2m    0.67 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mrender.worker-2kohNdwu.js                 [39m[1m[2m   59.27 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansHebrew-Variable-CfbyzoKD.ttf      [39m[1m[2m  112.64 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mharfbuzz-CODTKW78.wasm                    [39m[1m[2m  444.39 kB[22m[1m[22m[2m │ gzip: 181.45 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansDevanagari-Variable-BjSVrBet.ttf  [39m[1m[2m  641.94 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansArabic-Variable-BtkkNFXq.ttf      [39m[1m[2m  844.68 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansMono-Variable-BLPZfBlC.ttf        [39m[1m[2m1,708.41 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSerif-Variable-Bg4eO4Bt.ttf           [39m[1m[2m1,887.19 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSans-Variable-D7-AVeX-.ttf            [39m[1m[2m2,049.10 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[35mindex-DosiACjJ.css                        [39m[1m[2m   71.73 kB[22m[1m[22m[2m │ gzip:  12.88 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36m__vite-browser-external-CzJ9y9Vz.js       [39m[1m[2m    0.09 kB[22m[1m[22m[2m │ gzip:   0.11 kB[22m[2m │ map:     0.22 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthree.core-BsXG-A3f.js                    [39m[1m[2m  192.38 kB[22m[1m[22m[2m │ gzip:  49.32 kB[22m[2m │ map: 1,872.10 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthreeRenderer-DT9YqBB0.js                 [39m[1m[33m  623.75 kB[39m[22m[2m │ gzip: 174.12 kB[22m[2m │ map: 3,433.14 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mindex-BC5WhFdC.js                         [39m[1m[33m  742.87 kB[39m[22m[2m │ gzip: 235.99 kB[22m[2m │ map: 4,067.18 kB[22m
+[WebServer] [33m
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[WebServer] [32m✓ built in 8.01s[39m
+[WebServer]   [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m4173[22m/[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 stage12-nontext-contrast.spec.ts:17:1 › image and number connection ports have measured non-text contrast (4.9s)
+
+
+  1) stage12-nontext-contrast.spec.ts:17:1 › image and number connection ports have measured non-text contrast 
+
+    Error: light Solid Colour Image out port
+
+    [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: >= [32m3[39m
+    Received:    [31m2.5269494322223625[39m
+
+      28 |  }
+      29 |  writeFileSync('docs/evidence/stage12/continuation/port-contrast.json',JSON.stringify(records,null,2));
+    > 30 |  for(const r of records)for(const p of r.ports)expect(p.ratio,`${r.theme} ${p.name}`).toBeGreaterThanOrEqual(3);
+         |                                                                                       ^
+      31 | });
+      32 | test('image and number wires remain distinguishable from the graph background',async({page})=>{
+      33 |  await page.goto('/');await page.getByRole('button',{name:'Open the sample project'}).click();await page.getByRole('button',{name:'Layers panel',exact:true}).click();await page.getByRole('grid',{name:'Composition layers'}).getByRole('row').first().click();await page.getByRole('button',{name:'Add node graph'}).click();
+        at /home/user/motionforge/tests/e2e/stage12-nontext-contrast.spec.ts:30:87
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/stage12-nontext-contrast-i-4d792--measured-non-text-contrast/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/stage12-nontext-contrast-i-4d792--measured-non-text-contrast/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/stage12-nontext-contrast-i-4d792--measured-non-text-contrast/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    stage12-nontext-contrast.spec.ts:17:1 › image and number connection ports have measured non-text contrast 

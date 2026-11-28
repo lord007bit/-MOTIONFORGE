@@ -1,0 +1,79 @@
+[WebServer] [36mvite v6.3.5 [32mbuilding for production...[36m[39m
+[WebServer] transforming...
+[WebServer] [33m[plugin vite:resolve] Module "module" has been externalized for browser compatibility, imported by "/home/user/motionforge/node_modules/.pnpm/harfbuzzjs@1.6.4/node_modules/harfbuzzjs/dist/harfbuzz.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.[39m
+[WebServer] [32m✓[39m 270 modules transformed.
+[WebServer] rendering chunks...
+[WebServer] computing gzip size...
+[WebServer] [2mdist/[22m[32mindex.html                                       [39m[1m[2m    0.67 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mrender.worker-2kohNdwu.js                 [39m[1m[2m   59.27 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansHebrew-Variable-CfbyzoKD.ttf      [39m[1m[2m  112.64 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mharfbuzz-CODTKW78.wasm                    [39m[1m[2m  444.39 kB[22m[1m[22m[2m │ gzip: 181.45 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansDevanagari-Variable-BjSVrBet.ttf  [39m[1m[2m  641.94 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansArabic-Variable-BtkkNFXq.ttf      [39m[1m[2m  844.68 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansMono-Variable-BLPZfBlC.ttf        [39m[1m[2m1,708.41 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSerif-Variable-Bg4eO4Bt.ttf           [39m[1m[2m1,887.19 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSans-Variable-D7-AVeX-.ttf            [39m[1m[2m2,049.10 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[35mindex-DHD6TNAW.css                        [39m[1m[2m   71.73 kB[22m[1m[22m[2m │ gzip:  12.88 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36m__vite-browser-external-CzJ9y9Vz.js       [39m[1m[2m    0.09 kB[22m[1m[22m[2m │ gzip:   0.11 kB[22m[2m │ map:     0.22 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthree.core-BsXG-A3f.js                    [39m[1m[2m  192.38 kB[22m[1m[22m[2m │ gzip:  49.32 kB[22m[2m │ map: 1,872.10 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthreeRenderer-DT9YqBB0.js                 [39m[1m[33m  623.75 kB[39m[22m[2m │ gzip: 174.12 kB[22m[2m │ map: 3,433.14 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mindex-CRNOxwzx.js                         [39m[1m[33m  742.87 kB[39m[22m[2m │ gzip: 235.99 kB[22m[2m │ map: 4,067.18 kB[22m
+[WebServer] [33m
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[WebServer] [32m✓ built in 7.90s[39m
+[WebServer]   [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m4173[22m/[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 stage12-menu-accessibility.spec.ts:18:1 › open menus meet automated accessibility checks in both themes (2.8s)
+
+
+  1) stage12-menu-accessibility.spec.ts:18:1 › open menus meet automated accessibility checks in both themes 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  -  1[39m
+    [31m+ Received  + 14[39m
+
+    [32m- Array [][39m
+    [31m+ Array [[39m
+    [31m+   Object {[39m
+    [31m+     "id": "color-contrast",[39m
+    [31m+     "nodes": Array [[39m
+    [31m+       Object {[39m
+    [31m+         "summary": "Fix any of the following:[39m
+    [31m+   Element has insufficient color contrast of 3.99 (foreground color: #e0e9f8, background color: #2f6fd0, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1",[39m
+    [31m+         "target": Array [[39m
+    [31m+           "#\\:r0\\:-item-0 > .mf-menu-shortcut",[39m
+    [31m+         ],[39m
+    [31m+       },[39m
+    [31m+     ],[39m
+    [31m+   },[39m
+    [31m+ ][39m
+
+      22 |   await page.getByRole('button',{name:'File',exact:true}).click();
+      23 |   const result=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
+    > 24 |   expect(result.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))).toEqual([]);
+         |                                                                                                                    ^
+      25 |   await page.keyboard.press('Escape');
+      26 |  }
+      27 | });
+        at /home/user/motionforge/tests/e2e/stage12-menu-accessibility.spec.ts:24:116
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/stage12-menu-accessibility-bbfeb-ility-checks-in-both-themes/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/stage12-menu-accessibility-bbfeb-ility-checks-in-both-themes/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/stage12-menu-accessibility-bbfeb-ility-checks-in-both-themes/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    stage12-menu-accessibility.spec.ts:18:1 › open menus meet automated accessibility checks in both themes 

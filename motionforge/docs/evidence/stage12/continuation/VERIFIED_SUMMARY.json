@@ -1,0 +1,40 @@
+{
+  "baseline": "b0213b5",
+  "stage12_complete": false,
+  "verified_gates": [
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9
+  ],
+  "partial_gates": [
+    5
+  ],
+  "unit_tests": 1492,
+  "unit_files": 91,
+  "application_batches": [
+    54,
+    50,
+    54,
+    24
+  ],
+  "unique_application_tests": 182,
+  "gpu_actual_passes": 85,
+  "gpu_expected_failures": 6,
+  "runtime_ui_mutants_killed": 10,
+  "documentation_toolchain_mutants_killed": 3,
+  "fix_target_denominator": 24,
+  "fix_target_required": 5,
+  "whole_issues_newly_closed": [
+    "L-3",
+    "L-4",
+    "L-8"
+  ],
+  "fix_target_met": false,
+  "feature_phases_started": false,
+  "stage13_started": false
+}

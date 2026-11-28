@@ -1,0 +1,184 @@
+Listing tests:
+  app.spec.ts:31:3 › boot › launches the shell and reports environment status
+  app.spec.ts:42:3 › boot › has no console errors on a clean boot
+  app.spec.ts:52:3 › boot › exposes a skip link as the first focusable element
+  app.spec.ts:65:3 › project lifecycle › creates, saves, reloads and reopens a project with data intact
+  app.spec.ts:144:3 › project lifecycle › restores the artboard geometry from saved data after reload
+  app.spec.ts:156:3 › project lifecycle › prompts before discarding nothing: closing returns to the empty state
+  app.spec.ts:166:3 › shell interaction › collapses and restores panels via keyboard commands
+  app.spec.ts:183:3 › shell interaction › toggles the theme and persists the choice across a reload
+  app.spec.ts:198:3 › shell interaction › seeks the playhead with the keyboard and the ruler
+  app.spec.ts:241:3 › shell interaction › plays and pauses the transport
+  app.spec.ts:253:3 › shell interaction › opens and closes the keyboard shortcuts dialog
+  app.spec.ts:270:3 › shell interaction › shows the about dialog with an honest stage statement
+  app.spec.ts:279:3 › shell interaction › rename validation rejects an empty name
+  app.spec.ts:293:3 › accessibility foundations › every interactive control has an accessible name
+  app.spec.ts:307:3 › accessibility foundations › keyboard focus reaches the main regions
+  app.spec.ts:323:3 › accessibility foundations › marks the main landmark and a single banner
+  app.spec.ts:332:3 › error handling › reports an unreadable stored project without breaking the library
+  app.spec.ts:359:3 › error handling › every enabled shell control produces a real effect when clicked
+  audio-layer.spec.ts:157:3 › Stage 9 — audio › a generated signal imports through the real decode path
+  audio-layer.spec.ts:172:3 › Stage 9 — audio › the waveform is drawn from precomputed chunks, not per sample
+  audio-layer.spec.ts:192:3 › Stage 9 — audio › a binding created in the panel reaches the document and is undoable
+  audio-layer.spec.ts:211:3 › Stage 9 — audio › a binding changes what the layer looks like
+  audio-layer.spec.ts:289:3 › Stage 9 — audio › disabling a binding restores the layer to its unaffected value
+  audio-layer.spec.ts:310:3 › Stage 9 — audio › changing the feature to a band records a band index, and switching away clears it
+  audio-layer.spec.ts:327:3 › Stage 9 — audio › mapping controls write the document
+  audio-layer.spec.ts:344:3 › Stage 9 — audio › analysis settings are editable and reach the document
+  audio-layer.spec.ts:353:3 › Stage 9 — audio › audio survives save, reload and reopen
+  audio-layer.spec.ts:383:3 › Stage 9 — audio › the panel reports that no audio exists rather than showing an empty binding list
+  audio-layer.spec.ts:390:3 › Stage 9 — audio › the test clicks signal produces onsets that a binding can use
+  audio-layer.spec.ts:430:3 › Stage 9 — audio › a demo loads, analyses, and drives the render
+  audio-layer.spec.ts:448:3 › Stage 9 — audio › one undo restores the document that preceded the demo
+  audio-layer.spec.ts:471:3 › Stage 9 — audio › the waveform shows a ruler, overlays, zoom and range inspection
+  audio-layer.spec.ts:567:3 › Stage 9 — audio › playback follows the transport and starts no audio device until asked
+  audio-layer.spec.ts:658:3 › Stage 9 — audio › a maximum-length asset is analysed in full, with no truncation warning
+  contrast.spec.ts:150:3 › rendered text contrast › clears WCAG AA in both themes
+  contrast.spec.ts:204:3 › rendered text contrast › the timeline ruler labels are legible, which is what the structural fix was for
+  correction-evidence.spec.ts:37:1 › capture: first run, dark and light
+  correction-evidence.spec.ts:48:1 › capture: selection-aware inspector across layer kinds
+  correction-evidence.spec.ts:66:1 › capture: light theme, real content
+  correction-evidence.spec.ts:84:3 › capture: 08-1600x1000
+  correction-evidence.spec.ts:84:3 › capture: 09-1440x900
+  correction-evidence.spec.ts:84:3 › capture: 10-1280x800
+  correction-evidence.spec.ts:84:3 › capture: 11-1100x700
+  correction-evidence.spec.ts:84:3 › capture: 12-1024x768
+  correction-evidence.spec.ts:93:1 › capture: 900x700 drawer closed and open
+  correction-evidence.spec.ts:103:1 › capture: measurements table
+  depth-placement.spec.ts:42:1 › depth placement UI changes preview, survives undo/save, and reaches exported PNG
+  depth-placement.spec.ts:67:1 › 3D editing viewport keeps the whole scene, not only the far partition
+  effect-parity.spec.ts:79:3 › effects the menu offers are effects the renderer performs › directional blur changes the frame
+  effect-parity.spec.ts:93:3 › effects the menu offers are effects the renderer performs › drop shadow changes the frame
+  export-3d.spec.ts:88:3 › Stage 11 correction: 3-D content reaches an exported file › a composition with one 3-D layer exports pixels for that layer
+  export-3d.spec.ts:120:3 › Stage 11 correction: 3-D content reaches an exported file › a 3-D layer and a shape layer both appear, composited
+  export-while-3d-open.spec.ts:90:3 › an export while the 3-D panel is open › produces a file containing the 3-D content
+  export-while-3d-open.spec.ts:121:3 › an export while the 3-D panel is open › the panel says it is paused rather than showing a stale frame
+  export.spec.ts:74:3 › Stage 11: export through the application › the export panel offers only what this browser can encode, and says why for the rest
+  export.spec.ts:103:3 › Stage 11: export through the application › a still export produces a real PNG that is the composition size and the authored colour
+  export.spec.ts:137:3 › Stage 11: export through the application › a 4K export of a 1080p composition produces a 3840×2160 PNG
+  export.spec.ts:162:3 › Stage 11: export through the application › a still export with no layers still succeeds, and the frame is the background colour
+  export.spec.ts:176:3 › Stage 11: export through the application › choosing "Video + audio" on a composition with no audio fails the job and says why
+  export.spec.ts:195:3 › Stage 11: export through the application › a video-only export produces a playable WebM that reports its size
+  export.spec.ts:205:3 › Stage 11: export through the application › the queue survives a reload as history, with an interrupted job reported as cancelled
+  gpu-preview.spec.ts:54:3 › GPU preview › a real device initialises and the viewport reports ready
+  gpu-preview.spec.ts:68:3 › GPU preview › adding content renders it and settles back to ready
+  gpu-preview.spec.ts:83:3 › GPU preview › the viewport canvas is sized to the composition and zoom
+  gpu-preview.spec.ts:104:3 › GPU preview › seeking to another frame re-renders without losing the device
+  gpu-unavailable.spec.ts:40:1 › without a usable adapter the app stays usable and says so honestly
+  inspector-layout.spec.ts:39:3 › the inspector lays its own content out › the scrolling section column gets the dock, not the identity row
+  inspector-layout.spec.ts:79:3 › the inspector lays its own content out › every transform label is drawn in full
+  inspector-layout.spec.ts:118:3 › the inspector lays its own content out › the transform section is titled once
+  layout-contracts.spec.ts:72:5 › layout contracts › no dock clips and no horizontal scroll at 1600x1000 (design default)
+  layout-contracts.spec.ts:72:5 › layout contracts › no dock clips and no horizontal scroll at 1440x900
+  layout-contracts.spec.ts:72:5 › layout contracts › no dock clips and no horizontal scroll at 1280x800
+  layout-contracts.spec.ts:72:5 › layout contracts › no dock clips and no horizontal scroll at 1100x700
+  layout-contracts.spec.ts:72:5 › layout contracts › no dock clips and no horizontal scroll at 1024x768
+  layout-contracts.spec.ts:111:3 › layout contracts › the inspector shows only sections for the current selection
+  layout-contracts.spec.ts:137:3 › layout contracts › a splitter drag resizes its dock without clipping
+  layout-contracts.spec.ts:158:3 › layout contracts › a splitter is operable from the keyboard
+  layout-contracts.spec.ts:175:3 › layout contracts › below 960 px the inspector is a reachable drawer, not removed
+  layout-contracts.spec.ts:214:3 › empty composition › offers a create, and the create actually makes a layer
+  layout-contracts.spec.ts:276:3 › focus order › tab order matches the visual order of the docks
+  node-graph.spec.ts:164:3 › node graph editor › attaches a graph to a layer and keeps the empty state honest
+  node-graph.spec.ts:187:3 › node graph editor › adds nodes, connects them, and writes the connection to the document
+  node-graph.spec.ts:218:3 › node graph editor › edits a parameter, and one gesture is one undo entry
+  node-graph.spec.ts:241:3 › node graph editor › undo then redo restores the graph attachment
+  node-graph.spec.ts:253:3 › node graph editor › deleting a node removes its connections rather than leaving them dangling
+  node-graph.spec.ts:282:3 › node graph editor › reports a graph that cannot render, naming the node
+  node-graph.spec.ts:316:3 › node graph editor › an attached graph changes what the layer renders
+  node-graph.spec.ts:363:3 › node graph editor › creating a graph pre-populated with a working chain renders a preview
+  node-graph.spec.ts:417:3 › node graph editor › survives a reload: the graph is in the saved project
+  node-graph.spec.ts:448:3 › node graph editor › stays responsive on a large graph
+  number-field.spec.ts:39:3 › inspector number fields › the six transform fields are real spinbuttons with accessible names
+  number-field.spec.ts:46:3 › inspector number fields › a drag on the label scrubs the value and leaves exactly one undo entry
+  number-field.spec.ts:72:3 › inspector number fields › arrow keys step the value, and Shift steps further
+  number-field.spec.ts:88:3 › inspector number fields › typed entry commits and Escape is not required to keep it
+  number-field.spec.ts:103:3 › inspector number fields › opacity is clamped, so the field cannot write an illegal value
+  particle-layer.spec.ts:102:3 › Stage 8 — particle authoring › creating a particle layer writes an emitter with a working seed and burst
+  particle-layer.spec.ts:113:3 › Stage 8 — particle authoring › the rate control writes the document and is undoable
+  particle-layer.spec.ts:127:3 › Stage 8 — particle authoring › capacity, lifetime and speed are all real document edits
+  particle-layer.spec.ts:143:3 › Stage 8 — particle authoring › the seed can be changed and reproduces, which is what makes an effect re-creatable
+  particle-layer.spec.ts:152:3 › Stage 8 — particle authoring › adding, editing and removing a force field all mutate the document
+  particle-layer.spec.ts:176:3 › Stage 8 — particle authoring › switching the model to procedural is recorded, because it changes what is simulated
+  particle-layer.spec.ts:185:3 › Stage 8 — particle authoring › a particle layer survives save, reload and reopen with its emitter intact
+  particle-layer.spec.ts:220:3 › Stage 8 — particle authoring › the viewport draws particles, and drawing grows as the playhead advances
+  particle-layer.spec.ts:303:3 › Stage 8 — particle authoring › the budget the viewport will draw is reported, read-only
+  persistence.spec.ts:106:3 › stage 5: persistence › a saved project reopens with its layers after a reload
+  persistence.spec.ts:124:3 › stage 5: persistence › unsaved work is offered back after a crash, and restoring keeps it unsaved
+  persistence.spec.ts:160:3 › stage 5: persistence › declining the recovery keeps the saved version
+  persistence.spec.ts:184:3 › stage 5: persistence › a portable file imports into a browser that has never seen the project
+  persistence.spec.ts:217:3 › stage 5: persistence › an imported image appears in the media library with its real size
+  persistence.spec.ts:244:3 › stage 5: persistence › storage health is reported instead of implied
+  persistence.spec.ts:268:3 › stage 5: an imported image renders › the placed image reaches the GPU preview without errors
+  project-two-tabs.spec.ts:10:1 › second tab visibly blocks save and autosave; owner survives; reload allows safe takeover
+  remediation-recording.spec.ts:55:1 › remediation walkthrough: open, select, sync, toggle, navigate, re-render
+  scene3d-layer.spec.ts:82:3 › 3D layer and viewport › creates a 3D layer with an object, a light and a camera
+  scene3d-layer.spec.ts:107:3 › 3D layer and viewport › opens the viewport and the runtime reports ready
+  scene3d-layer.spec.ts:129:3 › 3D layer and viewport › adds a primitive from the viewport toolbar
+  scene3d-layer.spec.ts:151:3 › 3D layer and viewport › the gizmo moves the selected object in the document and undo restores it
+  scene3d-layer.spec.ts:196:3 › 3D layer and viewport › scene settings from the panel reach the document
+  scene3d-layer.spec.ts:216:3 › 3D layer and viewport › a 3D scene survives save and reload
+  selection.spec.ts:73:3 › viewport selection › clicking a rendered layer selects it in the viewport, panel and inspector
+  selection.spec.ts:99:3 › viewport selection › selecting a different layer moves all three surfaces
+  selection.spec.ts:115:3 › viewport selection › clicking empty space deselects
+  selection.spec.ts:133:3 › viewport selection › selecting in the Layers panel highlights the viewport
+  selection.spec.ts:146:3 › viewport selection › selection does not add an undo entry
+  selection.spec.ts:165:3 › layer visibility control › toggling visibility hides the layer from the render
+  selection.spec.ts:185:3 › layer visibility control › visibility toggling is undoable and redoable
+  selection.spec.ts:200:3 › layer visibility control › an undo entry is labelled with the action
+  selection.spec.ts:211:3 › layer visibility control › the visibility control is keyboard operable
+  selection.spec.ts:233:3 › hover feedback › hovering an unselected layer draws an outline at that layer
+  selection.spec.ts:257:3 › hover feedback › hovering empty space draws no outline
+  selection.spec.ts:270:3 › hover feedback › hovering the already-selected layer does not add a second outline
+  selection.spec.ts:283:3 › hover feedback › hovering a hidden layer draws nothing
+  selection.spec.ts:324:3 › backing buffer matches the presented size › at device pixel ratio 1 the buffer equals the CSS size
+  selection.spec.ts:339:3 › backing buffer matches the presented size › zooming reports the buffer it actually created
+  selection.spec.ts:367:3 › selection chrome stays screen-constant under zoom › the label and handles keep their screen size as zoom changes
+  stage12-accessibility.spec.ts:7:38 › WCAG automated scan: first run, workspace and export (dark)
+  stage12-accessibility.spec.ts:7:38 › WCAG automated scan: first run, workspace and export (light)
+  stage12-key-properties.spec.ts:5:1 › curve keys and tangent handles can be edited without dragging
+  stage12-keyboard.spec.ts:3:1 › empty graph canvas does not trap Tab or Shift+Tab
+  stage12-keyboard.spec.ts:10:1 › populated graph has bounded keyboard traversal and focus remains visible
+  stage12-keyboard.spec.ts:20:1 › ports can connect by keyboard and by two clicks without dragging
+  stage12-menu-accessibility.spec.ts:3:1 › menus focus enabled items and support arrow navigation and Escape
+  stage12-menu-accessibility.spec.ts:11:1 › short-window menus are not clipped and real pointer activation works
+  stage12-menu-accessibility.spec.ts:18:1 › open menus meet automated accessibility checks in both themes
+  stage12-nontext-contrast.spec.ts:5:1 › all transform curves have measured non-text contrast in both themes
+  stage12-nontext-contrast.spec.ts:17:1 › image and number connection ports have measured non-text contrast
+  stage12-nontext-contrast.spec.ts:32:1 › image and number wires remain distinguishable from the graph background
+  stage12-nontext-contrast.spec.ts:46:1 › resize seams remain visible against both adjacent workspace themes
+  stage12-reflow.spec.ts:4:1 › desktop zoom-equivalent narrow viewport keeps inspector controls reachable
+  stage12-spacing-focus.spec.ts:4:99 › text spacing and focus dark 1600x1000
+  stage12-spacing-focus.spec.ts:4:99 › text spacing and focus dark 640x480
+  stage12-spacing-focus.spec.ts:4:99 › text spacing and focus dark 320x256
+  stage12-spacing-focus.spec.ts:4:99 › text spacing and focus light 1600x1000
+  stage12-spacing-focus.spec.ts:4:99 › text spacing and focus light 640x480
+  stage12-spacing-focus.spec.ts:4:99 › text spacing and focus light 320x256
+  stage12-timeline-keyboard.spec.ts:3:1 › timeline keys support keyboard selection and deletion
+  stage3-final.spec.ts:6:1 › rotated rectangle exports intermediate edge colours through the actual UI
+  stage3-final.spec.ts:17:1 › New project clears Undo rather than restoring the previous project
+  stage4-inspector.spec.ts:90:3 › Stage 4 inspector › every effect control writes the document and is undoable
+  stage4-inspector.spec.ts:166:3 › Stage 4 inspector › every mask control writes the document, and mode changes the render
+  stage4-inspector.spec.ts:216:3 › Stage 4 inspector › blend mode selection is stored, and normal removes the field
+  stage4-inspector.spec.ts:233:3 › Stage 4 inspector › shape geometry and stroke edit real render inputs
+  stage4-inspector.spec.ts:258:3 › Stage 4 inspector › the effect stack survives a save and reload
+  text-layer.spec.ts:92:3 › Stage 7 text layers › the bundled font files are served by the production build
+  text-layer.spec.ts:128:3 › Stage 7 text layers › creates a text layer that holds content and is selectable
+  text-layer.spec.ts:138:3 › Stage 7 text layers › typing writes the document once per commit and is undoable
+  text-layer.spec.ts:149:3 › Stage 7 text layers › every style control writes the document
+  text-layer.spec.ts:195:3 › Stage 7 text layers › choosing a font writes the font id
+  text-layer.spec.ts:208:3 › Stage 7 text layers › kinetic animation is authored through the panel and can be turned off
+  text-layer.spec.ts:243:3 › Stage 7 text layers › a missing font is named in the panel instead of rendering nothing
+  text-layer.spec.ts:267:3 › Stage 7 text layers › imports a font file from disk and selects it
+  text-layer.spec.ts:291:3 › Stage 7 text layers › a text layer survives save and reload
+  text-layer.spec.ts:330:3 › Stage 7 gap — fonts in a portable package › an imported font travels with the project and renders on a clean origin
+  text-layer.spec.ts:445:3 › text and font loading › sample-project text renders on first paint, with no further interaction
+  viewport-composition-3d.spec.ts:128:3 › the composition preview composites 3-D layers › a 3-D layer puts its own pixels in the composition canvas
+  viewport-composition-3d.spec.ts:159:3 › the composition preview composites 3-D layers › undoing the 3-D layer returns the canvas to the single-colour composition
+  viewport-repaint.spec.ts:45:3 › the viewport repaints when the surface changes › the sample project is drawn on the first frame, with no further interaction
+  viewport-repaint.spec.ts:62:3 › the viewport repaints when the surface changes › resizing the viewport does not leave the canvas blank
+  viewport-zoom-mapping.spec.ts:53:3 › the viewport maps the composition onto the canvas at every zoom › the sample project is drawn at 33 %, 67 % and 100 % zoom
+  viewport3d-draw.spec.ts:33:3 › Stage 11 correction: the 3D viewport draws the scene › a new 3D layer puts non-background pixels in the viewport canvas
+  viewport3d-draw.spec.ts:110:3 › Stage 11 correction: the 3D viewport draws the scene › an unavailable runtime states the reason instead of showing an empty scene
+  workflow.spec.ts:64:3 › ten-step authoring workflow › create → layer → select → orient → animate → scrub → graph → gizmo → keys → persist
+Total: 182 tests in 37 files

@@ -1,0 +1,144 @@
+{
+  "measurements": [
+    {
+      "label": "X",
+      "rect": {
+        "x": 198,
+        "y": 169.5,
+        "width": 110,
+        "height": 22,
+        "top": 169.5,
+        "right": 308,
+        "bottom": 191.5,
+        "left": 198
+      },
+      "hit": true,
+      "focused": true
+    },
+    {
+      "label": "Y",
+      "rect": {
+        "x": 198,
+        "y": 197.5,
+        "width": 110,
+        "height": 22,
+        "top": 197.5,
+        "right": 308,
+        "bottom": 219.5,
+        "left": 198
+      },
+      "hit": true,
+      "focused": true
+    },
+    {
+      "label": "Scale X",
+      "rect": {
+        "x": 198,
+        "y": 208.5,
+        "width": 110,
+        "height": 22,
+        "top": 208.5,
+        "right": 308,
+        "bottom": 230.5,
+        "left": 198
+      },
+      "hit": true,
+      "focused": true
+    },
+    {
+      "label": "Scale Y",
+      "rect": {
+        "x": 198,
+        "y": 169.5,
+        "width": 110,
+        "height": 22,
+        "top": 169.5,
+        "right": 308,
+        "bottom": 191.5,
+        "left": 198
+      },
+      "hit": true,
+      "focused": true
+    },
+    {
+      "label": "Rotation",
+      "rect": {
+        "x": 198,
+        "y": 197.5,
+        "width": 110,
+        "height": 22,
+        "top": 197.5,
+        "right": 308,
+        "bottom": 219.5,
+        "left": 198
+      },
+      "hit": true,
+      "focused": true
+    },
+    {
+      "label": "Opacity",
+      "rect": {
+        "x": 198,
+        "y": 208.5,
+        "width": 110,
+        "height": 22,
+        "top": 208.5,
+        "right": 308,
+        "bottom": 230.5,
+        "left": 198
+      },
+      "hit": true,
+      "focused": true
+    }
+  ],
+  "labels": [
+    {
+      "name": "X",
+      "width": 120.390625,
+      "textWidth": 9.671875,
+      "height": 22,
+      "textHeight": 14
+    },
+    {
+      "name": "Y",
+      "width": 120.390625,
+      "textWidth": 8.78125,
+      "height": 22,
+      "textHeight": 14
+    },
+    {
+      "name": "Scale X",
+      "width": 120.390625,
+      "textWidth": 56.328125,
+      "height": 22,
+      "textHeight": 14
+    },
+    {
+      "name": "Scale Y",
+      "width": 120.390625,
+      "textWidth": 55.4375,
+      "height": 22,
+      "textHeight": 14
+    },
+    {
+      "name": "Rotation",
+      "width": 120.390625,
+      "textWidth": 61.71875,
+      "height": 22,
+      "textHeight": 14
+    },
+    {
+      "name": "Opacity",
+      "width": 120.390625,
+      "textWidth": 56.234375,
+      "height": 22,
+      "textHeight": 14
+    }
+  ],
+  "menu": {
+    "x": 64.609375,
+    "y": 35.5,
+    "width": 247.390625,
+    "height": 81
+  }
+}

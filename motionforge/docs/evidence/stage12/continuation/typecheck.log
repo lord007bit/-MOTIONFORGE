@@ -1,0 +1,4 @@
+
+> motionforge@0.1.0 typecheck /home/user/motionforge
+> tsc -p tsconfig.check.json --noEmit
+

@@ -1,0 +1,68 @@
+[
+  {
+    "batch": 1,
+    "files": [
+      "app.spec.ts",
+      "audio-layer.spec.ts",
+      "contrast.spec.ts",
+      "correction-evidence.spec.ts",
+      "depth-placement.spec.ts",
+      "effect-parity.spec.ts",
+      "export-3d.spec.ts",
+      "export-while-3d-open.spec.ts"
+    ],
+    "exit_code": 0,
+    "seconds": 193.6,
+    "selection": "anchored exact paths; original unanchored contrast pattern additionally ran four new non-text tests, now excluded from batch count"
+  },
+  {
+    "batch": 2,
+    "files": [
+      "export.spec.ts",
+      "gpu-preview.spec.ts",
+      "gpu-unavailable.spec.ts",
+      "inspector-layout.spec.ts",
+      "layout-contracts.spec.ts",
+      "node-graph.spec.ts",
+      "number-field.spec.ts",
+      "particle-layer.spec.ts"
+    ],
+    "exit_code": 0,
+    "seconds": 194.7
+  },
+  {
+    "batch": 3,
+    "files": [
+      "persistence.spec.ts",
+      "project-two-tabs.spec.ts",
+      "remediation-recording.spec.ts",
+      "scene3d-layer.spec.ts",
+      "selection.spec.ts",
+      "stage12-accessibility.spec.ts",
+      "stage12-keyboard.spec.ts",
+      "stage3-final.spec.ts",
+      "stage12-reflow.spec.ts",
+      "stage12-timeline-keyboard.spec.ts",
+      "stage12-key-properties.spec.ts",
+      "stage12-nontext-contrast.spec.ts",
+      "stage12-menu-accessibility.spec.ts",
+      "stage12-spacing-focus.spec.ts"
+    ],
+    "exit_code": 0,
+    "seconds": 236.0
+  },
+  {
+    "batch": 4,
+    "files": [
+      "stage4-inspector.spec.ts",
+      "text-layer.spec.ts",
+      "viewport-composition-3d.spec.ts",
+      "viewport-repaint.spec.ts",
+      "viewport-zoom-mapping.spec.ts",
+      "viewport3d-draw.spec.ts",
+      "workflow.spec.ts"
+    ],
+    "exit_code": 0,
+    "seconds": 129.0
+  }
+]

@@ -1,0 +1,35 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/integration/report-policy.test.ts (2 tests | 2 failed) 5ms
+   × stage report content has one canonical directory and working legacy forwards 4ms
+     → ENOENT: no such file or directory, open 'docs/stage-reports/REPORT_INDEX.json'
+   × active documentation uses Stage numbering and explicitly distinguishes legacy waves 1ms
+     → ENOENT: no such file or directory, open 'docs/stage-reports/NUMBERING.md'
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/integration/report-policy.test.ts > stage report content has one canonical directory and working legacy forwards
+Error: ENOENT: no such file or directory, open 'docs/stage-reports/REPORT_INDEX.json'
+ ❯ tests/integration/report-policy.test.ts:4:25
+      2| import {readFileSync,existsSync} from 'node:fs';
+      3| it('stage report content has one canonical directory and working legac…
+      4|  const index=JSON.parse(readFileSync('docs/stage-reports/REPORT_INDEX.…
+       |                         ^
+      5|  expect(new Set(index.reports.map(r=>r.stage)).size).toBe(11);
+      6|  for(const r of index.reports){expect(r.path.startsWith('docs/stage-re…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/integration/report-policy.test.ts > active documentation uses Stage numbering and explicitly distinguishes legacy waves
+Error: ENOENT: no such file or directory, open 'docs/stage-reports/NUMBERING.md'
+ ❯ tests/integration/report-policy.test.ts:11:14
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  18:05:53
+   Duration  210ms (transform 32ms, setup 29ms, collect 13ms, tests 5ms, environment 0ms, prepare 54ms)
+

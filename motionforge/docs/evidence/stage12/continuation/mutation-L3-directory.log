@@ -1,0 +1,28 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/integration/report-policy.test.ts (2 tests | 1 failed) 6ms
+   × stage report content has one canonical directory and working legacy forwards 5ms
+     → expected 10 to be 11 // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/integration/report-policy.test.ts > stage report content has one canonical directory and working legacy forwards
+AssertionError: expected 10 to be 11 // Object.is equality
+
+- Expected
++ Received
+
+- 11
++ 10
+
+ ❯ tests/integration/report-policy.test.ts:5:54
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  18:07:12
+   Duration  214ms (transform 32ms, setup 30ms, collect 12ms, tests 6ms, environment 0ms, prepare 55ms)
+

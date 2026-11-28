@@ -1,0 +1,10 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ✓ tests/unit/anim-commands.test.ts (21 tests) 14ms
+
+ Test Files  1 passed (1)
+      Tests  21 passed (21)
+   Start at  17:20:10
+   Duration  725ms (transform 388ms, setup 31ms, collect 509ms, tests 14ms, environment 0ms, prepare 58ms)
+

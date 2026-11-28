@@ -1,0 +1,165 @@
+{
+  "last_screencast": {
+    "type": "screencast-frame",
+    "pageId": "page@0daacde941231bdc661769c211dafbaf",
+    "sha1": "page@0daacde941231bdc661769c211dafbaf-1793762429572.jpeg",
+    "width": 1600,
+    "height": 1000,
+    "timestamp": 11852.358,
+    "frameSwapWallTime": 1793762429567.458
+  },
+  "last_control_snapshot": {
+    "type": "frame-snapshot",
+    "snapshot": {
+      "callId": "call@113",
+      "snapshotName": "before@call@113",
+      "pageId": "page@0daacde941231bdc661769c211dafbaf",
+      "frameId": "frame@498454e0075fdff69815b9e72d285a09",
+      "frameUrl": "http://127.0.0.1:4173/",
+      "doctype": "html",
+      "html": [
+        "HTML",
+        {
+          "lang": "en",
+          "data-theme": "dark"
+        },
+        [
+          "HEAD",
+          {},
+          [
+            [
+              4,
+              0
+            ]
+          ],
+          [
+            [
+              4,
+              1
+            ]
+          ],
+          [
+            [
+              4,
+              2
+            ]
+          ],
+          [
+            [
+              4,
+              3
+            ]
+          ],
+          [
+            [
+              4,
+              4
+            ]
+          ],
+          [
+            [
+              4,
+              5
+            ]
+          ],
+          [
+            [
+              4,
+              6
+            ]
+          ],
+          [
+            [
+              4,
+              7
+            ]
+          ],
+          [
+            [
+              4,
+              8
+            ]
+          ],
+          [
+            [
+              4,
+              9
+            ]
+          ],
+          [
+            [
+              4,
+              11
+            ]
+          ],
+          [
+            [
+              4,
+              12
+            ]
+          ],
+          [
+            [
+              4,
+              13
+            ]
+          ],
+          [
+            [
+              4,
+              14
+            ]
+          ],
+          [
+            [
+              4,
+              15
+            ]
+          ],
+          [
+            [
+              4,
+              16
+            ]
+          ],
+          [
+            [
+              4,
+              17
+            ]
+          ],
+          [
+            "LINK",
+            {
+              "rel": "modulepreload",
+              "as": "script",
+              "crossorigin": "",
+              "href": "/assets/threeRenderer-DT9YqBB0.js"
+            }
+          ]
+        ],
+        [
+          [
+            4,
+            19
+          ]
+        ],
+        [
+          [
+            1,
+            287
+          ]
+        ]
+      ],
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "timestamp": 10876.857,
+      "wallTime": 1793762428595,
+      "collectionTime": 1.3000000000465661,
+      "resourceOverrides": [],
+      "isMainFrame": true
+    }
+  }
+}

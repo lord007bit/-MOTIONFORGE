@@ -1,0 +1,31 @@
+{
+  "counts": {
+    "complete": 44,
+    "absent": 3,
+    "partial": 8
+  },
+  "grades": {
+    "B": 39,
+    "\u2014": 3,
+    "A": 11,
+    "C": 2
+  },
+  "ui_denominator": 39,
+  "ui_reachable": 34,
+  "functional_terms": {
+    "requirements": 21.818181818181817,
+    "evidence": 17.727272727272727,
+    "reachability": 17.435897435897434,
+    "defect_density": 15,
+    "silent_failure_freedom": 15.0
+  },
+  "functional_total": 86.98135198135198,
+  "visual_terms": {
+    "rendered_output": 24.0,
+    "composition": 25,
+    "colour": 20,
+    "degradation": 15,
+    "contrast": 10.0
+  },
+  "visual_total": 94.0
+}

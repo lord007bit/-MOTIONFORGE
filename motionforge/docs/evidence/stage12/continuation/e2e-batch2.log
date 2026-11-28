@@ -1,0 +1,87 @@
+[WebServer] [36mvite v6.3.5 [32mbuilding for production...[36m[39m
+[WebServer] transforming...
+[WebServer] [33m[plugin vite:resolve] Module "module" has been externalized for browser compatibility, imported by "/home/user/motionforge/node_modules/.pnpm/harfbuzzjs@1.6.4/node_modules/harfbuzzjs/dist/harfbuzz.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.[39m
+[WebServer] [32m✓[39m 270 modules transformed.
+[WebServer] rendering chunks...
+[WebServer] computing gzip size...
+[WebServer] [2mdist/[22m[32mindex.html                                       [39m[1m[2m    0.67 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mrender.worker-2kohNdwu.js                 [39m[1m[2m   59.27 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansHebrew-Variable-CfbyzoKD.ttf      [39m[1m[2m  112.64 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mharfbuzz-CODTKW78.wasm                    [39m[1m[2m  444.39 kB[22m[1m[22m[2m │ gzip: 181.45 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansDevanagari-Variable-BjSVrBet.ttf  [39m[1m[2m  641.94 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansArabic-Variable-BtkkNFXq.ttf      [39m[1m[2m  844.68 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansMono-Variable-BLPZfBlC.ttf        [39m[1m[2m1,708.41 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSerif-Variable-Bg4eO4Bt.ttf           [39m[1m[2m1,887.19 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSans-Variable-D7-AVeX-.ttf            [39m[1m[2m2,049.10 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[35mindex-DDwnB_BN.css                        [39m[1m[2m   71.73 kB[22m[1m[22m[2m │ gzip:  12.88 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36m__vite-browser-external-CzJ9y9Vz.js       [39m[1m[2m    0.09 kB[22m[1m[22m[2m │ gzip:   0.11 kB[22m[2m │ map:     0.22 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthree.core-BsXG-A3f.js                    [39m[1m[2m  192.38 kB[22m[1m[22m[2m │ gzip:  49.32 kB[22m[2m │ map: 1,872.10 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthreeRenderer-DT9YqBB0.js                 [39m[1m[33m  623.75 kB[39m[22m[2m │ gzip: 174.12 kB[22m[2m │ map: 3,433.14 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mindex-B6LdlUqU.js                         [39m[1m[33m  742.87 kB[39m[22m[2m │ gzip: 235.99 kB[22m[2m │ map: 4,067.18 kB[22m
+[WebServer] [33m
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[WebServer] [32m✓ built in 8.66s[39m
+[WebServer]   [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m4173[22m/[39m
+
+Running 50 tests using 1 worker
+
+  ✓  1 export.spec.ts:74:3 › Stage 11: export through the application › the export panel offers only what this browser can encode, and says why for the rest (2.7s)
+  ✓  2 export.spec.ts:103:3 › Stage 11: export through the application › a still export produces a real PNG that is the composition size and the authored colour (3.0s)
+  ✓  3 export.spec.ts:137:3 › Stage 11: export through the application › a 4K export of a 1080p composition produces a 3840×2160 PNG (4.2s)
+  ✓  4 export.spec.ts:162:3 › Stage 11: export through the application › a still export with no layers still succeeds, and the frame is the background colour (2.0s)
+  ✓  5 export.spec.ts:176:3 › Stage 11: export through the application › choosing "Video + audio" on a composition with no audio fails the job and says why (2.0s)
+  ✓  6 export.spec.ts:195:3 › Stage 11: export through the application › a video-only export produces a playable WebM that reports its size (49.1s)
+  ✓  7 export.spec.ts:205:3 › Stage 11: export through the application › the queue survives a reload as history, with an interrupted job reported as cancelled (4.1s)
+  ✓  8 gpu-preview.spec.ts:54:3 › GPU preview › a real device initialises and the viewport reports ready (2.0s)
+  ✓  9 gpu-preview.spec.ts:68:3 › GPU preview › adding content renders it and settles back to ready (3.1s)
+  ✓  10 gpu-preview.spec.ts:83:3 › GPU preview › the viewport canvas is sized to the composition and zoom (1.7s)
+  ✓  11 gpu-preview.spec.ts:104:3 › GPU preview › seeking to another frame re-renders without losing the device (2.2s)
+  ✓  12 gpu-unavailable.spec.ts:40:1 › without a usable adapter the app stays usable and says so honestly (1.7s)
+  ✓  13 inspector-layout.spec.ts:39:3 › the inspector lays its own content out › the scrolling section column gets the dock, not the identity row (3.5s)
+  ✓  14 inspector-layout.spec.ts:79:3 › the inspector lays its own content out › every transform label is drawn in full (3.2s)
+  ✓  15 inspector-layout.spec.ts:118:3 › the inspector lays its own content out › the transform section is titled once (2.9s)
+  ✓  16 layout-contracts.spec.ts:72:5 › layout contracts › no dock clips and no horizontal scroll at 1600x1000 (design default) (2.3s)
+  ✓  17 layout-contracts.spec.ts:72:5 › layout contracts › no dock clips and no horizontal scroll at 1440x900 (1.6s)
+  ✓  18 layout-contracts.spec.ts:72:5 › layout contracts › no dock clips and no horizontal scroll at 1280x800 (1.3s)
+  ✓  19 layout-contracts.spec.ts:72:5 › layout contracts › no dock clips and no horizontal scroll at 1100x700 (1.5s)
+  ✓  20 layout-contracts.spec.ts:72:5 › layout contracts › no dock clips and no horizontal scroll at 1024x768 (1.3s)
+  ✓  21 layout-contracts.spec.ts:111:3 › layout contracts › the inspector shows only sections for the current selection (2.3s)
+  ✓  22 layout-contracts.spec.ts:137:3 › layout contracts › a splitter drag resizes its dock without clipping (2.4s)
+  ✓  23 layout-contracts.spec.ts:158:3 › layout contracts › a splitter is operable from the keyboard (2.3s)
+  ✓  24 layout-contracts.spec.ts:175:3 › layout contracts › below 960 px the inspector is a reachable drawer, not removed (1.6s)
+  ✓  25 layout-contracts.spec.ts:214:3 › empty composition › offers a create, and the create actually makes a layer (1.4s)
+  ✓  26 layout-contracts.spec.ts:276:3 › focus order › tab order matches the visual order of the docks (1.3s)
+  ✓  27 node-graph.spec.ts:164:3 › node graph editor › attaches a graph to a layer and keeps the empty state honest (3.3s)
+  ✓  28 node-graph.spec.ts:187:3 › node graph editor › adds nodes, connects them, and writes the connection to the document (3.2s)
+  ✓  29 node-graph.spec.ts:218:3 › node graph editor › edits a parameter, and one gesture is one undo entry (2.9s)
+  ✓  30 node-graph.spec.ts:241:3 › node graph editor › undo then redo restores the graph attachment (2.8s)
+  ✓  31 node-graph.spec.ts:253:3 › node graph editor › deleting a node removes its connections rather than leaving them dangling (3.2s)
+  ✓  32 node-graph.spec.ts:282:3 › node graph editor › reports a graph that cannot render, naming the node (2.8s)
+  ✓  33 node-graph.spec.ts:316:3 › node graph editor › an attached graph changes what the layer renders (6.0s)
+  ✓  34 node-graph.spec.ts:363:3 › node graph editor › creating a graph pre-populated with a working chain renders a preview (4.1s)
+  ✓  35 node-graph.spec.ts:417:3 › node graph editor › survives a reload: the graph is in the saved project (3.9s)
+  ✓  36 node-graph.spec.ts:448:3 › node graph editor › stays responsive on a large graph (4.5s)
+  ✓  37 number-field.spec.ts:39:3 › inspector number fields › the six transform fields are real spinbuttons with accessible names (2.6s)
+  ✓  38 number-field.spec.ts:46:3 › inspector number fields › a drag on the label scrubs the value and leaves exactly one undo entry (2.3s)
+  ✓  39 number-field.spec.ts:72:3 › inspector number fields › arrow keys step the value, and Shift steps further (2.2s)
+  ✓  40 number-field.spec.ts:88:3 › inspector number fields › typed entry commits and Escape is not required to keep it (2.0s)
+  ✓  41 number-field.spec.ts:103:3 › inspector number fields › opacity is clamped, so the field cannot write an illegal value (2.0s)
+  ✓  42 particle-layer.spec.ts:102:3 › Stage 8 — particle authoring › creating a particle layer writes an emitter with a working seed and burst (2.7s)
+  ✓  43 particle-layer.spec.ts:113:3 › Stage 8 — particle authoring › the rate control writes the document and is undoable (2.5s)
+  ✓  44 particle-layer.spec.ts:127:3 › Stage 8 — particle authoring › capacity, lifetime and speed are all real document edits (2.2s)
+  ✓  45 particle-layer.spec.ts:143:3 › Stage 8 — particle authoring › the seed can be changed and reproduces, which is what makes an effect re-creatable (2.0s)
+  ✓  46 particle-layer.spec.ts:152:3 › Stage 8 — particle authoring › adding, editing and removing a force field all mutate the document (2.5s)
+  ✓  47 particle-layer.spec.ts:176:3 › Stage 8 — particle authoring › switching the model to procedural is recorded, because it changes what is simulated (2.2s)
+  ✓  48 particle-layer.spec.ts:185:3 › Stage 8 — particle authoring › a particle layer survives save, reload and reopen with its emitter intact (4.1s)
+  ✓  49 particle-layer.spec.ts:220:3 › Stage 8 — particle authoring › the viewport draws particles, and drawing grows as the playhead advances (2.9s)
+  ✓  50 particle-layer.spec.ts:303:3 › Stage 8 — particle authoring › the budget the viewport will draw is reported, read-only (2.1s)
+
+  Slow test file: export.spec.ts (1.1m)
+  Slow test file: node-graph.spec.ts (36.9s)
+  Slow test file: particle-layer.spec.ts (23.4s)
+  Slow test file: layout-contracts.spec.ts (19.3s)
+  Consider splitting slow test files to speed up parallel execution
+  50 passed (3.2m)

@@ -1,0 +1,64 @@
+[
+  {
+    "id": "target-size",
+    "impact": "serious",
+    "tags": [
+      "cat.sensory-and-visual-cues",
+      "wcag22aa",
+      "wcag258"
+    ],
+    "description": "Ensure touch targets have sufficient size and space",
+    "help": "All touch targets must be 24px large, or leave sufficient space",
+    "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/target-size?application=playwright",
+    "nodes": [
+      {
+        "any": [
+          {
+            "id": "target-size",
+            "data": {
+              "messageKey": "partiallyObscured",
+              "minSize": 24,
+              "width": 20,
+              "height": 24
+            },
+            "relatedNodes": [
+              {
+                "html": "<button type=\"button\" class=\"_key_1fnyv_232\" data-selected=\"true\" data-testid=\"keyframe\" data-key-id=\"f67b111037dd470c8f33391d::transform.x::13\" title=\"Position X @ 13\" aria-label=\"Keyframe Position X frame 13\" style=\"left: 52px;\"></button>",
+                "target": [
+                  "button[title=\"Position X @ 13\"]"
+                ]
+              }
+            ],
+            "impact": "serious",
+            "message": "Target has insufficient size because it is partially obscured (smallest space is 20px by 24px, should be at least 24px by 24px)"
+          },
+          {
+            "id": "target-offset",
+            "data": {
+              "closestOffset": 20,
+              "minOffset": 24
+            },
+            "relatedNodes": [
+              {
+                "html": "<button type=\"button\" class=\"_key_1fnyv_232\" data-selected=\"true\" data-testid=\"keyframe\" data-key-id=\"f67b111037dd470c8f33391d::transform.x::13\" title=\"Position X @ 13\" aria-label=\"Keyframe Position X frame 13\" style=\"left: 52px;\"></button>",
+                "target": [
+                  "button[title=\"Position X @ 13\"]"
+                ]
+              }
+            ],
+            "impact": "serious",
+            "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+          }
+        ],
+        "all": [],
+        "none": [],
+        "impact": "serious",
+        "html": "<button type=\"button\" class=\"_key_1fnyv_232\" data-selected=\"true\" data-testid=\"keyframe\" data-key-id=\"f67b111037dd470c8f33391d::transform.x::8\" title=\"Position X @ 8\" aria-label=\"Keyframe Position X frame 8\" style=\"left: 32px;\"></button>",
+        "target": [
+          "button[title=\"Position X @ 8\"]"
+        ],
+        "failureSummary": "Fix any of the following:\n  Target has insufficient size because it is partially obscured (smallest space is 20px by 24px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+      }
+    ]
+  }
+]

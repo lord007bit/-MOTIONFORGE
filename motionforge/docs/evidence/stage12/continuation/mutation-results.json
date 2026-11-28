@@ -1,0 +1,52 @@
+[
+  {
+    "id": "numeric-key-edit",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "id": "tangent-translation",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "id": "curve-contrast",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "id": "port-contrast",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "id": "short-window",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "id": "wire-contrast",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "id": "seam-contrast",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "id": "menu-focus",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "id": "menu-position",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "id": "menu-shortcut-contrast",
+    "exit_code": 1,
+    "killed": true
+  }
+]

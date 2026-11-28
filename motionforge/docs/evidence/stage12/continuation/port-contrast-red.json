@@ -1,0 +1,36 @@
+[
+  {
+    "theme": "dark",
+    "ports": [
+      {
+        "name": "Solid Colour Image out port",
+        "foreground": "rgb(111, 168, 220)",
+        "background": "rgb(25, 26, 29)",
+        "ratio": 6.886129294407635
+      },
+      {
+        "name": "Number Value out port",
+        "foreground": "rgb(212, 162, 76)",
+        "background": "rgb(25, 26, 29)",
+        "ratio": 7.517108192186377
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "ports": [
+      {
+        "name": "Solid Colour Image out port",
+        "foreground": "rgb(111, 168, 220)",
+        "background": "rgb(255, 255, 255)",
+        "ratio": 2.5269494322223625
+      },
+      {
+        "name": "Number Value out port",
+        "foreground": "rgb(212, 162, 76)",
+        "background": "rgb(255, 255, 255)",
+        "ratio": 2.3148397050877136
+      }
+    ]
+  }
+]

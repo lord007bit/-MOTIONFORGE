@@ -1,0 +1,36 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/anim-commands.test.ts (21 tests | 1 failed) 21ms
+   × moving a Bezier key translates absolute tangent frames without changing their values 8ms
+     → expected { frame: 8, value: 15 } to deeply equal { frame: 13, value: 15 }
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/anim-commands.test.ts > moving a Bezier key translates absolute tangent frames without changing their values
+AssertionError: expected { frame: 8, value: 15 } to deeply equal { frame: 13, value: 15 }
+
+- Expected
++ Received
+
+  Object {
+-   "frame": 13,
++   "frame": 8,
+    "value": 15,
+  }
+
+ ❯ tests/unit/anim-commands.test.ts:239:46
+    237|  const moved=animCommands.moveKeys(d,layerId,'transform.x',[10],5);
+    238|  const k=primaryComposition(moved)!.tracks[0]!.keys[0]!;
+    239|  expect(k.frame).toBe(15);expect(k.inHandle).toEqual({frame:13,value:1…
+       |                                              ^
+    240|  expect(primaryComposition(d)!.tracks[0]!.keys[0]!.inHandle!.frame).to…
+    241| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 20 passed (21)
+   Start at  17:18:50
+   Duration  743ms (transform 390ms, setup 40ms, collect 495ms, tests 21ms, environment 0ms, prepare 66ms)
+
