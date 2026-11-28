@@ -1,0 +1,96 @@
+
+Running 12 tests using 1 worker
+
+AA_PRODUCTION solid {"counts":{"13,13,15,255":3696,"185,70,70,255":400},"differingPixels":0,"maxDelta":0,"poolBytes":65536}
+  ✘  1 antialiasing.spec.ts:2:66 › production solid has intermediate coverage and matches independent reference exactly (1.4s)
+AA_PRODUCTION ellipse {"counts":{"13,13,15,255":3464,"138,138,138,255":14,"188,188,188,255":24,"225,225,225,255":20,"255,255,255,255":574},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  2 antialiasing.spec.ts:2:66 › production ellipse has intermediate coverage and matches independent reference exactly (577ms)
+AA_PRODUCTION polygon {"counts":{"13,13,15,255":3460,"188,188,188,255":21,"138,138,138,255":16,"225,225,225,255":17,"255,255,255,255":582},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  3 antialiasing.spec.ts:2:66 › production polygon has intermediate coverage and matches independent reference exactly (548ms)
+AA_PRODUCTION path {"counts":{"13,13,15,255":3436,"255,255,255,255":588,"225,225,225,255":22,"188,188,188,255":28,"138,138,138,255":22},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  4 antialiasing.spec.ts:2:66 › production path has intermediate coverage and matches independent reference exactly (630ms)
+  ✘  5 reference-comparison.spec.ts:35:3 › GPU output against the independent CPU reference › every comparison case agrees within tolerance (6.4s)
+  ✓  6 reference-comparison.spec.ts:48:3 › GPU output against the independent CPU reference › the background clear colour matches exactly (6.4s)
+  ✘  7 reference-comparison.spec.ts:58:3 › GPU output against the independent CPU reference › geometry agrees exactly, not merely within tolerance (6.3s)
+  ✘  8 reference-comparison.spec.ts:77:3 › GPU output against the independent CPU reference › every case is exact except a declared float-precision floor (6.2s)
+  ✓  9 reference-comparison.spec.ts:101:3 › GPU output against the independent CPU reference › alpha compositing agrees exactly (6.2s)
+  ✓  10 reference-comparison.spec.ts:108:3 › GPU output against the independent CPU reference › records the reference renderer version for provenance (6.1s)
+  ✓  11 reference-comparison.spec.ts:115:3 › GPU output against the independent CPU reference › reports the backend it ran on, so results are not silently portable (5.8s)
+  ✓  12 reference-comparison.spec.ts:122:3 › GPU output against the independent CPU reference › the comparison is repeatable (11.7s)
+
+
+  1) antialiasing.spec.ts:2:66 › production solid has intermediate coverage and matches independent reference exactly 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeGreaterThan[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: > [32m2[39m
+    Received:   [31m2[39m
+
+      3 |  await page.goto('/gpu-fixtures/antialiasing.html');await page.waitForFunction(()=>!!window.__antialiasing);
+      4 |  const result=await page.evaluate(k=>window.__antialiasing.run(k),kind);console.log('AA_PRODUCTION',kind,JSON.stringify(result));
+    > 5 |  expect(Object.keys(result.counts).length).toBeGreaterThan(2);expect(result.maxDelta).toBe(0);expect(result.differingPixels).toBe(0);
+        |                                            ^
+      6 | });
+      7 |
+        at /home/user/motionforge/tests/gpu/antialiasing.spec.ts:5:44
+
+  2) reference-comparison.spec.ts:35:3 › GPU output against the independent CPU reference › every comparison case agrees within tolerance 
+
+    Error: shape: polygon (unrotated): max channel delta 111 exceeded tolerance 0 (22/15360 pixels differ; first samples [{"x":78,"y":18,"a":[123,47,23,255],"b":[124,47,23,255]},{"x":75,"y":20,"a":[123,47,23,255],"b":[124,47,23,255]},{"x":73,"y":21,"a":[123,47,23,255],"b":[124,47,23,255]}])
+
+    [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m111[39m
+
+      41 |         `${c.name}: max channel delta ${String(c.maxChannelDelta)} exceeded tolerance ${String(c.tolerance)} ` +
+      42 |           `(${String(c.differingPixels)}/${String(c.totalPixels)} pixels differ; first samples ${JSON.stringify(c.samples.slice(0, 3))})`,
+    > 43 |       ).toBeLessThanOrEqual(c.tolerance);
+         |         ^
+      44 |     }
+      45 |     expect(report.ok).toBe(true);
+      46 |   });
+        at /home/user/motionforge/tests/gpu/reference-comparison.spec.ts:43:9
+
+  3) reference-comparison.spec.ts:58:3 › GPU output against the independent CPU reference › geometry agrees exactly, not merely within tolerance 
+
+    Error: shape: polygon (unrotated) differs structurally
+
+    [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m0[39m
+    Received: [31m111[39m
+
+      71 |         continue;
+      72 |       }
+    > 73 |       expect(c.maxChannelDelta, `${c.name} differs structurally`).toBe(0);
+         |                                                                   ^
+      74 |     }
+      75 |   });
+      76 |
+        at /home/user/motionforge/tests/gpu/reference-comparison.spec.ts:73:67
+
+  4) reference-comparison.spec.ts:77:3 › GPU output against the independent CPU reference › every case is exact except a declared float-precision floor 
+
+    Error: shape: polygon (unrotated): delta 111 exceeds allowed 0
+
+    [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m111[39m
+
+      94 |           `${c.precisionBound ? ` (declared precision floor: ${String(c.precisionNote)})` : ''}` +
+      95 |           `${c.declaredExclusion ? ` (declared exclusion: ${String(c.exclusionNote)})` : ''}`,
+    > 96 |       ).toBeLessThanOrEqual(allowed);
+         |         ^
+      97 |     }
+      98 |     expect(report.cases.some((c) => c.precisionBound), 'the blur case should declare its floor').toBe(true);
+      99 |   });
+        at /home/user/motionforge/tests/gpu/reference-comparison.spec.ts:96:9
+
+  4 failed
+    antialiasing.spec.ts:2:66 › production solid has intermediate coverage and matches independent reference exactly 
+    reference-comparison.spec.ts:35:3 › GPU output against the independent CPU reference › every comparison case agrees within tolerance 
+    reference-comparison.spec.ts:58:3 › GPU output against the independent CPU reference › geometry agrees exactly, not merely within tolerance 
+    reference-comparison.spec.ts:77:3 › GPU output against the independent CPU reference › every case is exact except a declared float-precision floor 
+  8 passed (1.1m)

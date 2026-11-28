@@ -1,0 +1,296 @@
+
+> motionforge@0.1.0 test
+> vitest run
+
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ✓ tests/unit/graph.test.ts (50 tests) 496ms
+ ✓ tests/unit/sim.test.ts (66 tests) 375ms
+ ✓ tests/unit/composition.test.ts (69 tests) 681ms
+ ✓ tests/unit/particle-render.test.ts (16 tests) 2210ms
+   ✓ reference compositor paints particles > draws more ink in final than in draft, at the same frame 496ms
+   ✓ reference compositor paints particles > responds to the layer transform 467ms
+ ✓ tests/unit/composition-document.test.ts (44 tests) 24ms
+ ✓ tests/unit/package.test.ts (31 tests) 86ms
+ ✓ tests/unit/audio-binding.test.ts (30 tests) 157ms
+ ✓ tests/unit/recovery.test.ts (28 tests) 158ms
+ ✓ tests/unit/text-render.test.ts (18 tests) 5223ms
+   ✓ text rendering > renders ink where there was nothing 412ms
+   ✓ text rendering > puts the text where the layer transform says 447ms
+   ✓ text rendering > respects layer opacity 500ms
+   ✓ text rendering > renders more ink for more text 490ms
+   ✓ text rendering > is deterministic: the same frame renders identical pixels twice 447ms
+   ✓ kinetic typography > reveals progressively as the frame advances 616ms
+   ✓ kinetic typography > finishes rather than glowing forever 582ms
+   ✓ kinetic typography > reverse ordering animates the last cluster first 616ms
+   ✓ kinetic typography > moves a rising cluster upward over time 301ms
+ ✓ tests/unit/audio-analysis.test.ts (31 tests) 146ms
+ ✓ tests/integration/graph-pipeline.test.ts (7 tests) 106ms
+ ✓ tests/unit/export-jobs.test.ts (30 tests) 66ms
+ ❯ tests/golden/golden.test.ts (38 tests | 9 failed) 2461ms
+   × golden: dense-keys > frame 0 > matches the stored baseline exactly 53ms
+     → dense-keys@000 differs from its baseline: 204/32400 pixels, max channel delta 85, first samples [{"x":20,"y":0,"a":[15,18,23,255],"b":[58,31,35,255]},{"x":21,"y":0,"a":[185,70,70,255],"b":[143,57,58,255]},{"x":175,"y":0,"a":[185,70,70,255],"b":[143,57,58,255]}]: expected false to be true // Object.is equality
+   × golden: dense-keys > frame 5 > matches the stored baseline exactly 53ms
+     → dense-keys@005 differs from its baseline: 321/32400 pixels, max channel delta 85, first samples [{"x":18,"y":12,"a":[109,47,49,255],"b":[62,33,36,255]},{"x":19,"y":12,"a":[109,47,49,255],"b":[62,33,36,255]},{"x":20,"y":12,"a":[109,47,49,255],"b":[62,33,36,255]}]: expected false to be true // Object.is equality
+   × golden: dense-keys > frame 21 > matches the stored baseline exactly 40ms
+     → dense-keys@021 differs from its baseline: 356/32400 pixels, max channel delta 85, first samples [{"x":161,"y":3,"a":[15,18,23,255],"b":[39,25,30,255]},{"x":162,"y":3,"a":[109,47,49,255],"b":[86,40,43,255]},{"x":163,"y":3,"a":[15,18,23,255],"b":[39,25,30,255]}]: expected false to be true // Object.is equality
+   × golden: dense-keys > frame 22 > matches the stored baseline exactly 39ms
+     → dense-keys@022 differs from its baseline: 339/32400 pixels, max channel delta 85, first samples [{"x":167,"y":13,"a":[15,18,23,255],"b":[34,24,28,255]},{"x":168,"y":13,"a":[15,18,23,255],"b":[34,24,28,255]},{"x":162,"y":14,"a":[15,18,23,255],"b":[34,24,28,255]}]: expected false to be true // Object.is equality
+   × golden: dense-keys > frame 33 > matches the stored baseline exactly 32ms
+     → dense-keys@033 differs from its baseline: 218/32400 pixels, max channel delta 85, first samples [{"x":123,"y":45,"a":[180,69,69,255],"b":[98,44,46,255]},{"x":124,"y":45,"a":[180,69,69,255],"b":[98,44,46,255]},{"x":125,"y":45,"a":[180,69,69,255],"b":[98,44,46,255]}]: expected false to be true // Object.is equality
+   × golden: dense-keys > frame 47 > matches the stored baseline exactly 22ms
+     → dense-keys@047 differs from its baseline: 99/32400 pixels, max channel delta 85, first samples [{"x":171,"y":61,"a":[15,18,23,255],"b":[100,44,47,255]},{"x":173,"y":61,"a":[185,70,70,255],"b":[100,44,47,255]},{"x":171,"y":62,"a":[185,70,70,255],"b":[100,44,47,255]}]: expected false to be true // Object.is equality
+   × golden: transforms > frame 0 > matches the stored baseline exactly 41ms
+     → transforms@000 differs from its baseline: 129/32400 pixels, max channel delta 72, first samples [{"x":59,"y":30,"a":[41,13,13,255],"b":[113,42,42,255]},{"x":60,"y":30,"a":[185,70,70,255],"b":[113,42,42,255]},{"x":62,"y":31,"a":[185,70,70,255],"b":[113,42,42,255]}]: expected false to be true // Object.is equality
+   × golden: transforms > frame 30 > matches the stored baseline exactly 52ms
+     → transforms@030 differs from its baseline: 129/32400 pixels, max channel delta 72, first samples [{"x":59,"y":30,"a":[41,13,13,255],"b":[113,42,42,255]},{"x":60,"y":30,"a":[185,70,70,255],"b":[113,42,42,255]},{"x":62,"y":31,"a":[185,70,70,255],"b":[113,42,42,255]}]: expected false to be true // Object.is equality
+   ✓ golden suite — determinism and independence > produces byte-identical output when the same frame is rendered twice 912ms
+   ✓ golden suite — determinism and independence > is independent of the order frames are rendered in 425ms
+   × golden suite — provenance > writes a manifest when updating, and matches it when verifying 5ms
+     → expected '1.0.0' to be '1.1.0' // Object.is equality
+ ✓ tests/unit/export-still-video.test.ts (24 tests) 18ms
+ ✓ tests/unit/assets.test.ts (26 tests) 24ms
+ ✓ tests/unit/particle-compute.test.ts (29 tests) 15ms
+ ✓ tests/unit/render-plan.test.ts (20 tests) 16ms
+ ✓ tests/unit/image-render.test.ts (18 tests) 120ms
+ ✓ tests/unit/export-tiling.test.ts (18 tests) 215ms
+ ✓ tests/unit/scene3d-graph.test.ts (25 tests) 24ms
+ ✓ tests/unit/stage4-commands.test.ts (21 tests) 17ms
+ ✓ tests/unit/scene3d-document.test.ts (15 tests) 14ms
+ ✓ tests/unit/export-verify.test.ts (23 tests) 33ms
+ ✓ tests/unit/render-compile.test.ts (29 tests) 51ms
+ ✓ tests/unit/render-ref.test.ts (25 tests) 155ms
+ ✓ tests/unit/coordination.test.ts (29 tests) 13ms
+ ✓ tests/unit/scene3d-primitives.test.ts (23 tests) 54ms
+ ✓ tests/unit/text.test.ts (24 tests) 59ms
+ ✓ tests/unit/journal.test.ts (20 tests) 34ms
+ ✓ tests/unit/media-and-import.test.ts (13 tests) 31ms
+ ✓ tests/unit/audio-demos.test.ts (34 tests) 2675ms
+   ✓ the demos actually move > audio-particles produces more than one rendered value 1120ms
+ ✓ tests/integration/preview-loop.test.ts (16 tests) 44ms
+ ✓ tests/unit/anim-commands.test.ts (20 tests) 13ms
+ ✓ tests/unit/scene3d-composite.test.ts (11 tests) 430ms
+   ✓ ordering and 2D interplay > produces identical plans for repeated compiles 406ms
+ ✓ tests/unit/scene3d-eval.test.ts (10 tests) 11ms
+ ✓ tests/unit/doc.test.ts (32 tests) 22ms
+ ✓ tests/unit/audio-mixdown.test.ts (13 tests) 500ms
+   ✓ mixdown > is deterministic: the same request twice produces identical samples 432ms
+ ✓ tests/unit/audio-commands.test.ts (21 tests) 14ms
+ ✓ tests/unit/anim-core.test.ts (34 tests) 14ms
+ ✓ tests/integration/assets-roundtrip.test.ts (5 tests) 12ms
+ ✓ tests/unit/graph-pixels.test.ts (12 tests) 1001ms
+ ✓ tests/unit/audio-preview-export-parity.test.ts (8 tests) 11ms
+ ✓ tests/unit/audio-eval.test.ts (9 tests) 124ms
+ ✓ tests/unit/audio-playback.test.ts (23 tests) 8ms
+ ✓ tests/unit/scene3d-orbit.test.ts (18 tests) 7ms
+ ✓ tests/integration/boundaries.test.ts (65 tests) 51ms
+ ✓ tests/unit/graph-bridge.test.ts (8 tests) 17ms
+ ✓ tests/unit/export-frame-source.test.ts (12 tests) 72ms
+ ✓ tests/unit/document-commands.test.ts (16 tests) 9ms
+ ✓ tests/unit/audio-document.test.ts (13 tests) 15ms
+ ✓ tests/unit/export-skipped-layers.test.ts (5 tests) 5ms
+ ✓ tests/unit/export-webm.test.ts (9 tests) 90ms
+ ✓ tests/unit/viewport-hit-test.test.ts (17 tests) 6ms
+ ✓ tests/unit/editor-core.test.ts (25 tests) 8ms
+ ✓ tests/unit/scene3d-budget.test.ts (12 tests) 6ms
+ ✓ tests/unit/audio-fft.test.ts (11 tests) 52ms
+ ✓ tests/unit/export-verify-flush.test.ts (4 tests) 5013ms
+   ✓ verifyVideo — a decoder that holds frames > does not hang when no flush is supplied 5006ms
+ ✓ tests/unit/gizmo.test.ts (19 tests) 7ms
+ ✓ tests/unit/token-contrast.test.ts (12 tests) 5ms
+ ✓ tests/unit/session.test.ts (14 tests) 11ms
+ ✓ tests/integration/scene3d-boundaries.test.ts (4 tests) 24ms
+ ✓ tests/unit/sample-project.test.ts (7 tests) 8ms
+ ✓ tests/unit/session-races.test.ts (6 tests) 18ms
+ ✓ tests/unit/repository.test.ts (9 tests) 26ms
+ ✓ tests/unit/scene3d-runtime-targets.test.ts (6 tests) 15ms
+ ✓ tests/unit/depth-placement.test.ts (7 tests) 14ms
+ ✓ tests/unit/project-write-guard.test.ts (5 tests) 16ms
+ ✓ tests/unit/gpu-resources.test.ts (8 tests) 5ms
+ ✓ tests/unit/playback.test.ts (10 tests) 6ms
+ ✓ tests/unit/workspace-layout-defaults.test.ts (4 tests) 3ms
+ ✓ tests/unit/persistence.test.ts (9 tests) 18ms
+ ✓ tests/unit/session-copy-references.test.ts (2 tests) 7ms
+ ✓ tests/unit/autosave-failed-save.test.ts (2 tests) 110ms
+ ✓ tests/unit/target-pool-lifecycle.test.ts (1 test) 4ms
+ ✓ tests/unit/depth-commands.test.ts (1 test) 4ms
+ ✓ tests/unit/number-field.test.tsx (16 tests) 117ms
+ ✓ tests/integration/indexeddb.test.ts (10 tests) 28ms
+ ✓ tests/unit/document-history-scope.test.tsx (2 tests) 17ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/golden/golden.test.ts > golden: dense-keys > frame 0 > matches the stored baseline exactly
+AssertionError: dense-keys@000 differs from its baseline: 204/32400 pixels, max channel delta 85, first samples [{"x":20,"y":0,"a":[15,18,23,255],"b":[58,31,35,255]},{"x":21,"y":0,"a":[185,70,70,255],"b":[143,57,58,255]},{"x":175,"y":0,"a":[185,70,70,255],"b":[143,57,58,255]}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/golden/golden.test.ts:221:9
+    219|         `${id} differs from its baseline: ${String(diff.differingPixel…
+    220|           `max channel delta ${String(diff.maxChannelDelta)}, first sa…
+    221|       ).toBe(true);
+       |         ^
+    222|     });
+    223|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  tests/golden/golden.test.ts > golden: dense-keys > frame 5 > matches the stored baseline exactly
+AssertionError: dense-keys@005 differs from its baseline: 321/32400 pixels, max channel delta 85, first samples [{"x":18,"y":12,"a":[109,47,49,255],"b":[62,33,36,255]},{"x":19,"y":12,"a":[109,47,49,255],"b":[62,33,36,255]},{"x":20,"y":12,"a":[109,47,49,255],"b":[62,33,36,255]}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/golden/golden.test.ts:221:9
+    219|         `${id} differs from its baseline: ${String(diff.differingPixel…
+    220|           `max channel delta ${String(diff.maxChannelDelta)}, first sa…
+    221|       ).toBe(true);
+       |         ^
+    222|     });
+    223|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  tests/golden/golden.test.ts > golden: dense-keys > frame 21 > matches the stored baseline exactly
+AssertionError: dense-keys@021 differs from its baseline: 356/32400 pixels, max channel delta 85, first samples [{"x":161,"y":3,"a":[15,18,23,255],"b":[39,25,30,255]},{"x":162,"y":3,"a":[109,47,49,255],"b":[86,40,43,255]},{"x":163,"y":3,"a":[15,18,23,255],"b":[39,25,30,255]}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/golden/golden.test.ts:221:9
+    219|         `${id} differs from its baseline: ${String(diff.differingPixel…
+    220|           `max channel delta ${String(diff.maxChannelDelta)}, first sa…
+    221|       ).toBe(true);
+       |         ^
+    222|     });
+    223|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  tests/golden/golden.test.ts > golden: dense-keys > frame 22 > matches the stored baseline exactly
+AssertionError: dense-keys@022 differs from its baseline: 339/32400 pixels, max channel delta 85, first samples [{"x":167,"y":13,"a":[15,18,23,255],"b":[34,24,28,255]},{"x":168,"y":13,"a":[15,18,23,255],"b":[34,24,28,255]},{"x":162,"y":14,"a":[15,18,23,255],"b":[34,24,28,255]}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/golden/golden.test.ts:221:9
+    219|         `${id} differs from its baseline: ${String(diff.differingPixel…
+    220|           `max channel delta ${String(diff.maxChannelDelta)}, first sa…
+    221|       ).toBe(true);
+       |         ^
+    222|     });
+    223|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  tests/golden/golden.test.ts > golden: dense-keys > frame 33 > matches the stored baseline exactly
+AssertionError: dense-keys@033 differs from its baseline: 218/32400 pixels, max channel delta 85, first samples [{"x":123,"y":45,"a":[180,69,69,255],"b":[98,44,46,255]},{"x":124,"y":45,"a":[180,69,69,255],"b":[98,44,46,255]},{"x":125,"y":45,"a":[180,69,69,255],"b":[98,44,46,255]}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/golden/golden.test.ts:221:9
+    219|         `${id} differs from its baseline: ${String(diff.differingPixel…
+    220|           `max channel delta ${String(diff.maxChannelDelta)}, first sa…
+    221|       ).toBe(true);
+       |         ^
+    222|     });
+    223|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  tests/golden/golden.test.ts > golden: dense-keys > frame 47 > matches the stored baseline exactly
+AssertionError: dense-keys@047 differs from its baseline: 99/32400 pixels, max channel delta 85, first samples [{"x":171,"y":61,"a":[15,18,23,255],"b":[100,44,47,255]},{"x":173,"y":61,"a":[185,70,70,255],"b":[100,44,47,255]},{"x":171,"y":62,"a":[185,70,70,255],"b":[100,44,47,255]}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/golden/golden.test.ts:221:9
+    219|         `${id} differs from its baseline: ${String(diff.differingPixel…
+    220|           `max channel delta ${String(diff.maxChannelDelta)}, first sa…
+    221|       ).toBe(true);
+       |         ^
+    222|     });
+    223|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  tests/golden/golden.test.ts > golden: transforms > frame 0 > matches the stored baseline exactly
+AssertionError: transforms@000 differs from its baseline: 129/32400 pixels, max channel delta 72, first samples [{"x":59,"y":30,"a":[41,13,13,255],"b":[113,42,42,255]},{"x":60,"y":30,"a":[185,70,70,255],"b":[113,42,42,255]},{"x":62,"y":31,"a":[185,70,70,255],"b":[113,42,42,255]}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/golden/golden.test.ts:221:9
+    219|         `${id} differs from its baseline: ${String(diff.differingPixel…
+    220|           `max channel delta ${String(diff.maxChannelDelta)}, first sa…
+    221|       ).toBe(true);
+       |         ^
+    222|     });
+    223|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  tests/golden/golden.test.ts > golden: transforms > frame 30 > matches the stored baseline exactly
+AssertionError: transforms@030 differs from its baseline: 129/32400 pixels, max channel delta 72, first samples [{"x":59,"y":30,"a":[41,13,13,255],"b":[113,42,42,255]},{"x":60,"y":30,"a":[185,70,70,255],"b":[113,42,42,255]},{"x":62,"y":31,"a":[185,70,70,255],"b":[113,42,42,255]}]: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/golden/golden.test.ts:221:9
+    219|         `${id} differs from its baseline: ${String(diff.differingPixel…
+    220|           `max channel delta ${String(diff.maxChannelDelta)}, first sa…
+    221|       ).toBe(true);
+       |         ^
+    222|     });
+    223|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  tests/golden/golden.test.ts > golden suite — provenance > writes a manifest when updating, and matches it when verifying
+AssertionError: expected '1.0.0' to be '1.1.0' // Object.is equality
+
+Expected: "1.1.0"
+Received: "1.0.0"
+
+ ❯ tests/golden/golden.test.ts:323:36
+    321|     const stored = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) as …
+    322|     expect(stored.kind).toBe('motionforge.golden-baselines');
+    323|     expect(stored.rendererVersion).toBe(REF_RENDERER_VERSION);
+       |                                    ^
+    324|     expect(stored.irVersion).toBe(RENDER_IR_VERSION);
+    325|     expect(stored.tolerance).toBe(0);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+ Test Files  1 failed | 77 passed (78)
+      Tests  9 failed | 1448 passed (1457)
+   Start at  12:37:54
+   Duration  43.91s (transform 1.85s, setup 1.16s, collect 6.14s, tests 23.77s, environment 957ms, prepare 4.28s)
+

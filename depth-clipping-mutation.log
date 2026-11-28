@@ -1,0 +1,80 @@
+
+Running 3 tests using 1 worker
+
+DEPTH_PARTITIONS {"snapshots":{"full":{"0,0,255,255":3072,"255,0,0,255":1024},"far":{"0,0,255,255":3072,"255,0,0,255":1024},"near":{"0,0,255,255":3072,"255,0,0,255":1024},"restored":{"0,0,255,255":3072,"255,0,0,255":1024}},"errors":[],"devicesAdded":1}
+  ✘  1 depth-partition.spec.ts:2:1 › H-10 capability: depth partitions recover hidden far geometry (1.8s)
+STRADDLING {"snapshots":{"full":{"255,0,0,255":4096},"far":{"255,0,0,255":4096},"near":{"255,0,0,255":4096},"restored":{"255,0,0,255":4096}},"errors":[],"devicesAdded":1}
+  ✘  2 depth-partition.spec.ts:14:1 › H-10 capability: one mesh is split per fragment, not by object centre (354ms)
+  ✘  3 depth-partition.spec.ts:24:1 › H-10 capability: plane follows camera space, not a fixed world z (361ms)
+
+
+  1) depth-partition.spec.ts:2:1 › H-10 capability: depth partitions recover hidden far geometry ───
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 1[39m
+    [31m+ Received  + 2[39m
+
+    [2m  Object {[22m
+    [32m-   "0,0,255,255": 4096,[39m
+    [31m+   "0,0,255,255": 3072,[39m
+    [31m+   "255,0,0,255": 1024,[39m
+    [2m  }[22m
+
+       8 |   expect(result.devicesAdded).toBe(1);
+       9 |   expect(result.snapshots.full).toEqual({ '255,0,0,255': 1024, '0,0,255,255': 3072 });
+    > 10 |   expect(result.snapshots.far).toEqual({ '0,0,255,255': 4096 });
+         |                                ^
+      11 |   expect(result.snapshots.near).toEqual({ '255,0,0,255': 1024, '0,0,0,0': 3072 });
+      12 |   expect(result.snapshots.restored).toEqual(result.snapshots.full);
+      13 | });
+        at /home/user/motionforge/tests/gpu/depth-partition.spec.ts:10:32
+
+  2) depth-partition.spec.ts:14:1 › H-10 capability: one mesh is split per fragment, not by object centre 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 2[39m
+    [31m+ Received  + 1[39m
+
+    [2m  Object {[22m
+    [32m-   "0,0,0,0": 2048,[39m
+    [32m-   "255,0,0,255": 2048,[39m
+    [31m+   "255,0,0,255": 4096,[39m
+    [2m  }[22m
+
+      19 |   expect(result.errors).toEqual([]);
+      20 |   expect(result.snapshots.full).toEqual({ '255,0,0,255': 4096 });
+    > 21 |   expect(result.snapshots.far).toEqual({ '255,0,0,255': 2048, '0,0,0,0': 2048 });
+         |                                ^
+      22 |   expect(result.snapshots.near).toEqual({ '255,0,0,255': 2048, '0,0,0,0': 2048 });
+      23 | });
+      24 | test('H-10 capability: plane follows camera space, not a fixed world z', async ({ page }) => {
+        at /home/user/motionforge/tests/gpu/depth-partition.spec.ts:21:32
+
+  3) depth-partition.spec.ts:24:1 › H-10 capability: plane follows camera space, not a fixed world z 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 1[39m
+    [31m+ Received  + 2[39m
+
+    [2m  Object {[22m
+    [32m-   "0,0,255,255": 4096,[39m
+    [31m+   "0,0,255,255": 3072,[39m
+    [31m+   "255,0,0,255": 1024,[39m
+    [2m  }[22m
+
+      27 |   const result = await page.evaluate(() => window.__depthPartition.run(false, 10));
+      28 |   expect(result.errors).toEqual([]);
+    > 29 |   expect(result.snapshots.far).toEqual({ '0,0,255,255': 4096 });
+         |                                ^
+      30 |   expect(result.snapshots.near).toEqual({ '255,0,0,255': 1024, '0,0,0,0': 3072 });
+      31 | });
+      32 |
+        at /home/user/motionforge/tests/gpu/depth-partition.spec.ts:29:32
+
+  3 failed
+    depth-partition.spec.ts:2:1 › H-10 capability: depth partitions recover hidden far geometry ────
+    depth-partition.spec.ts:14:1 › H-10 capability: one mesh is split per fragment, not by object centre 
+    depth-partition.spec.ts:24:1 › H-10 capability: plane follows camera space, not a fixed world z 

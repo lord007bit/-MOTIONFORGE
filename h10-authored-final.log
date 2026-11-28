@@ -1,0 +1,17 @@
+
+Running 10 tests using 1 worker
+
+AUTHORED_DEPTH {"between":{"0,255,0,255":3072,"255,0,0,255":1024},"front":{"0,255,0,255":4096}}
+  ✓  1 depth-authored.spec.ts:2:1 › H-10 authored 2D layer between objects differs from in front of both (2.7s)
+AUTHORED_ALPHA {"0,188,188,255":3072,"255,0,0,255":1024}
+  ✓  2 depth-authored.spec.ts:13:1 › transparent inserted layer preserves near object and blends with recovered far surface (808ms)
+  ✓  3 depth-authored.spec.ts:22:3 › depth insertion blend normal agrees with linear CPU oracle (812ms)
+  ✓  4 depth-authored.spec.ts:22:3 › depth insertion blend multiply agrees with linear CPU oracle (804ms)
+  ✓  5 depth-authored.spec.ts:22:3 › depth insertion blend screen agrees with linear CPU oracle (797ms)
+  ✓  6 depth-authored.spec.ts:22:3 › depth insertion blend add agrees with linear CPU oracle (816ms)
+  ✓  7 depth-authored.spec.ts:22:3 › depth insertion blend difference agrees with linear CPU oracle (863ms)
+  ✓  8 depth-authored.spec.ts:22:3 › depth insertion blend overlay agrees with linear CPU oracle (819ms)
+  ✓  9 depth-authored.spec.ts:29:1 › zero-alpha insertion preserves the full scene (835ms)
+  ✓  10 depth-authored.spec.ts:34:1 › out-of-camera-range insertion is refused with a reason (335ms)
+
+  10 passed (11.7s)

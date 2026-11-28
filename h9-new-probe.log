@@ -1,0 +1,7 @@
+
+Running 1 test using 1 worker
+
+MSAA_PROBE {"results":{"geometry":[0,64,128,192,255],"discard":[0,255],"sample-discard":[0,128,255]},"error":null}
+  ✓  1 msaa-capability.spec.ts:2:1 › MSAA distinguishes real geometric edges from fragment-frequency discard (1.7s)
+
+  1 passed (3.6s)

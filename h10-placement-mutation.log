@@ -1,0 +1,192 @@
+
+Running 8 tests using 1 worker
+
+AUTHORED_DEPTH {"between":{"0,255,0,255":4096},"front":{"0,255,0,255":4096}}
+  ✘  1 depth-authored.spec.ts:2:1 › H-10 authored 2D layer between objects differs from in front of both (2.7s)
+AUTHORED_ALPHA {"0,188,188,255":3072,"188,188,0,255":1024}
+  ✘  2 depth-authored.spec.ts:13:1 › transparent inserted layer preserves near object and blends with recovered far surface (863ms)
+  ✘  3 depth-authored.spec.ts:22:3 › depth insertion blend normal agrees with linear CPU oracle (851ms)
+  ✘  4 depth-authored.spec.ts:22:3 › depth insertion blend multiply agrees with linear CPU oracle (924ms)
+  ✘  5 depth-authored.spec.ts:22:3 › depth insertion blend screen agrees with linear CPU oracle (962ms)
+  ✘  6 depth-authored.spec.ts:22:3 › depth insertion blend add agrees with linear CPU oracle (924ms)
+  ✘  7 depth-authored.spec.ts:22:3 › depth insertion blend difference agrees with linear CPU oracle (936ms)
+  ✓  8 depth-authored.spec.ts:22:3 › depth insertion blend overlay agrees with linear CPU oracle (864ms)
+
+
+  1) depth-authored.spec.ts:2:1 › H-10 authored 2D layer between objects differs from in front of both 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 2[39m
+    [31m+ Received  + 1[39m
+
+    [2m  Object {[22m
+    [32m-   "0,255,0,255": 3072,[39m
+    [32m-   "255,0,0,255": 1024,[39m
+    [31m+   "0,255,0,255": 4096,[39m
+    [2m  }[22m
+
+       5 |   const front = await page.evaluate(() => window.__depthAuthored.run(1));
+       6 |   console.log('AUTHORED_DEPTH', JSON.stringify({ between: between.counts, front: front.counts }));
+    >  7 |   expect(between.counts).toEqual({ '255,0,0,255': 1024, '0,255,0,255': 3072 });
+         |                          ^
+       8 |   expect(front.counts).toEqual({ '0,255,0,255': 4096 });
+       9 |   expect(between.devicesAdded).toBe(2); expect(front.devicesAdded).toBe(2);
+      10 |   let changed = 0; for(let i=0;i<front.data.length;i+=4) if (front.data.slice(i,i+4).join() !== between.data.slice(i,i+4).join()) changed++;
+        at /home/user/motionforge/tests/gpu/depth-authored.spec.ts:7:26
+
+  2) depth-authored.spec.ts:13:1 › transparent inserted layer preserves near object and blends with recovered far surface 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 2[39m
+    [31m+ Received  + 2[39m
+
+    [2m  Array [[22m
+    [32m-   255,[39m
+    [32m-   0,[39m
+    [31m+   188,[39m
+    [31m+   188,[39m
+    [2m    0,[22m
+    [2m    255,[22m
+    [2m  ][22m
+
+      15 |   const result = await page.evaluate(() => window.__depthAuthored.run(5, 0.5));
+      16 |   console.log('AUTHORED_ALPHA', JSON.stringify(result.counts));
+    > 17 |   expect(result.center).toEqual([255,0,0,255]);
+         |                         ^
+      18 |   expect(result.corner).toEqual([0,188,188,255]);
+      19 | });
+      20 |
+        at /home/user/motionforge/tests/gpu/depth-authored.spec.ts:17:25
+
+  3) depth-authored.spec.ts:22:3 › depth insertion blend normal agrees with linear CPU oracle ──────
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 2[39m
+    [31m+ Received  + 2[39m
+
+    [2m  Array [[22m
+    [32m-   255,[39m
+    [32m-   0,[39m
+    [31m+   188,[39m
+    [31m+   188,[39m
+    [2m    0,[22m
+    [2m    255,[22m
+    [2m  ][22m
+
+      23 |     await page.goto('/gpu-fixtures/depth-authored.html'); await page.waitForFunction(() => !!window.__depthAuthored);
+      24 |     const result = await page.evaluate(mode => window.__depthAuthored.run(5, 0.5, mode), mode);
+    > 25 |     expect(result.center).toEqual([255,0,0,255]);
+         |                           ^
+      26 |     expect(result.corner).toEqual(result.oracle);
+      27 |   });
+      28 | }
+        at /home/user/motionforge/tests/gpu/depth-authored.spec.ts:25:27
+
+  4) depth-authored.spec.ts:22:3 › depth insertion blend multiply agrees with linear CPU oracle ────
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 1[39m
+    [31m+ Received  + 1[39m
+
+    [2m  Array [[22m
+    [32m-   255,[39m
+    [31m+   188,[39m
+    [2m    0,[22m
+    [2m    0,[22m
+    [2m    255,[22m
+    [2m  ][22m
+
+      23 |     await page.goto('/gpu-fixtures/depth-authored.html'); await page.waitForFunction(() => !!window.__depthAuthored);
+      24 |     const result = await page.evaluate(mode => window.__depthAuthored.run(5, 0.5, mode), mode);
+    > 25 |     expect(result.center).toEqual([255,0,0,255]);
+         |                           ^
+      26 |     expect(result.corner).toEqual(result.oracle);
+      27 |   });
+      28 | }
+        at /home/user/motionforge/tests/gpu/depth-authored.spec.ts:25:27
+
+  5) depth-authored.spec.ts:22:3 › depth insertion blend screen agrees with linear CPU oracle ──────
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 1[39m
+    [31m+ Received  + 1[39m
+
+    [2m  Array [[22m
+    [2m    255,[22m
+    [32m-   0,[39m
+    [31m+   188,[39m
+    [2m    0,[22m
+    [2m    255,[22m
+    [2m  ][22m
+
+      23 |     await page.goto('/gpu-fixtures/depth-authored.html'); await page.waitForFunction(() => !!window.__depthAuthored);
+      24 |     const result = await page.evaluate(mode => window.__depthAuthored.run(5, 0.5, mode), mode);
+    > 25 |     expect(result.center).toEqual([255,0,0,255]);
+         |                           ^
+      26 |     expect(result.corner).toEqual(result.oracle);
+      27 |   });
+      28 | }
+        at /home/user/motionforge/tests/gpu/depth-authored.spec.ts:25:27
+
+  6) depth-authored.spec.ts:22:3 › depth insertion blend add agrees with linear CPU oracle ─────────
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 1[39m
+    [31m+ Received  + 1[39m
+
+    [2m  Array [[22m
+    [2m    255,[22m
+    [32m-   0,[39m
+    [31m+   188,[39m
+    [2m    0,[22m
+    [2m    255,[22m
+    [2m  ][22m
+
+      23 |     await page.goto('/gpu-fixtures/depth-authored.html'); await page.waitForFunction(() => !!window.__depthAuthored);
+      24 |     const result = await page.evaluate(mode => window.__depthAuthored.run(5, 0.5, mode), mode);
+    > 25 |     expect(result.center).toEqual([255,0,0,255]);
+         |                           ^
+      26 |     expect(result.corner).toEqual(result.oracle);
+      27 |   });
+      28 | }
+        at /home/user/motionforge/tests/gpu/depth-authored.spec.ts:25:27
+
+  7) depth-authored.spec.ts:22:3 › depth insertion blend difference agrees with linear CPU oracle ──
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 1[39m
+    [31m+ Received  + 1[39m
+
+    [2m  Array [[22m
+    [2m    255,[22m
+    [32m-   0,[39m
+    [31m+   188,[39m
+    [2m    0,[22m
+    [2m    255,[22m
+    [2m  ][22m
+
+      23 |     await page.goto('/gpu-fixtures/depth-authored.html'); await page.waitForFunction(() => !!window.__depthAuthored);
+      24 |     const result = await page.evaluate(mode => window.__depthAuthored.run(5, 0.5, mode), mode);
+    > 25 |     expect(result.center).toEqual([255,0,0,255]);
+         |                           ^
+      26 |     expect(result.corner).toEqual(result.oracle);
+      27 |   });
+      28 | }
+        at /home/user/motionforge/tests/gpu/depth-authored.spec.ts:25:27
+
+  7 failed
+    depth-authored.spec.ts:2:1 › H-10 authored 2D layer between objects differs from in front of both 
+    depth-authored.spec.ts:13:1 › transparent inserted layer preserves near object and blends with recovered far surface 
+    depth-authored.spec.ts:22:3 › depth insertion blend normal agrees with linear CPU oracle ───────
+    depth-authored.spec.ts:22:3 › depth insertion blend multiply agrees with linear CPU oracle ─────
+    depth-authored.spec.ts:22:3 › depth insertion blend screen agrees with linear CPU oracle ───────
+    depth-authored.spec.ts:22:3 › depth insertion blend add agrees with linear CPU oracle ──────────
+    depth-authored.spec.ts:22:3 › depth insertion blend difference agrees with linear CPU oracle ───
+  1 passed (15.1s)

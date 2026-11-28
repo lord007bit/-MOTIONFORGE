@@ -1,0 +1,38 @@
+
+Running 11 tests using 1 worker
+
+TILED|{"target":{"width":1920,"height":1080},"tiles":12,"seams":{"ok":true,"reason":null,"meanAbsError":0,"worstSeamError":0,"worstOverallError":0,"uncoveredPixels":0,"seamBand":2,"differingPixels":0,"verdict":"identical","worstPixel":null},"memory":{"peakBytesObserved":6307840,"bytesFullFrame":49766400,"bytesFullFrameRgba":8294400,"msaaSamples":4,"peakFractionOfFullFrame":0.12674897119341563,"tilesPlusOverhead":1.0026041666666667,"aliveAfterTiling":3,"releasedAfterwards":true,"wallMs":181.79999999981374,"msPerTile":15.149999999984479},"still":{"pngBytes":49657,"verified":true,"meanAbsError":0},"video":{"frames":6,"bytes":20393,"perFrameEncodeMs":113.13333333345751},"deviceLimit":8192}
+  ✓  1 export-tiled.spec.ts:55:3 › Stage 11: tiled / 4K export › exports a 1920×1080 frame in 12 tiles with no seam error against a full-frame reference (7.1s)
+TRUE4K|{"tiles":12,"seams":{"ok":true,"reason":null,"meanAbsError":0,"worstSeamError":0,"worstOverallError":0,"uncoveredPixels":0,"seamBand":2,"differingPixels":0,"verdict":"identical","worstPixel":null},"memory":{"peakBytesObserved":25182208,"bytesFullFrame":199065600,"bytesFullFrameRgba":33177600,"msaaSamples":4,"peakFractionOfFullFrame":0.1265020576131687,"tilesPlusOverhead":1.0006510416666667,"aliveAfterTiling":3,"releasedAfterwards":true,"wallMs":403.1000000005588,"msPerTile":33.59166666671323},"pngBytes":154548}
+  ✓  2 export-tiled.spec.ts:114:3 › Stage 11: tiled / 4K export › exports a true 4K (3840×2160) frame, pixel-identical to a single-pass reference (16.6s)
+  ✘  3 export-tiled.spec.ts:147:3 › Stage 11: tiled / 4K export › the exported colours match the independent CPU compositor, not just the GPU reference (1.6s)
+  ✓  4 export-tiled.spec.ts:206:3 › Stage 11: tiled / 4K export › peak memory during tiling is a fraction of the full frame (5.3s)
+  ✓  5 export-tiled.spec.ts:229:3 › Stage 11: tiled / 4K export › a larger tile count costs proportionally more time but no more peak memory (10.7s)
+P5|{"env":{"renderer":"WebGPU (worker-owned device)","vendor":"google","architecture":"swiftshader","description":"","maxTextureDimension2D":8192,"workersSupported":true,"hardwareAcceleration":"hardware or unknown"},"throughput":{"frames":60,"roundTrip":{"p50":0.5,"p95":1.5,"p99":3.8999999994412065,"min":0.2999999998137355,"max":8.400000000372529,"n":60},"evaluateBatched":0.0975,"compileBatched":0.145,"draws":9,"fps":734.3941248453269},"backpressure":{"submitted":524,"rendered":524,"skippedBySignature":524,"peakOutstanding":1,"engaged":true,"maxOutstandingObserved":1},"responsiveness":{"samples":301,"loopLagP50":0,"loopLagP95":0.7000000001862645,"loopLagMax":1.7999999998137355,"verdict":"the main thread stayed responsive (p95 event-loop lag under one frame)"},"cancellation":{"cancelledAfterFrames":13,"framesAfterCancel":1,"stopped":true},"crashRecovery":{"crashed":true,"recovered":true,"deviceReacquired":true,"framesAfterRecovery":5,"message":"a terminated worker was replaced and rendered 5 further frames without a page reload"},"cleanup":{"resourcesAliveBeforeDispose":4,"resourcesCreatedTotal":4,"resourcesDisposedBeforeShutdown":0,"resourcesDoNotGrowPerFrame":true,"disposedCleanly":true,"deviceDestroyed":true},"coexistence":{"previewFramesDuringExport":214,"previewEffectiveFps":97.06095791002272,"exportFramesDuringPreview":213,"uiStayedResponsive":true,"maxMainThreadLagMs":7.7999999998137355},"totalMs":14364.100000000559}
+  ✓  6 p5-throughput.spec.ts:44:3 › P5: worker throughput and lifecycle › measures throughput, backpressure, responsiveness, cancellation, recovery, cleanup and coexistence (14.8s)
+  ✓  7 p6-tiling.spec.ts:35:3 › P6: tiling feasibility › a frame wider than the device limit is tiled rather than allocated whole (576ms)
+  ✓  8 p6-tiling.spec.ts:50:3 › P6: tiling feasibility › the oversized single allocation is rejected, proving the limit is real (511ms)
+  ✓  9 p6-tiling.spec.ts:60:3 › P6: tiling feasibility › peak memory tracks one tile, not the whole frame (514ms)
+  ✓  10 p6-tiling.spec.ts:75:3 › P6: tiling feasibility › tile boundaries stitch correctly (505ms)
+  ✓  11 p6-tiling.spec.ts:88:3 › P6: tiling feasibility › every tile allocation is released (492ms)
+
+
+  1) export-tiled.spec.ts:147:3 › Stage 11: tiled / 4K export › the exported colours match the independent CPU compositor, not just the GPU reference 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThan[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: < [32m0.001[39m
+    Received:   [31m0.003993988037109375[39m
+
+      187 |     // The remaining differences are all on colour transitions — one-pixel raster-rule variance.
+      188 |     expect(colour.edgePixels).toBe(colour.differingPixels);
+    > 189 |     expect(colour.differingPixels / (512 * 512)).toBeLessThan(0.001);
+          |                                                  ^
+      190 |
+      191 |     /**
+      192 |      * The mean is asserted separately because it catches a *small* systematic shift that leaves the
+        at /home/user/motionforge/tests/gpu/export-tiled.spec.ts:189:50
+
+  1 failed
+    export-tiled.spec.ts:147:3 › Stage 11: tiled / 4K export › the exported colours match the independent CPU compositor, not just the GPU reference 
+  10 passed (1.0m)

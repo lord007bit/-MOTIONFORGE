@@ -1,0 +1,238 @@
+
+Running 91 tests using 1 worker
+
+AA_PRODUCTION solid {"samples":[],"transform":[0.14142135623730953,0.1414213562373095,0,-0.1414213562373095,0.14142135623730953,0,32,32,1],"counts":{"0,0,0,255":3676,"128,128,128,255":28,"255,255,255,255":364,"191,191,191,255":28},"differingPixels":0,"maxDelta":0,"poolBytes":65536}
+  ✓  1 antialiasing.spec.ts:2:66 › production solid has intermediate coverage and matches independent reference exactly (1.5s)
+AA_PRODUCTION ellipse {"samples":[],"transform":[0.1904791599286557,0.06097285980560216,0,-0.06097285980560216,0.1904791599286557,0,32,32,1],"counts":{"13,13,15,255":3458,"138,138,138,255":20,"188,188,188,255":30,"225,225,225,255":18,"255,255,255,255":570},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  2 antialiasing.spec.ts:2:66 › production ellipse has intermediate coverage and matches independent reference exactly (514ms)
+AA_PRODUCTION polygon {"samples":[],"transform":[0.1904791599286557,0.06097285980560216,0,-0.06097285980560216,0.1904791599286557,0,32,32,1],"counts":{"13,13,15,255":3458,"138,138,138,255":19,"225,225,225,255":17,"255,255,255,255":581,"188,188,188,255":21},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  3 antialiasing.spec.ts:2:66 › production polygon has intermediate coverage and matches independent reference exactly (539ms)
+AA_PRODUCTION path {"samples":[],"transform":[0.1904791599286557,0.06097285980560216,0,-0.06097285980560216,0.1904791599286557,0,32,32,1],"counts":{"13,13,15,255":3441,"138,138,138,255":8,"225,225,225,255":5,"255,255,255,255":594,"188,188,188,255":48},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  4 antialiasing.spec.ts:2:66 › production path has intermediate coverage and matches independent reference exactly (522ms)
+AUTHORED_DEPTH {"between":{"0,255,0,255":3072,"255,0,0,255":1024},"front":{"0,255,0,255":4096}}
+  ✓  5 depth-authored.spec.ts:2:1 › H-10 authored 2D layer between objects differs from in front of both (1.4s)
+AUTHORED_ALPHA {"0,188,188,255":3072,"255,0,0,255":1024}
+  ✓  6 depth-authored.spec.ts:13:1 › transparent inserted layer preserves near object and blends with recovered far surface (841ms)
+  ✓  7 depth-authored.spec.ts:22:3 › depth insertion blend normal agrees with linear CPU oracle (841ms)
+  ✓  8 depth-authored.spec.ts:22:3 › depth insertion blend multiply agrees with linear CPU oracle (866ms)
+  ✓  9 depth-authored.spec.ts:22:3 › depth insertion blend screen agrees with linear CPU oracle (833ms)
+  ✓  10 depth-authored.spec.ts:22:3 › depth insertion blend add agrees with linear CPU oracle (836ms)
+  ✓  11 depth-authored.spec.ts:22:3 › depth insertion blend difference agrees with linear CPU oracle (857ms)
+  ✓  12 depth-authored.spec.ts:22:3 › depth insertion blend overlay agrees with linear CPU oracle (818ms)
+  ✓  13 depth-authored.spec.ts:29:1 › zero-alpha insertion preserves the full scene (797ms)
+  ✓  14 depth-authored.spec.ts:34:1 › out-of-camera-range insertion is refused with a reason (299ms)
+DEPTH_PARTITIONS {"snapshots":{"full":{"0,0,255,255":3072,"255,0,0,255":1024},"far":{"0,0,255,255":4096},"near":{"0,0,0,0":3072,"255,0,0,255":1024},"restored":{"0,0,255,255":3072,"255,0,0,255":1024}},"errors":[],"devicesAdded":1}
+  ✓  15 depth-partition.spec.ts:2:1 › H-10 capability: depth partitions recover hidden far geometry (303ms)
+STRADDLING {"snapshots":{"full":{"255,0,0,255":4096},"far":{"0,0,0,0":2048,"255,0,0,255":2048},"near":{"255,0,0,255":2048,"0,0,0,0":2048},"restored":{"255,0,0,255":4096}},"errors":[],"devicesAdded":1}
+  ✓  16 depth-partition.spec.ts:14:1 › H-10 capability: one mesh is split per fragment, not by object centre (312ms)
+  ✓  17 depth-partition.spec.ts:24:1 › H-10 capability: plane follows camera space, not a fixed world z (294ms)
+MSAA_PROBE {"results":{"geometry":[0,64,128,192,255],"discard":[0,255],"sample-discard":[0,128,255]},"error":null}
+  ✓  18 msaa-capability.spec.ts:2:1 › MSAA distinguishes real geometric edges from fragment-frequency discard (267ms)
+  ✓  19 render.spec.ts:51:3 › GPU availability › a real WebGPU device is present in this environment (213ms)
+  ✓  20 render.spec.ts:59:3 › rendered output › empty frame clears to exactly the authored background (270ms)
+  ✓  21 render.spec.ts:74:3 › rendered output › a solid at the origin paints the top-left and leaves the far corner clear (289ms)
+  ✓  22 render.spec.ts:98:3 › rendered output › a centred solid paints the centre, not the corners (266ms)
+  ✓  23 render.spec.ts:124:3 › rendered output › two solids composite in painter order (later covers earlier) (273ms)
+  ✓  24 render.spec.ts:159:3 › rendered output › 50% opacity actually halves coverage over the background (336ms)
+  ✓  25 render.spec.ts:175:3 › rendered output › scale 2 doubles the painted extent (341ms)
+  ✓  26 render.spec.ts:194:3 › rendered output › a 45-degree rotation paints the centre and clears the corners (276ms)
+  ✓  27 render.spec.ts:204:3 › rendered output › the plan reports the expected pass and draw counts (306ms)
+  ✓  28 render.spec.ts:215:3 › determinism and lifecycle › evaluating the same frame twice yields the same signature (216ms)
+  ✓  29 render.spec.ts:222:3 › determinism and lifecycle › a full render cycle leaves no live GPU resources (224ms)
+  ✓  30 render.spec.ts:230:3 › determinism and lifecycle › the fixture itself reports real creation and disposal counts (317ms)
+  ✓  31 scene3d-golden.spec.ts:35:3 › 3D golden scenes › all seven scenes render non-blank, varied images (691ms)
+  ✓  32 scene3d-golden.spec.ts:86:3 › 3D golden scenes › the primitive gallery draws every primitive (682ms)
+  ✓  33 scene3d-golden.spec.ts:105:3 › 3D golden scenes › lighting produces a shadow darker than the lit ground (750ms)
+  ✓  34 scene3d-golden.spec.ts:124:3 › 3D golden scenes › alpha is preserved and overlapping geometry is visible through it (699ms)
+  ✓  35 scene3d-golden.spec.ts:139:3 › 3D golden scenes › an opaque document background actually reaches the render target (700ms)
+  ✓  36 scene3d-golden.spec.ts:182:3 › 3D golden scenes › material variation produces different shading across the study (732ms)
+  ✓  37 scene3d-golden.spec.ts:199:3 › 3D golden scenes › re-rendering the same frames produces identical pixels (646ms)
+  ✓  38 scene3d-golden.spec.ts:240:3 › 3D golden scenes › all six scenes render correctly at 2x device pixel ratio (1.1s)
+[scene3d-golden] environment {"userAgent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.33 Safari/537.36","hasWebGPU":true,"deviceLabel":"none","dpr":1,"canvasSize":"320x240"}
+  ✓  39 scene3d-golden.spec.ts:270:3 › 3D golden scenes › records the real environment for the evidence report (288ms)
+  ✓  40 device-loss.spec.ts:33:3 › device loss and bounded recovery › the loss notification is observed and its reason recorded (279ms)
+  ✓  41 device-loss.spec.ts:44:3 › device loss and bounded recovery › a replacement device is acquired and the device is actually replaced (217ms)
+  ✓  42 device-loss.spec.ts:50:3 › device loss and bounded recovery › rendering resumes with correct pixels after recovery (224ms)
+  ✓  43 device-loss.spec.ts:62:3 › device loss and bounded recovery › pipelines and targets are rebuilt on the new device (219ms)
+  ✓  44 device-loss.spec.ts:71:3 › device loss and bounded recovery › exhausting the recovery budget produces a bounded failure (222ms)
+  ✓  45 device-loss.spec.ts:80:3 › device loss and bounded recovery › every step of the cycle succeeded (217ms)
+  ✘  46 export-tiled.spec.ts:55:3 › Stage 11: tiled / 4K export › exports a 1920×1080 frame in 12 tiles with no seam error against a full-frame reference (5.2s)
+  ✘  47 export-tiled.spec.ts:114:3 › Stage 11: tiled / 4K export › exports a true 4K (3840×2160) frame, pixel-identical to a single-pass reference (16.7s)
+  ✘  48 export-tiled.spec.ts:147:3 › Stage 11: tiled / 4K export › the exported colours match the independent CPU compositor, not just the GPU reference (1.6s)
+  ✘  49 export-tiled.spec.ts:206:3 › Stage 11: tiled / 4K export › peak memory during tiling is a fraction of the full frame (5.2s)
+  ✘  50 export-tiled.spec.ts:229:3 › Stage 11: tiled / 4K export › a larger tile count costs proportionally more time but no more peak memory (10.1s)
+CAPS|{"videoEncoderPresent":true,"audioEncoderPresent":true,"video":[{"codec":"vp8","supported":true,"reason":null},{"codec":"vp9","supported":true,"reason":null},{"codec":"av1","supported":true,"reason":null},{"codec":"h264","supported":false,"reason":"No h264 container is implemented by this exporter."}],"audio":[{"codec":"opus","supported":true,"reason":null},{"codec":"aac","supported":false,"reason":"No aac container is implemented by this exporter."}],"combinations":[{"container":"webm","videoCodec":"vp8","audioCodec":null},{"container":"webm","videoCodec":"vp8","audioCodec":"opus"},{"container":"webm","videoCodec":"vp9","audioCodec":null},{"container":"webm","videoCodec":"vp9","audioCodec":"opus"},{"container":"webm","videoCodec":"av1","audioCodec":null},{"container":"webm","videoCodec":"av1","audioCodec":"opus"}],"h264Available":false,"aacAvailable":false}
+  ✓  51 export.spec.ts:44:3 › Stage 11: export engine end to end › detects encoding capability honestly, per codec, with reasons (465ms)
+  ✓  52 export.spec.ts:81:3 › Stage 11: export engine end to end › exports a still in PNG and JPEG and verifies the decoded pixels (1.6s)
+VIDEO|{"frames":24,"bytes":7450,"chunks":24,"peakInFlight":1,"digest":"9da72119","decodedSamples":3,"worstPixelError":2.5820789930555557,"renderMs":6,"encodeMs":924}
+  ✓  53 export.spec.ts:103:3 › Stage 11: export engine end to end › exports a decodable video whose frame count, size and duration match the request (3.6s)
+  ✓  54 export.spec.ts:137:3 › Stage 11: export engine end to end › never holds more than a bounded number of frames in flight (4.6s)
+  ✓  55 export.spec.ts:145:3 › Stage 11: export engine end to end › produces identical bytes on a second run of the same export (2.2s)
+AUDIO|{"chunks":41,"bytes":21282}
+  ✓  56 export.spec.ts:157:3 › Stage 11: export engine end to end › an audio-video export contains a real audio track when the browser supports Opus (3.6s)
+  ✓  57 export.spec.ts:191:3 › Stage 11: export engine end to end › refuses an unsupported audio combination instead of silently dropping the track (1.8s)
+  ✓  58 export.spec.ts:204:3 › Stage 11: export engine end to end › cancellation stops the export and produces no file (13.6s)
+  ✓  59 export.spec.ts:212:3 › Stage 11: export engine end to end › reports genuinely unsupported combinations rather than offering them (347ms)
+  ✓  60 p3-three.spec.ts:36:3 › P3: three.js device sharing › three renders with the GPUDevice that @mf/gpu owns (331ms)
+  ✓  61 p3-three.spec.ts:47:3 › P3: three.js device sharing › the shared-device render produces the expected pixels (285ms)
+  ✓  62 p3-three.spec.ts:58:3 › P3: three.js device sharing › our device survives three rendering and disposing (289ms)
+  ✓  63 p3-three.spec.ts:68:3 › P3: three.js device sharing › records the environment and measured limits for the report (276ms)
+  ✓  64 p3a-target.spec.ts:64:3 › P3a: three.js into a MotionForge-owned target › three adopts our device and draws into our colour texture (296ms)
+  ✓  65 p3a-target.spec.ts:87:3 › P3a: three.js into a MotionForge-owned target › MotionForge blits that texture with its own encoder (237ms)
+  ✓  66 p3a-target.spec.ts:100:3 › P3a: three.js into a MotionForge-owned target › disposing the three integration destroys neither our device nor our texture (240ms)
+  ✓  67 p3a-target.spec.ts:108:3 › P3a: three.js into a MotionForge-owned target › depth is written into a depth texture MotionForge owns (248ms)
+  ✓  68 p3a-target.spec.ts:131:3 › P3a: three.js into a MotionForge-owned target › records the environment the P3 decision was made in (223ms)
+  ✘  69 p5-throughput.spec.ts:44:3 › P5: worker throughput and lifecycle › measures throughput, backpressure, responsiveness, cancellation, recovery, cleanup and coexistence (9.1s)
+  ✓  70 p6-tiling.spec.ts:35:3 › P6: tiling feasibility › a frame wider than the device limit is tiled rather than allocated whole (529ms)
+  ✓  71 p6-tiling.spec.ts:50:3 › P6: tiling feasibility › the oversized single allocation is rejected, proving the limit is real (470ms)
+  ✘  72 p6-tiling.spec.ts:60:3 › P6: tiling feasibility › peak memory tracks one tile, not the whole frame (476ms)
+  ✓  73 p6-tiling.spec.ts:75:3 › P6: tiling feasibility › tile boundaries stitch correctly (504ms)
+  ✓  74 p6-tiling.spec.ts:88:3 › P6: tiling feasibility › every tile allocation is released (443ms)
+  ✘  75 particle-compute.spec.ts:38:3 › deferred H-12 experiment: exact parity is not established › one step under gravity agrees with the CPU position for position (325ms)
+  ✘  76 particle-compute.spec.ts:49:3 › deferred H-12 experiment: exact parity is not established › sixty steps under gravity still agree on position exactly (572ms)
+  ✘  77 particle-compute.spec.ts:62:3 › deferred H-12 experiment: exact parity is not established › an off-centre attractor agrees with the CPU (309ms)
+  ✘  78 particle-compute.spec.ts:73:3 › deferred H-12 experiment: exact parity is not established › drag agrees with the CPU (270ms)
+  ✘  79 particle-compute.spec.ts:84:3 › deferred H-12 experiment: exact parity is not established › turbulence agrees with the CPU, which needs the evolution slot (313ms)
+  ✘  80 particle-compute.spec.ts:99:3 › deferred H-12 experiment: exact parity is not established › a procedural emitter ignores forces on both sides (300ms)
+  ✓  81 particle-compute.spec.ts:112:3 › the budget still bounds the accelerated path › the test device meets the kernel limits (161ms)
+  ✓  82 particle-compute.spec.ts:120:3 › the budget still bounds the accelerated path › dispatch covers simulation capacity; draw budgets are smaller (244ms)
+PRECISION [{"dt":0.016666666666666666,"uploadedDt":0.01666666753590107,"count":256,"cpuMismatches":5,"roundedDtMismatches":2,"separateF32Mismatches":0,"maxCpuDelta":9.5367431640625e-7,"examples":[{"slot":27,"x":-12.625,"v":-10.428571701049805,"cpu":-12.798809051513672,"roundedDt":-12.798810005187988,"separateF32":-12.798810005187988,"gpu":-12.798810005187988},{"slot":127,"x":-0.125,"v":3.857142925262451,"cpu":-0.06071428582072258,"roundedDt":-0.06071428209543228,"separateF32":-0.06071428209543228,"gpu":-0.06071428209543228},{"slot":129,"x":0.125,"v":4.142857074737549,"cpu":0.19404761493206024,"roundedDt":0.19404761493206024,"separateF32":0.19404762983322144,"gpu":0.19404762983322144}]},{"dt":0.015625,"uploadedDt":0.015625,"count":256,"cpuMismatches":0,"roundedDtMismatches":0,"separateF32Mismatches":0,"maxCpuDelta":0,"examples":[]}]
+  ✓  83 particle-compute.spec.ts:140:1 › precision probe records unmodified CPU versus f32 arithmetic (252ms)
+  ✓  84 reference-comparison.spec.ts:35:3 › GPU output against the independent CPU reference › every comparison case agrees within tolerance (6.6s)
+  ✓  85 reference-comparison.spec.ts:48:3 › GPU output against the independent CPU reference › the background clear colour matches exactly (6.6s)
+  ✓  86 reference-comparison.spec.ts:58:3 › GPU output against the independent CPU reference › geometry agrees exactly, not merely within tolerance (6.7s)
+  ✓  87 reference-comparison.spec.ts:77:3 › GPU output against the independent CPU reference › every case is exact except a declared float-precision floor (6.7s)
+  ✓  88 reference-comparison.spec.ts:101:3 › GPU output against the independent CPU reference › alpha compositing agrees exactly (6.4s)
+  ✓  89 reference-comparison.spec.ts:108:3 › GPU output against the independent CPU reference › records the reference renderer version for provenance (6.5s)
+  ✓  90 reference-comparison.spec.ts:115:3 › GPU output against the independent CPU reference › reports the backend it ran on, so results are not silently portable (6.0s)
+  ✓  91 reference-comparison.spec.ts:122:3 › GPU output against the independent CPU reference › the comparison is repeatable (12.8s)
+
+
+  1) export-tiled.spec.ts:55:3 › Stage 11: tiled / 4K export › exports a 1920×1080 frame in 12 tiles with no seam error against a full-frame reference 
+
+    Error: no pixel inside the seam band may differ
+
+    [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m0[39m
+    Received: [31m43[39m
+
+      67 |     const seams = result.reference!.seams!;
+      68 |     expect(seams.ok, `seam verification failed: ${seams.reason ?? ''}`).toBe(true);
+    > 69 |     expect(seams.worstSeamError, 'no pixel inside the seam band may differ').toBe(0);
+         |                                                                              ^
+      70 |     expect(seams.uncoveredPixels, 'every pixel must be written by exactly one tile').toBe(0);
+      71 |     expect(seams.meanAbsError).toBeLessThan(0.01);
+      72 |
+        at /home/user/motionforge/tests/gpu/export-tiled.spec.ts:69:78
+
+  2) export-tiled.spec.ts:114:3 › Stage 11: tiled / 4K export › exports a true 4K (3840×2160) frame, pixel-identical to a single-pass reference 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThan[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: < [32m0.3[39m
+    Received:   [31m1.1378395061728395[39m
+
+      135 |
+      136 |     // 4K peak memory is a quarter of the frame, not the whole frame.
+    > 137 |     expect(result.memory!.peakFractionOfFullFrame).toBeLessThan(0.3);
+          |                                                    ^
+      138 |     expect(result.memory!.releasedAfterwards).toBe(true);
+      139 |
+      140 |     // And the 4K PNG decodes back exactly.
+        at /home/user/motionforge/tests/gpu/export-tiled.spec.ts:137:52
+
+  3) export-tiled.spec.ts:147:3 › Stage 11: tiled / 4K export › the exported colours match the independent CPU compositor, not just the GPU reference 
+
+    Error: stage=verify message=verification did not pass: tiles: the tiled render differs from the full-frame reference along tile boundaries: worst seam error 108/255 across 28 differing pixels, with 0 boundary/boundaries differing on both sides — the tiling arithmetic is placing content incorrectly
+
+    [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32mtrue[39m
+    Received: [31mfalse[39m
+
+      165 |      */
+      166 |     const result = await runTiled(page, { width: 512, height: 512, tileSize: 256, frames: 3 });
+    > 167 |     expect(result.ok, `stage=${result.stage} message=${result.message}`).toBe(true);
+          |                                                                          ^
+      168 |
+      169 |     const colour = result.colour!;
+      170 |     expect(colour.available, `colour comparison unavailable: ${colour.reason ?? ''}`).toBe(true);
+        at /home/user/motionforge/tests/gpu/export-tiled.spec.ts:167:74
+
+  4) export-tiled.spec.ts:206:3 › Stage 11: tiled / 4K export › peak memory during tiling is a fraction of the full frame 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThan[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: < [32m0.5[39m
+    Received:   [31m1.1380246913580248[39m
+
+      218 |      */
+      219 |     expect(memory.peakBytesObserved).toBeGreaterThan(0);
+    > 220 |     expect(memory.peakFractionOfFullFrame).toBeLessThan(0.5);
+          |                                            ^
+      221 |     expect(memory.tilesPlusOverhead).toBeLessThan(4);
+      222 |
+      223 |     // And nothing leaked: after the tiling phase only the fixed pipeline resources remain.
+        at /home/user/motionforge/tests/gpu/export-tiled.spec.ts:220:44
+
+  5) export-tiled.spec.ts:229:3 › Stage 11: tiled / 4K export › a larger tile count costs proportionally more time but no more peak memory 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThan[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: < [32m0.5[39m
+    Received:   [31m1.1380246913580248[39m
+
+      245 |     // Both are still fractions of the frame.
+      246 |     expect(small.memory!.peakFractionOfFullFrame).toBeLessThan(0.5);
+    > 247 |     expect(large.memory!.peakFractionOfFullFrame).toBeLessThan(0.5);
+          |                                                   ^
+      248 |
+      249 |     // Both stitched outputs match their references.
+      250 |     expect(small.reference!.seams!.ok).toBe(true);
+        at /home/user/motionforge/tests/gpu/export-tiled.spec.ts:247:51
+
+  6) p5-throughput.spec.ts:44:3 › P5: worker throughput and lifecycle › measures throughput, backpressure, responsiveness, cancellation, recovery, cleanup and coexistence 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32mtrue[39m
+    Received: [31mfalse[39m
+
+      107 |     // ---- cancellation --------------------------------------------------------------------
+      108 |     expect(result.cancellation).not.toBeNull();
+    > 109 |     expect(result.cancellation!.stopped).toBe(true);
+          |                                          ^
+      110 |     expect(result.cancellation!.cancelledAfterFrames).toBeGreaterThan(0);
+      111 |
+      112 |     // ---- crash recovery ------------------------------------------------------------------
+        at /home/user/motionforge/tests/gpu/p5-throughput.spec.ts:109:42
+
+  7) p6-tiling.spec.ts:60:3 › P6: tiling feasibility › peak memory tracks one tile, not the whole frame 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThan[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: < [32m40000000[39m
+    Received:   [31m78081024[39m
+
+      66 |     const peak = r.plan!.peakBytesObserved;
+      67 |     expect(peak).toBeGreaterThan(0);
+    > 68 |     expect(peak).toBeLessThan(r.plan!.bytesFullFrame);
+         |                  ^
+      69 |
+      70 |     // One tile plus its readback buffer is the expected working set, so the peak
+      71 |     // should land within a small multiple of a single tile.
+        at /home/user/motionforge/tests/gpu/p6-tiling.spec.ts:68:18
+
+  Slow test file: reference-comparison.spec.ts (58.3s)
+  Slow test file: export.spec.ts (31.7s)
+  Consider splitting slow test files to speed up parallel execution
+  7 failed
+    export-tiled.spec.ts:55:3 › Stage 11: tiled / 4K export › exports a 1920×1080 frame in 12 tiles with no seam error against a full-frame reference 
+    export-tiled.spec.ts:114:3 › Stage 11: tiled / 4K export › exports a true 4K (3840×2160) frame, pixel-identical to a single-pass reference 
+    export-tiled.spec.ts:147:3 › Stage 11: tiled / 4K export › the exported colours match the independent CPU compositor, not just the GPU reference 
+    export-tiled.spec.ts:206:3 › Stage 11: tiled / 4K export › peak memory during tiling is a fraction of the full frame 
+    export-tiled.spec.ts:229:3 › Stage 11: tiled / 4K export › a larger tile count costs proportionally more time but no more peak memory 
+    p5-throughput.spec.ts:44:3 › P5: worker throughput and lifecycle › measures throughput, backpressure, responsiveness, cancellation, recovery, cleanup and coexistence 
+    p6-tiling.spec.ts:60:3 › P6: tiling feasibility › peak memory tracks one tile, not the whole frame 
+  84 passed (3.0m)

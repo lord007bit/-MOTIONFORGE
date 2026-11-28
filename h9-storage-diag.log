@@ -1,0 +1,33 @@
+
+Running 5 tests using 1 worker
+
+DIAG [{"name":"shape: line stroke","delta":242,"count":156,"samples":[{"x":38,"y":37,"a":[255,255,255,255],"b":[13,13,15,255]},{"x":39,"y":37,"a":[255,255,255,255],"b":[13,13,15,255]},{"x":40,"y":37,"a":[255,255,255,255],"b":[188,188,188,255]},{"x":41,"y":37,"a":[255,255,255,255],"b":[225,225,225,255]},{"x":42,"y":37,"a":[13,13,15,255],"b":[188,188,188,255]},{"x":43,"y":37,"a":[13,13,15,255],"b":[138,138,138,255]},{"x":37,"y":38,"a":[255,255,255,255],"b":[13,13,15,255]},{"x":38,"y":38,"a":[255,255,255,255],"b":[13,13,15,255]}]},{"name":"effect: gaussian blur","delta":1,"count":20,"samples":[{"x":52,"y":29,"a":[146,55,26,255],"b":[145,55,26,255]},{"x":87,"y":29,"a":[146,55,26,255],"b":[145,55,26,255]},{"x":51,"y":30,"a":[163,62,28,255],"b":[164,62,28,255]},{"x":88,"y":30,"a":[163,62,28,255],"b":[164,62,28,255]},{"x":50,"y":31,"a":[163,62,28,255],"b":[164,62,28,255]},{"x":89,"y":31,"a":[163,62,28,255],"b":[164,62,28,255]},{"x":49,"y":32,"a":[146,55,26,255],"b":[145,55,26,255]},{"x":90,"y":32,"a":[146,55,26,255],"b":[145,55,26,255]}]},{"name":"effect: stack of three","delta":1,"count":92,"samples":[{"x":56,"y":30,"a":[195,174,6,255],"b":[194,174,6,255]},{"x":57,"y":30,"a":[195,174,6,255],"b":[194,174,6,255]},{"x":58,"y":30,"a":[195,174,6,255],"b":[194,174,6,255]},{"x":59,"y":30,"a":[195,174,6,255],"b":[194,174,6,255]},{"x":60,"y":30,"a":[195,174,6,255],"b":[194,174,6,255]},{"x":61,"y":30,"a":[195,174,6,255],"b":[194,174,6,255]},{"x":62,"y":30,"a":[195,174,6,255],"b":[194,174,6,255]},{"x":63,"y":30,"a":[195,174,6,255],"b":[194,174,6,255]}]}]
+  ✓  1 aa-diagnostic.spec.ts:2:1 › diagnostic (7.6s)
+AA_PRODUCTION solid {"samples":[{"x":31,"y":32,"a":[93,35,35,255],"b":[128,128,128,255]},{"x":32,"y":32,"a":[93,35,35,255],"b":[128,128,128,255]},{"x":30,"y":33,"a":[93,35,35,255],"b":[128,128,128,255]},{"x":31,"y":33,"a":[185,70,70,255],"b":[255,255,255,255]},{"x":32,"y":33,"a":[185,70,70,255],"b":[255,255,255,255]},{"x":33,"y":33,"a":[93,35,35,255],"b":[128,128,128,255]},{"x":29,"y":34,"a":[93,35,35,255],"b":[128,128,128,255]},{"x":30,"y":34,"a":[185,70,70,255],"b":[255,255,255,255]}],"transform":[0.14142135623730953,0.1414213562373095,0,-0.1414213562373095,0.14142135623730953,0,32,32,1],"counts":{"0,0,0,255":3676,"93,35,35,255":28,"185,70,70,255":364,"139,53,53,255":28},"differingPixels":420,"maxDelta":185,"poolBytes":65536}
+  ✘  2 antialiasing.spec.ts:2:66 › production solid has intermediate coverage and matches independent reference exactly (276ms)
+AA_PRODUCTION ellipse {"samples":[],"transform":[0.1904791599286557,0.06097285980560216,0,-0.06097285980560216,0.1904791599286557,0,32,32,1],"counts":{"13,13,15,255":3458,"138,138,138,255":20,"188,188,188,255":30,"225,225,225,255":18,"255,255,255,255":570},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  3 antialiasing.spec.ts:2:66 › production ellipse has intermediate coverage and matches independent reference exactly (517ms)
+AA_PRODUCTION polygon {"samples":[],"transform":[0.1904791599286557,0.06097285980560216,0,-0.06097285980560216,0.1904791599286557,0,32,32,1],"counts":{"13,13,15,255":3458,"138,138,138,255":19,"225,225,225,255":17,"255,255,255,255":581,"188,188,188,255":21},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  4 antialiasing.spec.ts:2:66 › production polygon has intermediate coverage and matches independent reference exactly (504ms)
+AA_PRODUCTION path {"samples":[],"transform":[0.1904791599286557,0.06097285980560216,0,-0.06097285980560216,0.1904791599286557,0,32,32,1],"counts":{"13,13,15,255":3441,"138,138,138,255":8,"225,225,225,255":5,"255,255,255,255":594,"188,188,188,255":48},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  5 antialiasing.spec.ts:2:66 › production path has intermediate coverage and matches independent reference exactly (527ms)
+
+
+  1) antialiasing.spec.ts:2:66 › production solid has intermediate coverage and matches independent reference exactly 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m0[39m
+    Received: [31m185[39m
+
+      3 |  await page.goto('/gpu-fixtures/antialiasing.html');await page.waitForFunction(()=>!!window.__antialiasing);
+      4 |  const result=await page.evaluate(k=>window.__antialiasing.run(k),kind);console.log('AA_PRODUCTION',kind,JSON.stringify(result));
+    > 5 |  expect(Object.keys(result.counts).length).toBeGreaterThan(2);expect(result.maxDelta).toBe(0);expect(result.differingPixels).toBe(0);
+        |                                                                                       ^
+      6 | });
+      7 |
+        at /home/user/motionforge/tests/gpu/antialiasing.spec.ts:5:87
+
+  1 failed
+    antialiasing.spec.ts:2:66 › production solid has intermediate coverage and matches independent reference exactly 
+  4 passed (11.5s)

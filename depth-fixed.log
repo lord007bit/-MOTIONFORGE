@@ -1,0 +1,10 @@
+
+Running 3 tests using 1 worker
+
+DEPTH_PARTITIONS {"snapshots":{"full":{"0,0,255,255":3072,"255,0,0,255":1024},"far":{"0,0,255,255":4096},"near":{"0,0,0,0":3072,"255,0,0,255":1024},"restored":{"0,0,255,255":3072,"255,0,0,255":1024}},"errors":[],"devicesAdded":1}
+  ✓  1 depth-partition.spec.ts:2:1 › H-10 capability: depth partitions recover hidden far geometry (1.9s)
+STRADDLING {"snapshots":{"full":{"255,0,0,255":4096},"far":{"0,0,0,0":2048,"255,0,0,255":2048},"near":{"255,0,0,255":2048,"0,0,0,0":2048},"restored":{"255,0,0,255":4096}},"errors":[],"devicesAdded":1}
+  ✓  2 depth-partition.spec.ts:14:1 › H-10 capability: one mesh is split per fragment, not by object centre (340ms)
+  ✓  3 depth-partition.spec.ts:24:1 › H-10 capability: plane follows camera space, not a fixed world z (345ms)
+
+  3 passed (4.3s)

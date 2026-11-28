@@ -1,0 +1,22 @@
+
+Running 2 tests using 1 worker
+
+[vite] connecting...
+[vite] connected.
+WebGPU is experimental on this platform. See https://github.com/gpuweb/gpuweb/wiki/Implementation-Status#implementation-status
+WebGPU is experimental on this platform. See https://github.com/gpuweb/gpuweb/wiki/Implementation-Status#implementation-status
+RAW_PARTITIONS [0, 0, 255, 255] [0, 0, 0, 0]
+WebGPU is experimental on this platform. See https://github.com/gpuweb/gpuweb/wiki/Implementation-Status#implementation-status
+WebGPU is experimental on this platform. See https://github.com/gpuweb/gpuweb/wiki/Implementation-Status#implementation-status
+RAW_PARTITIONS [0, 0, 255, 255] [0, 0, 0, 0]
+AUTHORED_DEPTH {"between":{"0,255,0,255":3072,"255,0,0,255":1024},"front":{"0,255,0,255":4096}}
+  ✓  1 depth-authored.spec.ts:2:1 › H-10 authored 2D layer between objects differs from in front of both (3.0s)
+[vite] connecting...
+[vite] connected.
+WebGPU is experimental on this platform. See https://github.com/gpuweb/gpuweb/wiki/Implementation-Status#implementation-status
+WebGPU is experimental on this platform. See https://github.com/gpuweb/gpuweb/wiki/Implementation-Status#implementation-status
+RAW_PARTITIONS [0, 0, 255, 255] [0, 0, 0, 0]
+AUTHORED_ALPHA {"0,188,188,255":3072,"255,0,0,255":1024}
+  ✓  2 depth-authored.spec.ts:14:1 › transparent inserted layer preserves near object and blends with recovered far surface (932ms)
+
+  2 passed (5.7s)

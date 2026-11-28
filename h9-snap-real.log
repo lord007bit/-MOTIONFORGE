@@ -1,0 +1,26 @@
+
+Running 1 test using 1 worker
+
+  ✘  1 export-tiled.spec.ts:55:3 › Stage 11: tiled / 4K export › exports a 1920×1080 frame in 12 tiles with no seam error against a full-frame reference (6.5s)
+
+
+  1) export-tiled.spec.ts:55:3 › Stage 11: tiled / 4K export › exports a 1920×1080 frame in 12 tiles with no seam error against a full-frame reference 
+
+    Error: no pixel inside the seam band may differ
+
+    [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m0[39m
+    Received: [31m43[39m
+
+      67 |     const seams = result.reference!.seams!;
+      68 |     expect(seams.ok, `seam verification failed: ${seams.reason ?? ''}`).toBe(true);
+    > 69 |     expect(seams.worstSeamError, 'no pixel inside the seam band may differ').toBe(0);
+         |                                                                              ^
+      70 |     expect(seams.uncoveredPixels, 'every pixel must be written by exactly one tile').toBe(0);
+      71 |     expect(seams.meanAbsError).toBeLessThan(0.01);
+      72 |
+        at /home/user/motionforge/tests/gpu/export-tiled.spec.ts:69:78
+
+  1 failed
+    export-tiled.spec.ts:55:3 › Stage 11: tiled / 4K export › exports a 1920×1080 frame in 12 tiles with no seam error against a full-frame reference 
