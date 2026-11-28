@@ -1,0 +1,19 @@
+{
+  "name": "@mf/project-store",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package": "./src/package.ts",
+    "./zip": "./src/zip.ts",
+    "./assets": "./src/assets.ts",
+    "./recovery": "./src/recovery.ts"
+  },
+  "dependencies": {
+    "@mf/core": "workspace:*",
+    "@mf/doc": "workspace:*",
+    "@mf/persistence": "workspace:*",
+    "@mf/ir": "workspace:*"
+  }
+}
