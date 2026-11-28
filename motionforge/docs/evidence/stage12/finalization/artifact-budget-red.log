@@ -1,0 +1,37 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/export-artifacts.test.ts (4 tests | 2 failed) 8ms
+   × rejects overflow across jobs without dropping earlier files 5ms
+     → expected [Function] to throw an error
+   × bounds a sequence and releases exactly its retained bytes on clear 1ms
+     → expected [Function] to throw an error
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/export-artifacts.test.ts > rejects overflow across jobs without dropping earlier files
+AssertionError: expected [Function] to throw an error
+
+- Expected: 
+null
+
++ Received: 
+undefined
+
+ ❯ tests/unit/export-artifacts.test.ts:5:164
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/unit/export-artifacts.test.ts > bounds a sequence and releases exactly its retained bytes on clear
+AssertionError: expected [Function] to throw an error
+ ❯ tests/unit/export-artifacts.test.ts:6:193
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 2 passed (4)
+   Start at  10:48:47
+   Duration  240ms (transform 44ms, setup 31ms, collect 24ms, tests 8ms, environment 0ms, prepare 58ms)
+

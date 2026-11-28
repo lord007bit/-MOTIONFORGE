@@ -1,0 +1,24 @@
+{
+  "application_batches": [
+    54,
+    50,
+    40,
+    24
+  ],
+  "application_total": 168,
+  "unit_tests": 1488,
+  "unit_files": 89,
+  "gpu_actual_passes": 85,
+  "gpu_expected_failures": 6,
+  "axe_scans": 14,
+  "axe_violations": 0,
+  "production_advisories": 0,
+  "stage12_complete": false,
+  "partial_gates": [
+    4,
+    5,
+    9
+  ],
+  "stage13_started": false,
+  "score_integrity_mutant_killed": true
+}

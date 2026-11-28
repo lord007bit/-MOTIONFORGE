@@ -1,0 +1,70 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/scene3d-init-dispose.test.ts (2 tests | 2 failed) 8ms
+   × dispose during bridge acquisition disposes the late bridge 5ms
+     → expected "spy" to be called 1 times, but got 0 times
+   × initialisation after disposal cannot acquire a new device 2ms
+     → expected "spy" to not be called at all, but actually been called 1 times
+
+Received: 
+
+  1st spy call:
+
+    Array [
+      Object {
+        "maxRecoveries": 1,
+        "role": "viewport3d",
+      },
+    ]
+
+
+Number of calls: 1
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/scene3d-init-dispose.test.ts > dispose during bridge acquisition disposes the late bridge
+AssertionError: expected "spy" to be called 1 times, but got 0 times
+ ❯ tests/unit/scene3d-init-dispose.test.ts:11:25
+      9|  const runtime=new Scene3DRuntime({createBridge:()=>created});const br…
+     10|  const pending=runtime.initialise();await Promise.resolve();runtime.di…
+     11|  expect(bridge.dispose).toHaveBeenCalledTimes(1);expect(device.destroy…
+       |                         ^
+     12| });
+     13| it('initialisation after disposal cannot acquire a new device',async()…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/unit/scene3d-init-dispose.test.ts > initialisation after disposal cannot acquire a new device
+AssertionError: expected "spy" to not be called at all, but actually been called 1 times
+
+Received: 
+
+  1st spy call:
+
+    Array [
+      Object {
+        "maxRecoveries": 1,
+        "role": "viewport3d",
+      },
+    ]
+
+
+Number of calls: 1
+
+ ❯ tests/unit/scene3d-init-dispose.test.ts:14:153
+     12| });
+     13| it('initialisation after disposal cannot acquire a new device',async()…
+     14|  setup();const runtime=new Scene3DRuntime({createBridge:()=>({}) as Th…
+       |                                                                                                                                                         ^
+     15| });
+     16| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  09:42:29
+   Duration  616ms (transform 292ms, setup 39ms, collect 384ms, tests 8ms, environment 0ms, prepare 61ms)
+

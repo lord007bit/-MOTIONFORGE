@@ -1,0 +1,59 @@
+[WebServer] [36mvite v6.3.5 [32mbuilding for production...[36m[39m
+[WebServer] transforming...
+[WebServer] [33m[plugin vite:resolve] Module "module" has been externalized for browser compatibility, imported by "/home/user/motionforge/node_modules/.pnpm/harfbuzzjs@1.6.4/node_modules/harfbuzzjs/dist/harfbuzz.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.[39m
+[WebServer] [32m✓[39m 268 modules transformed.
+[WebServer] rendering chunks...
+[WebServer] computing gzip size...
+[WebServer] [2mdist/[22m[32mindex.html                                       [39m[1m[2m    0.67 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mrender.worker-2kohNdwu.js                 [39m[1m[2m   59.27 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansHebrew-Variable-CfbyzoKD.ttf      [39m[1m[2m  112.64 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mharfbuzz-CODTKW78.wasm                    [39m[1m[2m  444.39 kB[22m[1m[22m[2m │ gzip: 181.45 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansDevanagari-Variable-BjSVrBet.ttf  [39m[1m[2m  641.94 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansArabic-Variable-BtkkNFXq.ttf      [39m[1m[2m  844.68 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansMono-Variable-BLPZfBlC.ttf        [39m[1m[2m1,708.41 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSerif-Variable-Bg4eO4Bt.ttf           [39m[1m[2m1,887.19 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSans-Variable-D7-AVeX-.ttf            [39m[1m[2m2,049.10 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[35mindex-Jmm8Z4Sw.css                        [39m[1m[2m   70.18 kB[22m[1m[22m[2m │ gzip:  12.54 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36m__vite-browser-external-CzJ9y9Vz.js       [39m[1m[2m    0.09 kB[22m[1m[22m[2m │ gzip:   0.11 kB[22m[2m │ map:     0.22 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthree.core-BsXG-A3f.js                    [39m[1m[2m  192.38 kB[22m[1m[22m[2m │ gzip:  49.32 kB[22m[2m │ map: 1,872.10 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthreeRenderer-DT9YqBB0.js                 [39m[1m[33m  623.75 kB[39m[22m[2m │ gzip: 174.12 kB[22m[2m │ map: 3,433.14 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mindex-CtQGC00D.js                         [39m[1m[33m  738.13 kB[39m[22m[2m │ gzip: 234.48 kB[22m[2m │ map: 4,053.49 kB[22m
+[WebServer] [33m
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[WebServer] [32m✓ built in 8.55s[39m
+[WebServer]   [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m4173[22m/[39m
+
+Running 24 tests using 1 worker
+
+  ✓  1 stage4-inspector.spec.ts:90:3 › Stage 4 inspector › every effect control writes the document and is undoable (10.7s)
+  ✓  2 stage4-inspector.spec.ts:166:3 › Stage 4 inspector › every mask control writes the document, and mode changes the render (13.5s)
+  ✓  3 stage4-inspector.spec.ts:216:3 › Stage 4 inspector › blend mode selection is stored, and normal removes the field (3.9s)
+  ✓  4 stage4-inspector.spec.ts:233:3 › Stage 4 inspector › shape geometry and stroke edit real render inputs (5.8s)
+  ✓  5 stage4-inspector.spec.ts:258:3 › Stage 4 inspector › the effect stack survives a save and reload (7.6s)
+  ✓  6 text-layer.spec.ts:92:3 › Stage 7 text layers › the bundled font files are served by the production build (2.1s)
+  ✓  7 text-layer.spec.ts:128:3 › Stage 7 text layers › creates a text layer that holds content and is selectable (2.0s)
+  ✓  8 text-layer.spec.ts:138:3 › Stage 7 text layers › typing writes the document once per commit and is undoable (2.1s)
+  ✓  9 text-layer.spec.ts:149:3 › Stage 7 text layers › every style control writes the document (2.6s)
+  ✓  10 text-layer.spec.ts:195:3 › Stage 7 text layers › choosing a font writes the font id (1.9s)
+  ✓  11 text-layer.spec.ts:208:3 › Stage 7 text layers › kinetic animation is authored through the panel and can be turned off (2.6s)
+  ✓  12 text-layer.spec.ts:243:3 › Stage 7 text layers › a missing font is named in the panel instead of rendering nothing (2.0s)
+  ✓  13 text-layer.spec.ts:267:3 › Stage 7 text layers › imports a font file from disk and selects it (1.9s)
+  ✓  14 text-layer.spec.ts:291:3 › Stage 7 text layers › a text layer survives save and reload (3.3s)
+  ✓  15 text-layer.spec.ts:330:3 › Stage 7 gap — fonts in a portable package › an imported font travels with the project and renders on a clean origin (3.9s)
+  ✓  16 text-layer.spec.ts:445:3 › text and font loading › sample-project text renders on first paint, with no further interaction (2.7s)
+  ✓  17 viewport-composition-3d.spec.ts:128:3 › the composition preview composites 3-D layers › a 3-D layer puts its own pixels in the composition canvas (4.8s)
+  ✓  18 viewport-composition-3d.spec.ts:159:3 › the composition preview composites 3-D layers › undoing the 3-D layer returns the canvas to the single-colour composition (4.5s)
+  ✓  19 viewport-repaint.spec.ts:45:3 › the viewport repaints when the surface changes › the sample project is drawn on the first frame, with no further interaction (4.5s)
+  ✓  20 viewport-repaint.spec.ts:62:3 › the viewport repaints when the surface changes › resizing the viewport does not leave the canvas blank (6.7s)
+  ✓  21 viewport-zoom-mapping.spec.ts:53:3 › the viewport maps the composition onto the canvas at every zoom › the sample project is drawn at 33 %, 67 % and 100 % zoom (7.5s)
+  ✓  22 viewport3d-draw.spec.ts:33:3 › Stage 11 correction: the 3D viewport draws the scene › a new 3D layer puts non-background pixels in the viewport canvas (4.5s)
+  ✓  23 viewport3d-draw.spec.ts:110:3 › Stage 11 correction: the 3D viewport draws the scene › an unavailable runtime states the reason instead of showing an empty scene (3.6s)
+  ✓  24 workflow.spec.ts:64:3 › ten-step authoring workflow › create → layer → select → orient → animate → scrub → graph → gizmo → keys → persist (8.7s)
+
+  Slow test file: stage4-inspector.spec.ts (41.6s)
+  Slow test file: text-layer.spec.ts (27.0s)
+  Consider splitting slow test files to speed up parallel execution
+  24 passed (2.1m)

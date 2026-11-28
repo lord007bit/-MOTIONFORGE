@@ -1,0 +1,119 @@
+
+Running 91 tests using 1 worker
+
+AA_PRODUCTION solid {"samples":[],"transform":[0.14142135623730953,0.1414213562373095,0,-0.1414213562373095,0.14142135623730953,0,32,32,1],"counts":{"0,0,0,255":3676,"188,188,188,255":28,"255,255,255,255":364,"225,225,225,255":28},"differingPixels":0,"maxDelta":0,"poolBytes":65536}
+  ✓  1 antialiasing.spec.ts:2:66 › production solid has intermediate coverage and matches independent reference exactly (1.6s)
+AA_PRODUCTION ellipse {"samples":[],"transform":[0.1904791599286557,0.06097285980560216,0,-0.06097285980560216,0.1904791599286557,0,32,32,1],"counts":{"13,13,15,255":3458,"138,138,138,255":20,"188,188,188,255":30,"225,225,225,255":18,"255,255,255,255":570},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  2 antialiasing.spec.ts:2:66 › production ellipse has intermediate coverage and matches independent reference exactly (622ms)
+AA_PRODUCTION polygon {"samples":[],"transform":[0.1904791599286557,0.06097285980560216,0,-0.06097285980560216,0.1904791599286557,0,32,32,1],"counts":{"13,13,15,255":3458,"138,138,138,255":19,"225,225,225,255":17,"255,255,255,255":581,"188,188,188,255":21},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  3 antialiasing.spec.ts:2:66 › production polygon has intermediate coverage and matches independent reference exactly (636ms)
+AA_PRODUCTION path {"samples":[],"transform":[0.1904791599286557,0.06097285980560216,0,-0.06097285980560216,0.1904791599286557,0,32,32,1],"counts":{"13,13,15,255":3441,"138,138,138,255":8,"225,225,225,255":5,"255,255,255,255":594,"188,188,188,255":48},"differingPixels":0,"maxDelta":0,"poolBytes":131072}
+  ✓  4 antialiasing.spec.ts:2:66 › production path has intermediate coverage and matches independent reference exactly (633ms)
+AUTHORED_DEPTH {"between":{"0,255,0,255":3072,"255,0,0,255":1024},"front":{"0,255,0,255":4096}}
+  ✓  5 depth-authored.spec.ts:2:1 › H-10 authored 2D layer between objects differs from in front of both (1.4s)
+AUTHORED_ALPHA {"0,188,188,255":3072,"255,0,0,255":1024}
+  ✓  6 depth-authored.spec.ts:13:1 › transparent inserted layer preserves near object and blends with recovered far surface (909ms)
+  ✓  7 depth-authored.spec.ts:22:3 › depth insertion blend normal agrees with linear CPU oracle (875ms)
+  ✓  8 depth-authored.spec.ts:22:3 › depth insertion blend multiply agrees with linear CPU oracle (919ms)
+  ✓  9 depth-authored.spec.ts:22:3 › depth insertion blend screen agrees with linear CPU oracle (925ms)
+  ✓  10 depth-authored.spec.ts:22:3 › depth insertion blend add agrees with linear CPU oracle (868ms)
+  ✓  11 depth-authored.spec.ts:22:3 › depth insertion blend difference agrees with linear CPU oracle (976ms)
+  ✓  12 depth-authored.spec.ts:22:3 › depth insertion blend overlay agrees with linear CPU oracle (898ms)
+  ✓  13 depth-authored.spec.ts:29:1 › zero-alpha insertion preserves the full scene (938ms)
+  ✓  14 depth-authored.spec.ts:34:1 › out-of-camera-range insertion is refused with a reason (358ms)
+DEPTH_PARTITIONS {"snapshots":{"full":{"0,0,255,255":3072,"255,0,0,255":1024},"far":{"0,0,255,255":4096},"near":{"0,0,0,0":3072,"255,0,0,255":1024},"restored":{"0,0,255,255":3072,"255,0,0,255":1024}},"errors":[],"devicesAdded":1}
+  ✓  15 depth-partition.spec.ts:2:1 › H-10 capability: depth partitions recover hidden far geometry (365ms)
+STRADDLING {"snapshots":{"full":{"255,0,0,255":4096},"far":{"0,0,0,0":2048,"255,0,0,255":2048},"near":{"255,0,0,255":2048,"0,0,0,0":2048},"restored":{"255,0,0,255":4096}},"errors":[],"devicesAdded":1}
+  ✓  16 depth-partition.spec.ts:14:1 › H-10 capability: one mesh is split per fragment, not by object centre (355ms)
+  ✓  17 depth-partition.spec.ts:24:1 › H-10 capability: plane follows camera space, not a fixed world z (369ms)
+MSAA_PROBE {"results":{"geometry":[0,64,128,192,255],"discard":[0,255],"sample-discard":[0,128,255]},"error":null}
+  ✓  18 msaa-capability.spec.ts:2:1 › MSAA distinguishes real geometric edges from fragment-frequency discard (317ms)
+  ✓  19 render.spec.ts:51:3 › GPU availability › a real WebGPU device is present in this environment (278ms)
+  ✓  20 render.spec.ts:59:3 › rendered output › empty frame clears to exactly the authored background (331ms)
+  ✓  21 render.spec.ts:74:3 › rendered output › a solid at the origin paints the top-left and leaves the far corner clear (373ms)
+  ✓  22 render.spec.ts:98:3 › rendered output › a centred solid paints the centre, not the corners (366ms)
+  ✓  23 render.spec.ts:124:3 › rendered output › two solids composite in painter order (later covers earlier) (356ms)
+  ✓  24 render.spec.ts:159:3 › rendered output › 50% opacity actually halves coverage over the background (443ms)
+  ✓  25 render.spec.ts:175:3 › rendered output › scale 2 doubles the painted extent (454ms)
+  ✓  26 render.spec.ts:194:3 › rendered output › a 45-degree rotation paints the centre and clears the corners (335ms)
+  ✓  27 render.spec.ts:204:3 › rendered output › the plan reports the expected pass and draw counts (374ms)
+  ✓  28 render.spec.ts:215:3 › determinism and lifecycle › evaluating the same frame twice yields the same signature (286ms)
+  ✓  29 render.spec.ts:222:3 › determinism and lifecycle › a full render cycle leaves no live GPU resources (259ms)
+  ✓  30 render.spec.ts:230:3 › determinism and lifecycle › the fixture itself reports real creation and disposal counts (395ms)
+  ✓  31 scene3d-golden.spec.ts:35:3 › 3D golden scenes › all seven scenes render non-blank, varied images (828ms)
+  ✓  32 scene3d-golden.spec.ts:86:3 › 3D golden scenes › the primitive gallery draws every primitive (806ms)
+  ✓  33 scene3d-golden.spec.ts:105:3 › 3D golden scenes › lighting produces a shadow darker than the lit ground (753ms)
+  ✓  34 scene3d-golden.spec.ts:124:3 › 3D golden scenes › alpha is preserved and overlapping geometry is visible through it (796ms)
+  ✓  35 scene3d-golden.spec.ts:139:3 › 3D golden scenes › an opaque document background actually reaches the render target (699ms)
+  ✓  36 scene3d-golden.spec.ts:182:3 › 3D golden scenes › material variation produces different shading across the study (775ms)
+  ✓  37 scene3d-golden.spec.ts:199:3 › 3D golden scenes › re-rendering the same frames produces identical pixels (643ms)
+  ✓  38 scene3d-golden.spec.ts:240:3 › 3D golden scenes › all six scenes render correctly at 2x device pixel ratio (1.2s)
+[scene3d-golden] environment {"userAgent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.33 Safari/537.36","hasWebGPU":true,"deviceLabel":"none","dpr":1,"canvasSize":"320x240"}
+  ✓  39 scene3d-golden.spec.ts:270:3 › 3D golden scenes › records the real environment for the evidence report (273ms)
+  ✓  40 device-loss.spec.ts:33:3 › device loss and bounded recovery › the loss notification is observed and its reason recorded (318ms)
+  ✓  41 device-loss.spec.ts:44:3 › device loss and bounded recovery › a replacement device is acquired and the device is actually replaced (306ms)
+  ✓  42 device-loss.spec.ts:50:3 › device loss and bounded recovery › rendering resumes with correct pixels after recovery (323ms)
+  ✓  43 device-loss.spec.ts:62:3 › device loss and bounded recovery › pipelines and targets are rebuilt on the new device (293ms)
+  ✓  44 device-loss.spec.ts:71:3 › device loss and bounded recovery › exhausting the recovery budget produces a bounded failure (286ms)
+  ✓  45 device-loss.spec.ts:80:3 › device loss and bounded recovery › every step of the cycle succeeded (291ms)
+TILED|{"target":{"width":1920,"height":1080},"tiles":12,"seams":{"ok":true,"reason":null,"meanAbsError":0,"worstSeamError":0,"worstOverallError":0,"uncoveredPixels":0,"seamBand":2,"differingPixels":0,"verdict":"identical","worstPixel":null},"memory":{"peakBytesObserved":6307840,"bytesFullFrame":49766400,"bytesFullFrameRgba":8294400,"msaaSamples":4,"peakFractionOfFullFrame":0.12674897119341563,"tilesPlusOverhead":1.0026041666666667,"aliveAfterTiling":3,"releasedAfterwards":true,"wallMs":249.70000000018626,"msPerTile":20.808333333348855},"still":{"pngBytes":50656,"verified":true,"meanAbsError":0},"video":{"frames":6,"bytes":22056,"perFrameEncodeMs":174.85000000009313},"deviceLimit":8192}
+  ✓  46 export-tiled.spec.ts:55:3 › Stage 11: tiled / 4K export › exports a 1920×1080 frame in 12 tiles with no seam error against a full-frame reference (6.5s)
+TRUE4K|{"tiles":12,"seams":{"ok":true,"reason":null,"meanAbsError":0,"worstSeamError":0,"worstOverallError":0,"uncoveredPixels":0,"seamBand":2,"differingPixels":0,"verdict":"identical","worstPixel":null},"memory":{"peakBytesObserved":25182208,"bytesFullFrame":199065600,"bytesFullFrameRgba":33177600,"msaaSamples":4,"peakFractionOfFullFrame":0.1265020576131687,"tilesPlusOverhead":1.0006510416666667,"aliveAfterTiling":3,"releasedAfterwards":true,"wallMs":705,"msPerTile":58.75},"pngBytes":154798}
+  ✓  47 export-tiled.spec.ts:114:3 › Stage 11: tiled / 4K export › exports a true 4K (3840×2160) frame, pixel-identical to a single-pass reference (18.3s)
+COLOUR|{"mean":0.0035347886175327095,"max":24,"differing":3,"edge":3,"flat":0,"centre":[72,77,230]}
+  ✓  48 export-tiled.spec.ts:147:3 › Stage 11: tiled / 4K export › the exported colours match the independent CPU compositor, not just the GPU reference (1.9s)
+  ✓  49 export-tiled.spec.ts:206:3 › Stage 11: tiled / 4K export › peak memory during tiling is a fraction of the full frame (5.6s)
+  ✓  50 export-tiled.spec.ts:229:3 › Stage 11: tiled / 4K export › a larger tile count costs proportionally more time but no more peak memory (11.6s)
+CAPS|{"videoEncoderPresent":true,"audioEncoderPresent":true,"video":[{"codec":"vp8","supported":true,"reason":null},{"codec":"vp9","supported":true,"reason":null},{"codec":"av1","supported":true,"reason":null},{"codec":"h264","supported":false,"reason":"No h264 container is implemented by this exporter."}],"audio":[{"codec":"opus","supported":true,"reason":null},{"codec":"aac","supported":false,"reason":"No aac container is implemented by this exporter."}],"combinations":[{"container":"webm","videoCodec":"vp8","audioCodec":null},{"container":"webm","videoCodec":"vp8","audioCodec":"opus"},{"container":"webm","videoCodec":"vp9","audioCodec":null},{"container":"webm","videoCodec":"vp9","audioCodec":"opus"},{"container":"webm","videoCodec":"av1","audioCodec":null},{"container":"webm","videoCodec":"av1","audioCodec":"opus"}],"h264Available":false,"aacAvailable":false}
+  ✓  51 export.spec.ts:44:3 › Stage 11: export engine end to end › detects encoding capability honestly, per codec, with reasons (494ms)
+  ✓  52 export.spec.ts:81:3 › Stage 11: export engine end to end › exports a still in PNG and JPEG and verifies the decoded pixels (1.7s)
+VIDEO|{"frames":24,"bytes":7450,"chunks":24,"peakInFlight":1,"digest":"9da72119","decodedSamples":3,"worstPixelError":2.5820789930555557,"renderMs":6,"encodeMs":914}
+  ✓  53 export.spec.ts:103:3 › Stage 11: export engine end to end › exports a decodable video whose frame count, size and duration match the request (3.8s)
+  ✓  54 export.spec.ts:137:3 › Stage 11: export engine end to end › never holds more than a bounded number of frames in flight (5.1s)
+  ✓  55 export.spec.ts:145:3 › Stage 11: export engine end to end › produces identical bytes on a second run of the same export (2.4s)
+AUDIO|{"chunks":41,"bytes":21282}
+  ✓  56 export.spec.ts:157:3 › Stage 11: export engine end to end › an audio-video export contains a real audio track when the browser supports Opus (3.8s)
+  ✓  57 export.spec.ts:191:3 › Stage 11: export engine end to end › refuses an unsupported audio combination instead of silently dropping the track (1.9s)
+  ✓  58 export.spec.ts:204:3 › Stage 11: export engine end to end › cancellation stops the export and produces no file (14.5s)
+  ✓  59 export.spec.ts:212:3 › Stage 11: export engine end to end › reports genuinely unsupported combinations rather than offering them (444ms)
+  ✓  60 p3-three.spec.ts:36:3 › P3: three.js device sharing › three renders with the GPUDevice that @mf/gpu owns (388ms)
+  ✓  61 p3-three.spec.ts:47:3 › P3: three.js device sharing › the shared-device render produces the expected pixels (287ms)
+  ✓  62 p3-three.spec.ts:58:3 › P3: three.js device sharing › our device survives three rendering and disposing (303ms)
+  ✓  63 p3-three.spec.ts:68:3 › P3: three.js device sharing › records the environment and measured limits for the report (335ms)
+  ✓  64 p3a-target.spec.ts:64:3 › P3a: three.js into a MotionForge-owned target › three adopts our device and draws into our colour texture (317ms)
+  ✓  65 p3a-target.spec.ts:87:3 › P3a: three.js into a MotionForge-owned target › MotionForge blits that texture with its own encoder (284ms)
+  ✓  66 p3a-target.spec.ts:100:3 › P3a: three.js into a MotionForge-owned target › disposing the three integration destroys neither our device nor our texture (290ms)
+  ✓  67 p3a-target.spec.ts:108:3 › P3a: three.js into a MotionForge-owned target › depth is written into a depth texture MotionForge owns (299ms)
+  ✓  68 p3a-target.spec.ts:131:3 › P3a: three.js into a MotionForge-owned target › records the environment the P3 decision was made in (281ms)
+P5|{"env":{"renderer":"WebGPU (worker-owned device)","vendor":"google","architecture":"swiftshader","description":"","maxTextureDimension2D":8192,"workersSupported":true,"hardwareAcceleration":"hardware or unknown"},"throughput":{"frames":60,"roundTrip":{"p50":0.40000000037252903,"p95":1.5,"p99":4.8999999994412065,"min":0.20000000018626451,"max":8.5,"n":60},"evaluateBatched":0.07399999999906867,"compileBatched":0.07700000000186265,"draws":9,"fps":798.9347536657474},"backpressure":{"submitted":489,"rendered":489,"skippedBySignature":527,"peakOutstanding":1,"engaged":true,"maxOutstandingObserved":1},"responsiveness":{"samples":467,"loopLagP50":0,"loopLagP95":0.2999999998137355,"loopLagMax":2.7999999998137355,"verdict":"the main thread stayed responsive (p95 event-loop lag under one frame)"},"cancellation":{"cancelledAfterFrames":13,"framesAfterCancel":1,"stopped":true},"crashRecovery":{"crashed":true,"recovered":true,"deviceReacquired":true,"framesAfterRecovery":5,"message":"a terminated worker was replaced and rendered 5 further frames without a page reload"},"cleanup":{"resourcesAliveBeforeDispose":4,"resourcesCreatedTotal":4,"resourcesDisposedBeforeShutdown":0,"resourcesDoNotGrowPerFrame":true,"disposedCleanly":true,"deviceDestroyed":true},"coexistence":{"previewFramesDuringExport":225,"previewEffectiveFps":102.05007256894912,"exportFramesDuringPreview":224,"uiStayedResponsive":true,"maxMainThreadLagMs":6.099999999627471},"totalMs":18181.099999999627}
+  ✓  69 p5-throughput.spec.ts:44:3 › P5: worker throughput and lifecycle › measures throughput, backpressure, responsiveness, cancellation, recovery, cleanup and coexistence (18.6s)
+  ✓  70 p6-tiling.spec.ts:35:3 › P6: tiling feasibility › a frame wider than the device limit is tiled rather than allocated whole (1.0s)
+  ✓  71 p6-tiling.spec.ts:50:3 › P6: tiling feasibility › the oversized single allocation is rejected, proving the limit is real (952ms)
+  ✓  72 p6-tiling.spec.ts:60:3 › P6: tiling feasibility › peak memory tracks one tile, not the whole frame (982ms)
+  ✓  73 p6-tiling.spec.ts:75:3 › P6: tiling feasibility › tile boundaries stitch correctly (909ms)
+  ✓  74 p6-tiling.spec.ts:88:3 › P6: tiling feasibility › every tile allocation is released (962ms)
+  ✘  75 particle-compute.spec.ts:38:3 › deferred H-12 experiment: exact parity is not established › one step under gravity agrees with the CPU position for position (361ms)
+  ✘  76 particle-compute.spec.ts:49:3 › deferred H-12 experiment: exact parity is not established › sixty steps under gravity still agree on position exactly (590ms)
+  ✘  77 particle-compute.spec.ts:62:3 › deferred H-12 experiment: exact parity is not established › an off-centre attractor agrees with the CPU (360ms)
+  ✘  78 particle-compute.spec.ts:73:3 › deferred H-12 experiment: exact parity is not established › drag agrees with the CPU (338ms)
+  ✘  79 particle-compute.spec.ts:84:3 › deferred H-12 experiment: exact parity is not established › turbulence agrees with the CPU, which needs the evolution slot (336ms)
+  ✘  80 particle-compute.spec.ts:99:3 › deferred H-12 experiment: exact parity is not established › a procedural emitter ignores forces on both sides (350ms)
+  ✓  81 particle-compute.spec.ts:112:3 › the budget still bounds the accelerated path › the test device meets the kernel limits (191ms)
+  ✓  82 particle-compute.spec.ts:120:3 › the budget still bounds the accelerated path › dispatch covers simulation capacity; draw budgets are smaller (267ms)
+PRECISION [{"dt":0.016666666666666666,"uploadedDt":0.01666666753590107,"count":256,"cpuMismatches":5,"roundedDtMismatches":2,"separateF32Mismatches":0,"maxCpuDelta":9.5367431640625e-7,"examples":[{"slot":27,"x":-12.625,"v":-10.428571701049805,"cpu":-12.798809051513672,"roundedDt":-12.798810005187988,"separateF32":-12.798810005187988,"gpu":-12.798810005187988},{"slot":127,"x":-0.125,"v":3.857142925262451,"cpu":-0.06071428582072258,"roundedDt":-0.06071428209543228,"separateF32":-0.06071428209543228,"gpu":-0.06071428209543228},{"slot":129,"x":0.125,"v":4.142857074737549,"cpu":0.19404761493206024,"roundedDt":0.19404761493206024,"separateF32":0.19404762983322144,"gpu":0.19404762983322144}]},{"dt":0.015625,"uploadedDt":0.015625,"count":256,"cpuMismatches":0,"roundedDtMismatches":0,"separateF32Mismatches":0,"maxCpuDelta":0,"examples":[]}]
+  ✓  83 particle-compute.spec.ts:140:1 › precision probe records unmodified CPU versus f32 arithmetic (291ms)
+  ✓  84 reference-comparison.spec.ts:35:3 › GPU output against the independent CPU reference › every comparison case agrees within tolerance (7.4s)
+  ✓  85 reference-comparison.spec.ts:48:3 › GPU output against the independent CPU reference › the background clear colour matches exactly (7.6s)
+  ✓  86 reference-comparison.spec.ts:58:3 › GPU output against the independent CPU reference › geometry agrees exactly, not merely within tolerance (7.6s)
+  ✓  87 reference-comparison.spec.ts:77:3 › GPU output against the independent CPU reference › every case is exact except a declared float-precision floor (7.5s)
+  ✓  88 reference-comparison.spec.ts:101:3 › GPU output against the independent CPU reference › alpha compositing agrees exactly (7.2s)
+  ✓  89 reference-comparison.spec.ts:108:3 › GPU output against the independent CPU reference › records the reference renderer version for provenance (7.5s)
+  ✓  90 reference-comparison.spec.ts:115:3 › GPU output against the independent CPU reference › reports the backend it ran on, so results are not silently portable (7.4s)
+  ✓  91 reference-comparison.spec.ts:122:3 › GPU output against the independent CPU reference › the comparison is repeatable (15.2s)
+
+  Slow test file: reference-comparison.spec.ts (1.1m)
+  Slow test file: export-tiled.spec.ts (43.9s)
+  Slow test file: export.spec.ts (34.1s)
+  Slow test file: p5-throughput.spec.ts (18.6s)
+  Consider splitting slow test files to speed up parallel execution
+  91 passed (3.5m)

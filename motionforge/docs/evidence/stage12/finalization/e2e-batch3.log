@@ -1,0 +1,78 @@
+[WebServer] [36mvite v6.3.5 [32mbuilding for production...[36m[39m
+[WebServer] transforming...
+[WebServer] [33m[plugin vite:resolve] Module "module" has been externalized for browser compatibility, imported by "/home/user/motionforge/node_modules/.pnpm/harfbuzzjs@1.6.4/node_modules/harfbuzzjs/dist/harfbuzz.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.[39m
+[WebServer] [32m✓[39m 268 modules transformed.
+[WebServer] rendering chunks...
+[WebServer] computing gzip size...
+[WebServer] [2mdist/[22m[32mindex.html                                       [39m[1m[2m    0.67 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mrender.worker-2kohNdwu.js                 [39m[1m[2m   59.27 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansHebrew-Variable-CfbyzoKD.ttf      [39m[1m[2m  112.64 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mharfbuzz-CODTKW78.wasm                    [39m[1m[2m  444.39 kB[22m[1m[22m[2m │ gzip: 181.45 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansDevanagari-Variable-BjSVrBet.ttf  [39m[1m[2m  641.94 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansArabic-Variable-BtkkNFXq.ttf      [39m[1m[2m  844.68 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansMono-Variable-BLPZfBlC.ttf        [39m[1m[2m1,708.41 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSerif-Variable-Bg4eO4Bt.ttf           [39m[1m[2m1,887.19 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSans-Variable-D7-AVeX-.ttf            [39m[1m[2m2,049.10 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[35mindex-Jmm8Z4Sw.css                        [39m[1m[2m   70.18 kB[22m[1m[22m[2m │ gzip:  12.54 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36m__vite-browser-external-CzJ9y9Vz.js       [39m[1m[2m    0.09 kB[22m[1m[22m[2m │ gzip:   0.11 kB[22m[2m │ map:     0.22 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthree.core-BsXG-A3f.js                    [39m[1m[2m  192.38 kB[22m[1m[22m[2m │ gzip:  49.32 kB[22m[2m │ map: 1,872.10 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthreeRenderer-DT9YqBB0.js                 [39m[1m[33m  623.75 kB[39m[22m[2m │ gzip: 174.12 kB[22m[2m │ map: 3,433.14 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mindex-CtQGC00D.js                         [39m[1m[33m  738.13 kB[39m[22m[2m │ gzip: 234.48 kB[22m[2m │ map: 4,053.49 kB[22m
+[WebServer] [33m
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[WebServer] [32m✓ built in 8.34s[39m
+[WebServer]   [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m4173[22m/[39m
+
+Running 40 tests using 1 worker
+
+  ✓  1 persistence.spec.ts:106:3 › stage 5: persistence › a saved project reopens with its layers after a reload (4.5s)
+  ✓  2 persistence.spec.ts:124:3 › stage 5: persistence › unsaved work is offered back after a crash, and restoring keeps it unsaved (5.5s)
+  ✓  3 persistence.spec.ts:160:3 › stage 5: persistence › declining the recovery keeps the saved version (6.5s)
+  ✓  4 persistence.spec.ts:184:3 › stage 5: persistence › a portable file imports into a browser that has never seen the project (4.4s)
+  ✓  5 persistence.spec.ts:217:3 › stage 5: persistence › an imported image appears in the media library with its real size (2.1s)
+  ✓  6 persistence.spec.ts:244:3 › stage 5: persistence › storage health is reported instead of implied (1.1s)
+  ✓  7 persistence.spec.ts:268:3 › stage 5: an imported image renders › the placed image reaches the GPU preview without errors (2.9s)
+  ✓  8 project-two-tabs.spec.ts:10:1 › second tab visibly blocks save and autosave; owner survives; reload allows safe takeover (7.3s)
+  ✓  9 remediation-recording.spec.ts:55:1 › remediation walkthrough: open, select, sync, toggle, navigate, re-render (8.6s)
+  ✓  10 scene3d-layer.spec.ts:82:3 › 3D layer and viewport › creates a 3D layer with an object, a light and a camera (3.2s)
+  ✓  11 scene3d-layer.spec.ts:107:3 › 3D layer and viewport › opens the viewport and the runtime reports ready (3.3s)
+  ✓  12 scene3d-layer.spec.ts:129:3 › 3D layer and viewport › adds a primitive from the viewport toolbar (3.7s)
+  ✓  13 scene3d-layer.spec.ts:151:3 › 3D layer and viewport › the gizmo moves the selected object in the document and undo restores it (3.6s)
+  ✓  14 scene3d-layer.spec.ts:196:3 › 3D layer and viewport › scene settings from the panel reach the document (3.9s)
+  ✓  15 scene3d-layer.spec.ts:216:3 › 3D layer and viewport › a 3D scene survives save and reload (5.0s)
+  ✓  16 selection.spec.ts:73:3 › viewport selection › clicking a rendered layer selects it in the viewport, panel and inspector (3.5s)
+  ✓  17 selection.spec.ts:99:3 › viewport selection › selecting a different layer moves all three surfaces (2.8s)
+  ✓  18 selection.spec.ts:115:3 › viewport selection › clicking empty space deselects (2.4s)
+  ✓  19 selection.spec.ts:133:3 › viewport selection › selecting in the Layers panel highlights the viewport (2.3s)
+  ✓  20 selection.spec.ts:146:3 › viewport selection › selection does not add an undo entry (2.3s)
+  ✓  21 selection.spec.ts:165:3 › layer visibility control › toggling visibility hides the layer from the render (2.4s)
+  ✓  22 selection.spec.ts:185:3 › layer visibility control › visibility toggling is undoable and redoable (2.0s)
+  ✓  23 selection.spec.ts:200:3 › layer visibility control › an undo entry is labelled with the action (2.2s)
+  ✓  24 selection.spec.ts:211:3 › layer visibility control › the visibility control is keyboard operable (1.9s)
+  ✓  25 selection.spec.ts:233:3 › hover feedback › hovering an unselected layer draws an outline at that layer (2.7s)
+  ✓  26 selection.spec.ts:257:3 › hover feedback › hovering empty space draws no outline (2.4s)
+  ✓  27 selection.spec.ts:270:3 › hover feedback › hovering the already-selected layer does not add a second outline (2.7s)
+  ✓  28 selection.spec.ts:283:3 › hover feedback › hovering a hidden layer draws nothing (2.4s)
+  ✓  29 selection.spec.ts:324:3 › backing buffer matches the presented size › at device pixel ratio 1 the buffer equals the CSS size (2.2s)
+  ✓  30 selection.spec.ts:339:3 › backing buffer matches the presented size › zooming reports the buffer it actually created (2.4s)
+  ✓  31 selection.spec.ts:367:3 › selection chrome stays screen-constant under zoom › the label and handles keep their screen size as zoom changes (2.7s)
+  ✓  32 stage12-accessibility.spec.ts:7:38 › WCAG automated scan: first run, workspace and export (dark) (15.3s)
+  ✓  33 stage12-accessibility.spec.ts:7:38 › WCAG automated scan: first run, workspace and export (light) (15.0s)
+  ✓  34 stage12-keyboard.spec.ts:3:1 › empty graph canvas does not trap Tab or Shift+Tab (3.2s)
+  ✓  35 stage12-keyboard.spec.ts:10:1 › populated graph has bounded keyboard traversal and focus remains visible (4.0s)
+  ✓  36 stage12-keyboard.spec.ts:20:1 › ports can connect by keyboard and by two clicks without dragging (4.3s)
+  ✓  37 stage12-reflow.spec.ts:4:1 › desktop zoom-equivalent narrow viewport keeps inspector controls reachable (2.8s)
+  ✓  38 stage12-timeline-keyboard.spec.ts:3:1 › timeline keys support keyboard selection and deletion (3.2s)
+AA_UI_PNG {"width":1920,"height":1080,"counts":{"13,13,15,255":2063874,"217,115,51,255":9473,"159,84,38,255":183,"117,60,28,255":34,"191,101,45,255":36}}
+  ✓  39 stage3-final.spec.ts:6:1 › rotated rectangle exports intermediate edge colours through the actual UI (5.1s)
+  ✓  40 stage3-final.spec.ts:17:1 › New project clears Undo rather than restoring the previous project (2.7s)
+
+  Slow test file: selection.spec.ts (39.5s)
+  Slow test file: stage12-accessibility.spec.ts (30.2s)
+  Slow test file: persistence.spec.ts (27.0s)
+  Slow test file: scene3d-layer.spec.ts (22.8s)
+  Consider splitting slow test files to speed up parallel execution
+  40 passed (3.0m)

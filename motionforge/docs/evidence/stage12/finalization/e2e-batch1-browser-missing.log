@@ -1,0 +1,1221 @@
+[WebServer] [36mvite v6.3.5 [32mbuilding for production...[36m[39m
+[WebServer] transforming...
+[WebServer] [33m[plugin vite:resolve] Module "module" has been externalized for browser compatibility, imported by "/home/user/motionforge/node_modules/.pnpm/harfbuzzjs@1.6.4/node_modules/harfbuzzjs/dist/harfbuzz.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.[39m
+[WebServer] [32m✓[39m 268 modules transformed.
+[WebServer] rendering chunks...
+[WebServer] computing gzip size...
+[WebServer] [2mdist/[22m[32mindex.html                                       [39m[1m[2m    0.67 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mrender.worker-2kohNdwu.js                 [39m[1m[2m   59.27 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansHebrew-Variable-CfbyzoKD.ttf      [39m[1m[2m  112.64 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mharfbuzz-CODTKW78.wasm                    [39m[1m[2m  444.39 kB[22m[1m[22m[2m │ gzip: 181.45 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansDevanagari-Variable-BjSVrBet.ttf  [39m[1m[2m  641.94 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansArabic-Variable-BtkkNFXq.ttf      [39m[1m[2m  844.68 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansMono-Variable-BLPZfBlC.ttf        [39m[1m[2m1,708.41 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSerif-Variable-Bg4eO4Bt.ttf           [39m[1m[2m1,887.19 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSans-Variable-D7-AVeX-.ttf            [39m[1m[2m2,049.10 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[35mindex-Jmm8Z4Sw.css                        [39m[1m[2m   70.18 kB[22m[1m[22m[2m │ gzip:  12.54 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36m__vite-browser-external-CzJ9y9Vz.js       [39m[1m[2m    0.09 kB[22m[1m[22m[2m │ gzip:   0.11 kB[22m[2m │ map:     0.22 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthree.core-BsXG-A3f.js                    [39m[1m[2m  192.38 kB[22m[1m[22m[2m │ gzip:  49.32 kB[22m[2m │ map: 1,872.10 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthreeRenderer-DT9YqBB0.js                 [39m[1m[33m  623.75 kB[39m[22m[2m │ gzip: 174.12 kB[22m[2m │ map: 3,433.14 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mindex-BhUIXKX7.js                         [39m[1m[33m  737.90 kB[39m[22m[2m │ gzip: 234.43 kB[22m[2m │ map: 4,052.86 kB[22m
+[WebServer] [33m
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[WebServer] [32m✓ built in 9.24s[39m
+[WebServer]   [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m4173[22m/[39m
+
+Running 54 tests using 1 worker
+
+  ✘  1 app.spec.ts:31:3 › boot › launches the shell and reports environment status (7ms)
+  ✘  2 app.spec.ts:42:3 › boot › has no console errors on a clean boot (5ms)
+  ✘  3 app.spec.ts:52:3 › boot › exposes a skip link as the first focusable element (5ms)
+  ✘  4 app.spec.ts:65:3 › project lifecycle › creates, saves, reloads and reopens a project with data intact (5ms)
+  ✘  5 app.spec.ts:144:3 › project lifecycle › restores the artboard geometry from saved data after reload (8ms)
+  ✘  6 app.spec.ts:156:3 › project lifecycle › prompts before discarding nothing: closing returns to the empty state (5ms)
+  ✘  7 app.spec.ts:166:3 › shell interaction › collapses and restores panels via keyboard commands (7ms)
+  ✘  8 app.spec.ts:183:3 › shell interaction › toggles the theme and persists the choice across a reload (13ms)
+  ✘  9 app.spec.ts:198:3 › shell interaction › seeks the playhead with the keyboard and the ruler (5ms)
+  ✘  10 app.spec.ts:241:3 › shell interaction › plays and pauses the transport (6ms)
+  ✘  11 app.spec.ts:253:3 › shell interaction › opens and closes the keyboard shortcuts dialog (4ms)
+  ✘  12 app.spec.ts:270:3 › shell interaction › shows the about dialog with an honest stage statement (5ms)
+  ✘  13 app.spec.ts:279:3 › shell interaction › rename validation rejects an empty name (4ms)
+  ✘  14 app.spec.ts:293:3 › accessibility foundations › every interactive control has an accessible name (5ms)
+  ✘  15 app.spec.ts:307:3 › accessibility foundations › keyboard focus reaches the main regions (6ms)
+  ✘  16 app.spec.ts:323:3 › accessibility foundations › marks the main landmark and a single banner (5ms)
+  ✘  17 app.spec.ts:332:3 › error handling › reports an unreadable stored project without breaking the library (5ms)
+  ✘  18 app.spec.ts:359:3 › error handling › every enabled shell control produces a real effect when clicked (5ms)
+  ✘  19 audio-layer.spec.ts:157:3 › Stage 9 — audio › a generated signal imports through the real decode path (9ms)
+  ✘  20 audio-layer.spec.ts:172:3 › Stage 9 — audio › the waveform is drawn from precomputed chunks, not per sample (5ms)
+  ✘  21 audio-layer.spec.ts:192:3 › Stage 9 — audio › a binding created in the panel reaches the document and is undoable (6ms)
+  ✘  22 audio-layer.spec.ts:211:3 › Stage 9 — audio › a binding changes what the layer looks like (5ms)
+  ✘  23 audio-layer.spec.ts:289:3 › Stage 9 — audio › disabling a binding restores the layer to its unaffected value (5ms)
+  ✘  24 audio-layer.spec.ts:310:3 › Stage 9 — audio › changing the feature to a band records a band index, and switching away clears it (4ms)
+  ✘  25 audio-layer.spec.ts:327:3 › Stage 9 — audio › mapping controls write the document (7ms)
+  ✘  26 audio-layer.spec.ts:344:3 › Stage 9 — audio › analysis settings are editable and reach the document (6ms)
+  ✘  27 audio-layer.spec.ts:353:3 › Stage 9 — audio › audio survives save, reload and reopen (8ms)
+  ✘  28 audio-layer.spec.ts:383:3 › Stage 9 — audio › the panel reports that no audio exists rather than showing an empty binding list (5ms)
+  ✘  29 audio-layer.spec.ts:390:3 › Stage 9 — audio › the test clicks signal produces onsets that a binding can use (4ms)
+  ✘  30 audio-layer.spec.ts:430:3 › Stage 9 — audio › a demo loads, analyses, and drives the render (5ms)
+  ✘  31 audio-layer.spec.ts:448:3 › Stage 9 — audio › one undo restores the document that preceded the demo (5ms)
+  ✘  32 audio-layer.spec.ts:471:3 › Stage 9 — audio › the waveform shows a ruler, overlays, zoom and range inspection (5ms)
+  ✘  33 audio-layer.spec.ts:567:3 › Stage 9 — audio › playback follows the transport and starts no audio device until asked (5ms)
+  ✘  34 audio-layer.spec.ts:658:3 › Stage 9 — audio › a maximum-length asset is analysed in full, with no truncation warning (5ms)
+  ✘  35 contrast.spec.ts:150:3 › rendered text contrast › clears WCAG AA in both themes (5ms)
+  ✘  36 contrast.spec.ts:204:3 › rendered text contrast › the timeline ruler labels are legible, which is what the structural fix was for (6ms)
+  ✘  37 correction-evidence.spec.ts:37:1 › capture: first run, dark and light (6ms)
+  ✘  38 correction-evidence.spec.ts:48:1 › capture: selection-aware inspector across layer kinds (8ms)
+  ✘  39 correction-evidence.spec.ts:66:1 › capture: light theme, real content (6ms)
+  ✘  40 correction-evidence.spec.ts:84:3 › capture: 08-1600x1000 (5ms)
+  ✘  41 correction-evidence.spec.ts:84:3 › capture: 09-1440x900 (5ms)
+  ✘  42 correction-evidence.spec.ts:84:3 › capture: 10-1280x800 (5ms)
+  ✘  43 correction-evidence.spec.ts:84:3 › capture: 11-1100x700 (6ms)
+  ✘  44 correction-evidence.spec.ts:84:3 › capture: 12-1024x768 (5ms)
+  ✘  45 correction-evidence.spec.ts:93:1 › capture: 900x700 drawer closed and open (5ms)
+  ✘  46 correction-evidence.spec.ts:103:1 › capture: measurements table (6ms)
+  ✘  47 depth-placement.spec.ts:42:1 › depth placement UI changes preview, survives undo/save, and reaches exported PNG (5ms)
+  ✘  48 depth-placement.spec.ts:67:1 › 3D editing viewport keeps the whole scene, not only the far partition (6ms)
+  ✘  49 effect-parity.spec.ts:79:3 › effects the menu offers are effects the renderer performs › directional blur changes the frame (6ms)
+  ✘  50 effect-parity.spec.ts:93:3 › effects the menu offers are effects the renderer performs › drop shadow changes the frame (5ms)
+  ✘  51 export-3d.spec.ts:88:3 › Stage 11 correction: 3-D content reaches an exported file › a composition with one 3-D layer exports pixels for that layer (5ms)
+  ✘  52 export-3d.spec.ts:120:3 › Stage 11 correction: 3-D content reaches an exported file › a 3-D layer and a shape layer both appear, composited (9ms)
+  ✘  53 export-while-3d-open.spec.ts:90:3 › an export while the 3-D panel is open › produces a file containing the 3-D content (5ms)
+  ✘  54 export-while-3d-open.spec.ts:121:3 › an export while the 3-D panel is open › the panel says it is paused rather than showing a stale frame (5ms)
+
+
+  1) app.spec.ts:31:3 › boot › launches the shell and reports environment status ───────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-boot-launches-the-shell-and-reports-environment-status/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-boot-launches-the-shell-and-reports-environment-status/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) app.spec.ts:42:3 › boot › has no console errors on a clean boot ───────────────────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-boot-has-no-console-errors-on-a-clean-boot/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-boot-has-no-console-errors-on-a-clean-boot/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) app.spec.ts:52:3 › boot › exposes a skip link as the first focusable element ──────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-boot-exposes-a-skip-link-as-the-first-focusable-element/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-boot-exposes-a-skip-link-as-the-first-focusable-element/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) app.spec.ts:65:3 › project lifecycle › creates, saves, reloads and reopens a project with data intact 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-project-lifecycle-crea-044ec--a-project-with-data-intact/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-project-lifecycle-crea-044ec--a-project-with-data-intact/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) app.spec.ts:144:3 › project lifecycle › restores the artboard geometry from saved data after reload 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-project-lifecycle-rest-7df8f-rom-saved-data-after-reload/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-project-lifecycle-rest-7df8f-rom-saved-data-after-reload/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) app.spec.ts:156:3 › project lifecycle › prompts before discarding nothing: closing returns to the empty state 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-project-lifecycle-prom-8638b--returns-to-the-empty-state/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-project-lifecycle-prom-8638b--returns-to-the-empty-state/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) app.spec.ts:166:3 › shell interaction › collapses and restores panels via keyboard commands ───
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-shell-interaction-coll-5284a-anels-via-keyboard-commands/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-shell-interaction-coll-5284a-anels-via-keyboard-commands/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  8) app.spec.ts:183:3 › shell interaction › toggles the theme and persists the choice across a reload 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-shell-interaction-togg-f497d--the-choice-across-a-reload/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-shell-interaction-togg-f497d--the-choice-across-a-reload/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  9) app.spec.ts:198:3 › shell interaction › seeks the playhead with the keyboard and the ruler ────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-shell-interaction-seek-9b2f0--the-keyboard-and-the-ruler/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-shell-interaction-seek-9b2f0--the-keyboard-and-the-ruler/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  10) app.spec.ts:241:3 › shell interaction › plays and pauses the transport ───────────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-shell-interaction-plays-and-pauses-the-transport/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-shell-interaction-plays-and-pauses-the-transport/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  11) app.spec.ts:253:3 › shell interaction › opens and closes the keyboard shortcuts dialog ───────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-shell-interaction-open-83356-e-keyboard-shortcuts-dialog/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-shell-interaction-open-83356-e-keyboard-shortcuts-dialog/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  12) app.spec.ts:270:3 › shell interaction › shows the about dialog with an honest stage statement 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-shell-interaction-show-08617-h-an-honest-stage-statement/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-shell-interaction-show-08617-h-an-honest-stage-statement/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  13) app.spec.ts:279:3 › shell interaction › rename validation rejects an empty name ──────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-shell-interaction-rena-49fe9-ation-rejects-an-empty-name/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-shell-interaction-rena-49fe9-ation-rejects-an-empty-name/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  14) app.spec.ts:293:3 › accessibility foundations › every interactive control has an accessible name 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-accessibility-foundati-5f90b-trol-has-an-accessible-name/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-accessibility-foundati-5f90b-trol-has-an-accessible-name/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  15) app.spec.ts:307:3 › accessibility foundations › keyboard focus reaches the main regions ──────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-accessibility-foundati-f03ee-us-reaches-the-main-regions/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-accessibility-foundati-f03ee-us-reaches-the-main-regions/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  16) app.spec.ts:323:3 › accessibility foundations › marks the main landmark and a single banner ──
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-accessibility-foundati-e217a-andmark-and-a-single-banner/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-accessibility-foundati-e217a-andmark-and-a-single-banner/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  17) app.spec.ts:332:3 › error handling › reports an unreadable stored project without breaking the library 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-error-handling-reports-db936-ithout-breaking-the-library/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-error-handling-reports-db936-ithout-breaking-the-library/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  18) app.spec.ts:359:3 › error handling › every enabled shell control produces a real effect when clicked 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/app-error-handling-every-e-17c75--a-real-effect-when-clicked/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/app-error-handling-every-e-17c75--a-real-effect-when-clicked/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  19) audio-layer.spec.ts:157:3 › Stage 9 — audio › a generated signal imports through the real decode path 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-6eb48-hrough-the-real-decode-path/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-6eb48-hrough-the-real-decode-path/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  20) audio-layer.spec.ts:172:3 › Stage 9 — audio › the waveform is drawn from precomputed chunks, not per sample 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-22e7f-puted-chunks-not-per-sample/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-22e7f-puted-chunks-not-per-sample/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  21) audio-layer.spec.ts:192:3 › Stage 9 — audio › a binding created in the panel reaches the document and is undoable 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-84c4b-he-document-and-is-undoable/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-84c4b-he-document-and-is-undoable/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  22) audio-layer.spec.ts:211:3 › Stage 9 — audio › a binding changes what the layer looks like ────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-99002-s-what-the-layer-looks-like/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-99002-s-what-the-layer-looks-like/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  23) audio-layer.spec.ts:289:3 › Stage 9 — audio › disabling a binding restores the layer to its unaffected value 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-13bde-yer-to-its-unaffected-value/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-13bde-yer-to-its-unaffected-value/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  24) audio-layer.spec.ts:310:3 › Stage 9 — audio › changing the feature to a band records a band index, and switching away clears it 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-1b95a-nd-switching-away-clears-it/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-1b95a-nd-switching-away-clears-it/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  25) audio-layer.spec.ts:327:3 › Stage 9 — audio › mapping controls write the document ────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-1f021-controls-write-the-document/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-1f021-controls-write-the-document/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  26) audio-layer.spec.ts:344:3 › Stage 9 — audio › analysis settings are editable and reach the document 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-76fcd-able-and-reach-the-document/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-76fcd-able-and-reach-the-document/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  27) audio-layer.spec.ts:353:3 › Stage 9 — audio › audio survives save, reload and reopen ─────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-c94a2-ives-save-reload-and-reopen/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-c94a2-ives-save-reload-and-reopen/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  28) audio-layer.spec.ts:383:3 › Stage 9 — audio › the panel reports that no audio exists rather than showing an empty binding list 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-9353c-owing-an-empty-binding-list/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-9353c-owing-an-empty-binding-list/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  29) audio-layer.spec.ts:390:3 › Stage 9 — audio › the test clicks signal produces onsets that a binding can use 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-21061-sets-that-a-binding-can-use/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-21061-sets-that-a-binding-can-use/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  30) audio-layer.spec.ts:430:3 › Stage 9 — audio › a demo loads, analyses, and drives the render ──
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-e0cc6-lyses-and-drives-the-render/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-e0cc6-lyses-and-drives-the-render/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  31) audio-layer.spec.ts:448:3 › Stage 9 — audio › one undo restores the document that preceded the demo 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-b3a7d-ment-that-preceded-the-demo/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-b3a7d-ment-that-preceded-the-demo/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  32) audio-layer.spec.ts:471:3 › Stage 9 — audio › the waveform shows a ruler, overlays, zoom and range inspection 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-b8dd7-s-zoom-and-range-inspection/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-b8dd7-s-zoom-and-range-inspection/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  33) audio-layer.spec.ts:567:3 › Stage 9 — audio › playback follows the transport and starts no audio device until asked 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-13a89-no-audio-device-until-asked/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-13a89-no-audio-device-until-asked/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  34) audio-layer.spec.ts:658:3 › Stage 9 — audio › a maximum-length asset is analysed in full, with no truncation warning 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-a2a55--with-no-truncation-warning/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/audio-layer-Stage-9-—-audi-a2a55--with-no-truncation-warning/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  35) contrast.spec.ts:150:3 › rendered text contrast › clears WCAG AA in both themes ──────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/contrast-rendered-text-con-6e119-ears-WCAG-AA-in-both-themes/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/contrast-rendered-text-con-6e119-ears-WCAG-AA-in-both-themes/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  36) contrast.spec.ts:204:3 › rendered text contrast › the timeline ruler labels are legible, which is what the structural fix was for 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/contrast-rendered-text-con-1a560--the-structural-fix-was-for/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/contrast-rendered-text-con-1a560--the-structural-fix-was-for/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  37) correction-evidence.spec.ts:37:1 › capture: first run, dark and light ────────────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/correction-evidence-capture-first-run-dark-and-light/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/correction-evidence-capture-first-run-dark-and-light/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  38) correction-evidence.spec.ts:48:1 › capture: selection-aware inspector across layer kinds ─────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/correction-evidence-captur-8b360-nspector-across-layer-kinds/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/correction-evidence-captur-8b360-nspector-across-layer-kinds/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  39) correction-evidence.spec.ts:66:1 › capture: light theme, real content ────────────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/correction-evidence-capture-light-theme-real-content/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/correction-evidence-capture-light-theme-real-content/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  40) correction-evidence.spec.ts:84:3 › capture: 08-1600x1000 ─────────────────────────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/correction-evidence-capture-08-1600x1000/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/correction-evidence-capture-08-1600x1000/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  41) correction-evidence.spec.ts:84:3 › capture: 09-1440x900 ──────────────────────────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/correction-evidence-capture-09-1440x900/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/correction-evidence-capture-09-1440x900/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  42) correction-evidence.spec.ts:84:3 › capture: 10-1280x800 ──────────────────────────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/correction-evidence-capture-10-1280x800/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/correction-evidence-capture-10-1280x800/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  43) correction-evidence.spec.ts:84:3 › capture: 11-1100x700 ──────────────────────────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/correction-evidence-capture-11-1100x700/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/correction-evidence-capture-11-1100x700/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  44) correction-evidence.spec.ts:84:3 › capture: 12-1024x768 ──────────────────────────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/correction-evidence-capture-12-1024x768/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/correction-evidence-capture-12-1024x768/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  45) correction-evidence.spec.ts:93:1 › capture: 900x700 drawer closed and open ───────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/correction-evidence-capture-900x700-drawer-closed-and-open/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/correction-evidence-capture-900x700-drawer-closed-and-open/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  46) correction-evidence.spec.ts:103:1 › capture: measurements table ──────────────────────────────
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/correction-evidence-capture-measurements-table/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/correction-evidence-capture-measurements-table/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  47) depth-placement.spec.ts:42:1 › depth placement UI changes preview, survives undo/save, and reaches exported PNG 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/depth-placement-depth-plac-0fad8-ve-and-reaches-exported-PNG/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/depth-placement-depth-plac-0fad8-ve-and-reaches-exported-PNG/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  48) depth-placement.spec.ts:67:1 › 3D editing viewport keeps the whole scene, not only the far partition 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/depth-placement-3D-editing-0c1a2--not-only-the-far-partition/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/depth-placement-3D-editing-0c1a2--not-only-the-far-partition/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  49) effect-parity.spec.ts:79:3 › effects the menu offers are effects the renderer performs › directional blur changes the frame 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/effect-parity-effects-the--a655c-onal-blur-changes-the-frame/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/effect-parity-effects-the--a655c-onal-blur-changes-the-frame/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  50) effect-parity.spec.ts:93:3 › effects the menu offers are effects the renderer performs › drop shadow changes the frame 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/effect-parity-effects-the--3061c-op-shadow-changes-the-frame/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/effect-parity-effects-the--3061c-op-shadow-changes-the-frame/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  51) export-3d.spec.ts:88:3 › Stage 11 correction: 3-D content reaches an exported file › a composition with one 3-D layer exports pixels for that layer 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/export-3d-Stage-11-correct-b0641-ports-pixels-for-that-layer/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/export-3d-Stage-11-correct-b0641-ports-pixels-for-that-layer/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  52) export-3d.spec.ts:120:3 › Stage 11 correction: 3-D content reaches an exported file › a 3-D layer and a shape layer both appear, composited 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/export-3d-Stage-11-correct-b9018-ayer-both-appear-composited/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/export-3d-Stage-11-correct-b9018-ayer-both-appear-composited/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  53) export-while-3d-open.spec.ts:90:3 › an export while the 3-D panel is open › produces a file containing the 3-D content 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/export-while-3d-open-an-ex-213ba--containing-the-3-D-content/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/export-while-3d-open-an-ex-213ba--containing-the-3-D-content/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  54) export-while-3d-open.spec.ts:121:3 › an export while the 3-D panel is open › the panel says it is paused rather than showing a stale frame 
+
+    Error: browserType.launch: Executable doesn't exist at /home/user/.cache/ms-playwright/chromium_headless_shell-1148/chrome-linux/headless_shell
+    ╔═════════════════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright Test or Playwright was just installed or updated. ║
+    ║ Please run the following command to download new browsers:              ║
+    ║                                                                         ║
+    ║     pnpm exec playwright install                                        ║
+    ║                                                                         ║
+    ║ <3 Playwright Team                                                      ║
+    ╚═════════════════════════════════════════════════════════════════════════╝
+
+    attachment #1: trace (application/zip) ─────────────────────────────────────────────────────────
+    .arena-run/stage12-batch1/export-while-3d-open-an-ex-549b1--than-showing-a-stale-frame/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace .arena-run/stage12-batch1/export-while-3d-open-an-ex-549b1--than-showing-a-stale-frame/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  54 failed
+    app.spec.ts:31:3 › boot › launches the shell and reports environment status ────────────────────
+    app.spec.ts:42:3 › boot › has no console errors on a clean boot ────────────────────────────────
+    app.spec.ts:52:3 › boot › exposes a skip link as the first focusable element ───────────────────
+    app.spec.ts:65:3 › project lifecycle › creates, saves, reloads and reopens a project with data intact 
+    app.spec.ts:144:3 › project lifecycle › restores the artboard geometry from saved data after reload 
+    app.spec.ts:156:3 › project lifecycle › prompts before discarding nothing: closing returns to the empty state 
+    app.spec.ts:166:3 › shell interaction › collapses and restores panels via keyboard commands ────
+    app.spec.ts:183:3 › shell interaction › toggles the theme and persists the choice across a reload 
+    app.spec.ts:198:3 › shell interaction › seeks the playhead with the keyboard and the ruler ─────
+    app.spec.ts:241:3 › shell interaction › plays and pauses the transport ─────────────────────────
+    app.spec.ts:253:3 › shell interaction › opens and closes the keyboard shortcuts dialog ─────────
+    app.spec.ts:270:3 › shell interaction › shows the about dialog with an honest stage statement ──
+    app.spec.ts:279:3 › shell interaction › rename validation rejects an empty name ────────────────
+    app.spec.ts:293:3 › accessibility foundations › every interactive control has an accessible name 
+    app.spec.ts:307:3 › accessibility foundations › keyboard focus reaches the main regions ────────
+    app.spec.ts:323:3 › accessibility foundations › marks the main landmark and a single banner ────
+    app.spec.ts:332:3 › error handling › reports an unreadable stored project without breaking the library 
+    app.spec.ts:359:3 › error handling › every enabled shell control produces a real effect when clicked 
+    audio-layer.spec.ts:157:3 › Stage 9 — audio › a generated signal imports through the real decode path 
+    audio-layer.spec.ts:172:3 › Stage 9 — audio › the waveform is drawn from precomputed chunks, not per sample 
+    audio-layer.spec.ts:192:3 › Stage 9 — audio › a binding created in the panel reaches the document and is undoable 
+    audio-layer.spec.ts:211:3 › Stage 9 — audio › a binding changes what the layer looks like ──────
+    audio-layer.spec.ts:289:3 › Stage 9 — audio › disabling a binding restores the layer to its unaffected value 
+    audio-layer.spec.ts:310:3 › Stage 9 — audio › changing the feature to a band records a band index, and switching away clears it 
+    audio-layer.spec.ts:327:3 › Stage 9 — audio › mapping controls write the document ──────────────
+    audio-layer.spec.ts:344:3 › Stage 9 — audio › analysis settings are editable and reach the document 
+    audio-layer.spec.ts:353:3 › Stage 9 — audio › audio survives save, reload and reopen ───────────
+    audio-layer.spec.ts:383:3 › Stage 9 — audio › the panel reports that no audio exists rather than showing an empty binding list 
+    audio-layer.spec.ts:390:3 › Stage 9 — audio › the test clicks signal produces onsets that a binding can use 
+    audio-layer.spec.ts:430:3 › Stage 9 — audio › a demo loads, analyses, and drives the render ────
+    audio-layer.spec.ts:448:3 › Stage 9 — audio › one undo restores the document that preceded the demo 
+    audio-layer.spec.ts:471:3 › Stage 9 — audio › the waveform shows a ruler, overlays, zoom and range inspection 
+    audio-layer.spec.ts:567:3 › Stage 9 — audio › playback follows the transport and starts no audio device until asked 
+    audio-layer.spec.ts:658:3 › Stage 9 — audio › a maximum-length asset is analysed in full, with no truncation warning 
+    contrast.spec.ts:150:3 › rendered text contrast › clears WCAG AA in both themes ────────────────
+    contrast.spec.ts:204:3 › rendered text contrast › the timeline ruler labels are legible, which is what the structural fix was for 
+    correction-evidence.spec.ts:37:1 › capture: first run, dark and light ──────────────────────────
+    correction-evidence.spec.ts:48:1 › capture: selection-aware inspector across layer kinds ───────
+    correction-evidence.spec.ts:66:1 › capture: light theme, real content ──────────────────────────
+    correction-evidence.spec.ts:84:3 › capture: 08-1600x1000 ───────────────────────────────────────
+    correction-evidence.spec.ts:84:3 › capture: 09-1440x900 ────────────────────────────────────────
+    correction-evidence.spec.ts:84:3 › capture: 10-1280x800 ────────────────────────────────────────
+    correction-evidence.spec.ts:84:3 › capture: 11-1100x700 ────────────────────────────────────────
+    correction-evidence.spec.ts:84:3 › capture: 12-1024x768 ────────────────────────────────────────
+    correction-evidence.spec.ts:93:1 › capture: 900x700 drawer closed and open ─────────────────────
+    correction-evidence.spec.ts:103:1 › capture: measurements table ────────────────────────────────
+    depth-placement.spec.ts:42:1 › depth placement UI changes preview, survives undo/save, and reaches exported PNG 
+    depth-placement.spec.ts:67:1 › 3D editing viewport keeps the whole scene, not only the far partition 
+    effect-parity.spec.ts:79:3 › effects the menu offers are effects the renderer performs › directional blur changes the frame 
+    effect-parity.spec.ts:93:3 › effects the menu offers are effects the renderer performs › drop shadow changes the frame 
+    export-3d.spec.ts:88:3 › Stage 11 correction: 3-D content reaches an exported file › a composition with one 3-D layer exports pixels for that layer 
+    export-3d.spec.ts:120:3 › Stage 11 correction: 3-D content reaches an exported file › a 3-D layer and a shape layer both appear, composited 
+    export-while-3d-open.spec.ts:90:3 › an export while the 3-D panel is open › produces a file containing the 3-D content 
+    export-while-3d-open.spec.ts:121:3 › an export while the 3-D panel is open › the panel says it is paused rather than showing a stale frame 

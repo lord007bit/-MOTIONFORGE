@@ -1,0 +1,30 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/export-jobs.test.ts (31 tests | 1 failed) 71ms
+   × a delivery sink failure fails the export rather than reporting a lost file as success 7ms
+     → expected 'succeeded' to be 'failed' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/export-jobs.test.ts > a delivery sink failure fails the export rather than reporting a lost file as success
+AssertionError: expected 'succeeded' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "succeeded"
+
+ ❯ tests/unit/export-jobs.test.ts:379:24
+    377|   });
+    378|   const result = await queue.enqueue(createExportJob('sink-failure', s…
+    379|   expect(result.state).toBe('failed');
+       |                        ^
+    380|   expect(result.failure?.code).toBe('io-failed');
+    381|   expect(result.failure?.message).toContain('retention budget');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 30 passed (31)
+   Start at  10:48:20
+   Duration  989ms (transform 510ms, setup 38ms, collect 696ms, tests 71ms, environment 0ms, prepare 61ms)
+

@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/home/user/motionforge/tools/recompute_stage12_scorecard.py", line 24, in <module>
+    if '--check' in sys.argv:assert p.read_text()==encoded,'Stage 12 scorecard stale'
+                                    ^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Stage 12 scorecard stale

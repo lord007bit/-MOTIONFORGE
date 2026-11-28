@@ -1,0 +1,35 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/integration/release-boundaries.test.ts (1 test | 1 failed) 2179ms
+   × all production source, including the app, respects GPU ownership and test-only renderer boundaries 2178ms
+     → expected [ Array(1) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/integration/release-boundaries.test.ts > all production source, including the app, respects GPU ownership and test-only renderer boundaries
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- Array []
++ Array [
++   "apps/motionforge/src/stage12-forbidden-mutation.ts: direct GPU acquisition",
++ ]
+
+ ❯ tests/integration/release-boundaries.test.ts:20:19
+     18|   };inspect(file);
+     19|  }
+     20|  expect(failures).toEqual([]);
+       |                   ^
+     21| });
+     22| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  10:02:03
+   Duration  3.39s (transform 39ms, setup 34ms, collect 930ms, tests 2.18s, environment 0ms, prepare 70ms)
+

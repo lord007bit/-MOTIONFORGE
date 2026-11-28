@@ -1,0 +1,70 @@
+[WebServer] [36mvite v6.3.5 [32mbuilding for production...[36m[39m
+[WebServer] transforming...
+[WebServer] [33m[plugin vite:resolve] Module "module" has been externalized for browser compatibility, imported by "/home/user/motionforge/node_modules/.pnpm/harfbuzzjs@1.6.4/node_modules/harfbuzzjs/dist/harfbuzz.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.[39m
+[WebServer] [32m✓[39m 268 modules transformed.
+[WebServer] rendering chunks...
+[WebServer] computing gzip size...
+[WebServer] [2mdist/[22m[32mindex.html                                       [39m[1m[2m    0.67 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mrender.worker-2kohNdwu.js                 [39m[1m[2m   59.27 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansHebrew-Variable-CfbyzoKD.ttf      [39m[1m[2m  112.64 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mharfbuzz-CODTKW78.wasm                    [39m[1m[2m  444.39 kB[22m[1m[22m[2m │ gzip: 181.45 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansDevanagari-Variable-BjSVrBet.ttf  [39m[1m[2m  641.94 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansArabic-Variable-BtkkNFXq.ttf      [39m[1m[2m  844.68 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansMono-Variable-BLPZfBlC.ttf        [39m[1m[2m1,708.41 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSerif-Variable-Bg4eO4Bt.ttf           [39m[1m[2m1,887.19 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSans-Variable-D7-AVeX-.ttf            [39m[1m[2m2,049.10 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[35mindex-Jmm8Z4Sw.css                        [39m[1m[2m   70.18 kB[22m[1m[22m[2m │ gzip:  12.54 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36m__vite-browser-external-CzJ9y9Vz.js       [39m[1m[2m    0.09 kB[22m[1m[22m[2m │ gzip:   0.11 kB[22m[2m │ map:     0.22 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthree.core-BsXG-A3f.js                    [39m[1m[2m  192.38 kB[22m[1m[22m[2m │ gzip:  49.32 kB[22m[2m │ map: 1,872.10 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthreeRenderer-DT9YqBB0.js                 [39m[1m[33m  623.75 kB[39m[22m[2m │ gzip: 174.12 kB[22m[2m │ map: 3,433.14 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mindex-BhUIXKX7.js                         [39m[1m[33m  737.90 kB[39m[22m[2m │ gzip: 234.43 kB[22m[2m │ map: 4,052.86 kB[22m
+[WebServer] [32m✓ built in 8.51s[39m
+[WebServer] [33m
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[WebServer]   [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m4173[22m/[39m
+
+Running 1 test using 1 worker
+
+  ✘  1 stage12-timeline-keyboard.spec.ts:3:1 › timeline keys support keyboard selection and deletion (9.1s)
+
+
+  1) stage12-timeline-keyboard.spec.ts:3:1 › timeline keys support keyboard selection and deletion ─
+
+    Error: [31mTimed out 7000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveAttribute[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('timeline').getByTestId('keyframe').first()
+    Expected string: [32m"[7mtru[27me"[39m
+    Received string: [31m"[7mfals[27me"[39m
+    Call log:
+    [2m  - expect.toHaveAttribute with timeout 7000ms[22m
+    [2m  - waiting for getByTestId('timeline').getByTestId('keyframe').first()[22m
+    [2m    11 × locator resolved to <button type="button" data-selected="false" class="_key_1fnyv_232" data-testid="keyframe" title="Position X @ 0" aria-label="Keyframe Position X frame 0" data-key-id="e2c87c6730ea485593361614::transform.x::0"></button>[22m
+    [2m       - unexpected value "false"[22m
+
+
+       7 |  await page.getByRole('button',{name:'Set Position X keyframe at frame 0',exact:true}).click();
+       8 |  const key=page.getByTestId('timeline').getByTestId('keyframe').first();await key.focus();await page.keyboard.press('Enter');
+    >  9 |  await expect(key).toHaveAttribute('data-selected','true');
+         |                    ^
+      10 |  await page.keyboard.press('Delete');await expect(page.getByTestId('timeline').getByTestId('keyframe')).toHaveCount(0);
+      11 | });
+      12 |
+        at /home/user/motionforge/tests/e2e/stage12-timeline-keyboard.spec.ts:9:20
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/stage12-timeline-keyboard--57f2e-oard-selection-and-deletion/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/stage12-timeline-keyboard--57f2e-oard-selection-and-deletion/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace test-results/stage12-timeline-keyboard--57f2e-oard-selection-and-deletion/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    stage12-timeline-keyboard.spec.ts:3:1 › timeline keys support keyboard selection and deletion ──

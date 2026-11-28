@@ -1,0 +1,17 @@
+[
+  {
+    "id": "retention-cap",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "id": "delivery-failure",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "id": "light-warning",
+    "exit_code": 1,
+    "killed": true
+  }
+]

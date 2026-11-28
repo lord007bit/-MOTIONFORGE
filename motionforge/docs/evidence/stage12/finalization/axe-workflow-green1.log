@@ -1,0 +1,77 @@
+
+> motionforge@0.1.0 test:e2e
+> playwright test --config playwright.config.ts stage12-accessibility.spec.ts workflow.spec.ts
+
+[WebServer] [36mvite v6.3.5 [32mbuilding for production...[36m[39m
+[WebServer] transforming...
+[WebServer] [33m[plugin vite:resolve] Module "module" has been externalized for browser compatibility, imported by "/home/user/motionforge/node_modules/.pnpm/harfbuzzjs@1.6.4/node_modules/harfbuzzjs/dist/harfbuzz.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.[39m
+[WebServer] [32m✓[39m 267 modules transformed.
+[WebServer] rendering chunks...
+[WebServer] computing gzip size...
+[WebServer] [2mdist/[22m[32mindex.html                                       [39m[1m[2m    0.67 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mrender.worker-2kohNdwu.js                 [39m[1m[2m   59.27 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansHebrew-Variable-CfbyzoKD.ttf      [39m[1m[2m  112.64 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mharfbuzz-CODTKW78.wasm                    [39m[1m[2m  444.39 kB[22m[1m[22m[2m │ gzip: 181.45 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansDevanagari-Variable-BjSVrBet.ttf  [39m[1m[2m  641.94 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansArabic-Variable-BtkkNFXq.ttf      [39m[1m[2m  844.68 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansMono-Variable-BLPZfBlC.ttf        [39m[1m[2m1,708.41 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSerif-Variable-Bg4eO4Bt.ttf           [39m[1m[2m1,887.19 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSans-Variable-D7-AVeX-.ttf            [39m[1m[2m2,049.10 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[35mindex-NWPA97P8.css                        [39m[1m[2m   70.15 kB[22m[1m[22m[2m │ gzip:  12.54 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36m__vite-browser-external-CzJ9y9Vz.js       [39m[1m[2m    0.09 kB[22m[1m[22m[2m │ gzip:   0.11 kB[22m[2m │ map:     0.22 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthree.core-BsXG-A3f.js                    [39m[1m[2m  192.38 kB[22m[1m[22m[2m │ gzip:  49.32 kB[22m[2m │ map: 1,872.10 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthreeRenderer-DT9YqBB0.js                 [39m[1m[33m  623.75 kB[39m[22m[2m │ gzip: 174.12 kB[22m[2m │ map: 3,433.14 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mindex-DIrZtj7V.js                         [39m[1m[33m  736.37 kB[39m[22m[2m │ gzip: 233.86 kB[22m[2m │ map: 4,048.57 kB[22m
+[WebServer] [32m✓ built in 8.44s[39m
+[WebServer] [33m
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[WebServer]   [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m4173[22m/[39m
+
+Running 3 tests using 1 worker
+
+  ✓  1 stage12-accessibility.spec.ts:7:38 › WCAG automated scan: first run, workspace and export (dark) (6.7s)
+  ✓  2 stage12-accessibility.spec.ts:7:38 › WCAG automated scan: first run, workspace and export (light) (6.1s)
+  ✘  3 workflow.spec.ts:64:3 › ten-step authoring workflow › create → layer → select → orient → animate → scrub → graph → gizmo → keys → persist (9.0s)
+
+
+  1) workflow.spec.ts:64:3 › ten-step authoring workflow › create → layer → select → orient → animate → scrub → graph → gizmo → keys → persist 
+
+    Error: [31mTimed out 7000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveCount[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: locator('section[aria-labelledby="layers-panel-title"]').locator('button[aria-label^="Select "][aria-pressed="true"]')
+    Expected: [32m1[39m
+    Received: [31m0[39m
+    Call log:
+    [2m  - expect.toHaveCount with timeout 7000ms[22m
+    [2m  - waiting for locator('section[aria-labelledby="layers-panel-title"]').locator('button[aria-label^="Select "][aria-pressed="true"]')[22m
+    [2m    11 × locator resolved to 0 elements[22m
+    [2m       - unexpected value "0"[22m
+
+
+      83 |     await layersPanel(page).getByRole('option', { name: /Solid 1/ }).click();
+      84 |     await expect(page.getByTestId('inspector-selection')).toContainText('Solid 1');
+    > 85 |     await expect(layersPanel(page).locator('button[aria-label^="Select "][aria-pressed="true"]')).toHaveCount(1);
+         |                                                                                                   ^
+      86 |     // The timeline mirrors the same single selection.
+      87 |     await expect(timeline(page).locator('button[aria-label^="Select "][aria-pressed="true"]')).toHaveCount(1);
+      88 |
+        at /home/user/motionforge/tests/e2e/workflow.spec.ts:85:99
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/workflow-ten-step-authorin-d4040-ph-→-gizmo-→-keys-→-persist/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/workflow-ten-step-authorin-d4040-ph-→-gizmo-→-keys-→-persist/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/workflow-ten-step-authorin-d4040-ph-→-gizmo-→-keys-→-persist/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    workflow.spec.ts:64:3 › ten-step authoring workflow › create → layer → select → orient → animate → scrub → graph → gizmo → keys → persist 
+  2 passed (33.9s)

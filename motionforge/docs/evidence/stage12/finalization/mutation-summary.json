@@ -1,0 +1,17 @@
+[
+  {
+    "name": "mutation-3d-lifecycle",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "name": "mutation-keyboard-trap",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "name": "mutation-accessibility",
+    "exit_code": 1,
+    "killed": true
+  }
+]

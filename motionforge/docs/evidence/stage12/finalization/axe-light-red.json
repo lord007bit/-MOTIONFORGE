@@ -1,0 +1,2641 @@
+[
+  {
+    "state": "first-run",
+    "violations": [],
+    "incomplete": [],
+    "passes": [
+      "aria-allowed-attr",
+      "aria-conditional-attr",
+      "aria-deprecated-role",
+      "aria-hidden-body",
+      "aria-hidden-focus",
+      "aria-prohibited-attr",
+      "aria-required-attr",
+      "aria-roles",
+      "aria-valid-attr-value",
+      "aria-valid-attr",
+      "avoid-inline-spacing",
+      "button-name",
+      "bypass",
+      "color-contrast",
+      "document-title",
+      "duplicate-id-aria",
+      "html-has-lang",
+      "html-lang-valid",
+      "link-name",
+      "meta-viewport",
+      "nested-interactive",
+      "target-size"
+    ]
+  },
+  {
+    "state": "workspace",
+    "violations": [
+      {
+        "id": "aria-required-parent",
+        "impact": "critical",
+        "tags": [
+          "cat.aria",
+          "wcag2a",
+          "wcag131",
+          "EN-301-549",
+          "EN-9.1.3.1"
+        ],
+        "description": "Ensure elements with an ARIA role that require parent roles are contained by them",
+        "help": "Certain ARIA roles must be contained by particular parents",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/aria-required-parent?application=playwright",
+        "nodes": [
+          {
+            "any": [
+              {
+                "id": "aria-required-parent",
+                "data": [
+                  "group",
+                  "listbox"
+                ],
+                "relatedNodes": [],
+                "impact": "critical",
+                "message": "Required ARIA parents role not present: group, listbox"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "critical",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Required ARIA parents role not present: group, listbox"
+          },
+          {
+            "any": [
+              {
+                "id": "aria-required-parent",
+                "data": [
+                  "group",
+                  "listbox"
+                ],
+                "relatedNodes": [],
+                "impact": "critical",
+                "message": "Required ARIA parents role not present: group, listbox"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "critical",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-4\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Required ARIA parents role not present: group, listbox"
+          },
+          {
+            "any": [
+              {
+                "id": "aria-required-parent",
+                "data": [
+                  "group",
+                  "listbox"
+                ],
+                "relatedNodes": [],
+                "impact": "critical",
+                "message": "Required ARIA parents role not present: group, listbox"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "critical",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-5\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Required ARIA parents role not present: group, listbox"
+          }
+        ]
+      },
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "tags": [
+          "cat.keyboard",
+          "wcag2a",
+          "wcag412",
+          "TTv5",
+          "TT6.a",
+          "EN-301-549",
+          "EN-9.4.1.2"
+        ],
+        "description": "Ensure interactive controls are not nested as they are not always announced by screen readers or can cause focus problems for assistive technologies",
+        "help": "Interactive controls must not be nested",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/nested-interactive?application=playwright",
+        "nodes": [
+          {
+            "any": [
+              {
+                "id": "no-focusable-content",
+                "data": null,
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Card\">▸</button>",
+                    "target": [
+                      "button[aria-label=\"Expand Card\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element has focusable descendants"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element has focusable descendants"
+          },
+          {
+            "any": [
+              {
+                "id": "no-focusable-content",
+                "data": null,
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Title\">▸</button>",
+                    "target": [
+                      "button[aria-label=\"Expand Title\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element has focusable descendants"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-4\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element has focusable descendants"
+          },
+          {
+            "any": [
+              {
+                "id": "no-focusable-content",
+                "data": null,
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Subtitle\">▸</button>",
+                    "target": [
+                      "button[aria-label=\"Expand Subtitle\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element has focusable descendants"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-5\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element has focusable descendants"
+          }
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "tags": [
+          "cat.sensory-and-visual-cues",
+          "wcag22aa",
+          "wcag258"
+        ],
+        "description": "Ensure touch targets have sufficient size and space",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/target-size?application=playwright",
+        "nodes": [
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 22,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (22px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"move\" aria-pressed=\"false\" aria-label=\"Move tool\" title=\"Move (2)\">✥</button>",
+                    "target": [
+                      "button[data-tool=\"move\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"select\" aria-pressed=\"true\" aria-label=\"Select tool\" title=\"Select (1)\">⌖</button>",
+            "target": [
+              "button[data-tool=\"select\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (22px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 22,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (22px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"select\" aria-pressed=\"true\" aria-label=\"Select tool\" title=\"Select (1)\">⌖</button>",
+                    "target": [
+                      "button[data-tool=\"select\"]"
+                    ]
+                  },
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"scale\" aria-pressed=\"false\" aria-label=\"Scale tool\" title=\"Scale (3)\">⤢</button>",
+                    "target": [
+                      "button[data-tool=\"scale\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"move\" aria-pressed=\"false\" aria-label=\"Move tool\" title=\"Move (2)\">✥</button>",
+            "target": [
+              "button[data-tool=\"move\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (22px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 22,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (22px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"move\" aria-pressed=\"false\" aria-label=\"Move tool\" title=\"Move (2)\">✥</button>",
+                    "target": [
+                      "button[data-tool=\"move\"]"
+                    ]
+                  },
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"rotate\" aria-pressed=\"false\" aria-label=\"Rotate tool\" title=\"Rotate (4)\">↻</button>",
+                    "target": [
+                      "button[data-tool=\"rotate\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"scale\" aria-pressed=\"false\" aria-label=\"Scale tool\" title=\"Scale (3)\">⤢</button>",
+            "target": [
+              "button[data-tool=\"scale\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (22px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 22,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (22px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"scale\" aria-pressed=\"false\" aria-label=\"Scale tool\" title=\"Scale (3)\">⤢</button>",
+                    "target": [
+                      "button[data-tool=\"scale\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"rotate\" aria-pressed=\"false\" aria-label=\"Rotate tool\" title=\"Rotate (4)\">↻</button>",
+            "target": [
+              "button[data-tool=\"rotate\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (22px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 20,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (20px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 20,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_zoomButton_zf2nz_85\" aria-label=\"Zoom in timeline\">+</button>",
+                    "target": [
+                      "button[aria-label=\"Zoom in timeline\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_zoomButton_zf2nz_85\" aria-label=\"Zoom out timeline\">−</button>",
+            "target": [
+              "button[aria-label=\"Zoom out timeline\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (20px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 20,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (20px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 20,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_zoomButton_zf2nz_85\" aria-label=\"Zoom out timeline\">−</button>",
+                    "target": [
+                      "button[aria-label=\"Zoom out timeline\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_zoomButton_zf2nz_85\" aria-label=\"Zoom in timeline\">+</button>",
+            "target": [
+              "button[aria-label=\"Zoom in timeline\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (20px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 168,
+                  "height": 22
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (168px by 22px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+                    "target": [
+                      "div[data-layer-id=\"sample-4\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (168px by 22px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 14,
+                  "height": 14
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (14px by 14px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 14,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+                    "target": [
+                      "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+                    ]
+                  },
+                  {
+                    "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Title\">▸</button>",
+                    "target": [
+                      "button[aria-label=\"Expand Title\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 14px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Card\">▸</button>",
+            "target": [
+              "button[aria-label=\"Expand Card\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (14px by 14px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 14px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 12.7,
+                  "height": 12.7
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (12.7px by 12.7px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 7.4,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+                    "target": [
+                      "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 7.4px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_key_zf2nz_231\" data-selected=\"false\" data-testid=\"keyframe\" data-key-id=\"sample-3::transform.scaleY::0\" title=\"Scale Y @ 0\" aria-label=\"Keyframe Scale Y frame 0\" style=\"left: 0px;\"></button>",
+            "target": [
+              "button[title=\"Scale Y @ 0\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (12.7px by 12.7px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 7.4px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 168,
+                  "height": 22
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (168px by 22px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+                    "target": [
+                      "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-4\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (168px by 22px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 14,
+                  "height": 14
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (14px by 14px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 14,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Card\">▸</button>",
+                    "target": [
+                      "button[aria-label=\"Expand Card\"]"
+                    ]
+                  },
+                  {
+                    "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+                    "target": [
+                      "div[data-layer-id=\"sample-4\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 14px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Title\">▸</button>",
+            "target": [
+              "button[aria-label=\"Expand Title\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (14px by 14px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 14px instead of at least 24px."
+          }
+        ]
+      }
+    ],
+    "incomplete": [
+      {
+        "id": "aria-prohibited-attr",
+        "impact": "serious",
+        "tags": [
+          "cat.aria",
+          "wcag2a",
+          "wcag412",
+          "EN-301-549",
+          "EN-9.4.1.2"
+        ],
+        "description": "Ensure ARIA attributes are not prohibited for an element's role",
+        "help": "Elements must only use permitted ARIA attributes",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/aria-prohibited-attr?application=playwright",
+        "nodes": [
+          {
+            "any": [],
+            "all": [],
+            "none": [
+              {
+                "id": "aria-prohibited-attr",
+                "data": {
+                  "role": null,
+                  "nodeName": "span",
+                  "messageKey": "noRoleSingular",
+                  "prohibited": [
+                    "aria-label"
+                  ]
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "aria-label attribute is not well supported on a span with no valid role attribute."
+              }
+            ],
+            "impact": "serious",
+            "html": "<span class=\"_dirtyMark_16lpb_53\" title=\"Unsaved changes\" aria-label=\"Unsaved changes\">•</span>",
+            "target": [
+              "._dirtyMark_16lpb_53"
+            ],
+            "failureSummary": "Fix all of the following:\n  aria-label attribute is not well supported on a span with no valid role attribute."
+          }
+        ]
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "tags": [
+          "cat.color",
+          "wcag2aa",
+          "wcag143",
+          "TTv5",
+          "TT13.c",
+          "EN-301-549",
+          "EN-9.1.4.3",
+          "ACT"
+        ],
+        "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/color-contrast?application=playwright",
+        "nodes": [
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "9.0pt (12px)",
+                  "fontWeight": "normal",
+                  "messageKey": "elmPartiallyObscured",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<header class=\"mf-panel-header\">",
+                    "target": [
+                      ".mf-panel-header"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because it's partially obscured by another element"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button title=\"Write a portable .mfproj file you can reopen here or on another machine\" type=\"button\" class=\"mf-button\" data-variant=\"ghost\" data-size=\"sm\">Package project…</button>",
+            "target": [
+              ".mf-panel-header > span > .mf-button[data-variant=\"ghost\"][data-size=\"sm\"]:nth-child(2)"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because it's partially obscured by another element"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"select\" aria-pressed=\"true\" aria-label=\"Select tool\" title=\"Select (1)\">⌖</button>",
+            "target": [
+              "button[data-tool=\"select\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"move\" aria-pressed=\"false\" aria-label=\"Move tool\" title=\"Move (2)\">✥</button>",
+            "target": [
+              "button[data-tool=\"move\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"rotate\" aria-pressed=\"false\" aria-label=\"Rotate tool\" title=\"Rotate (4)\">↻</button>",
+            "target": [
+              "button[data-tool=\"rotate\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_transportButton_zf2nz_34\" aria-label=\"Step forward one frame\">⏵</button>",
+            "target": [
+              "button[aria-label=\"Step forward one frame\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_zoomButton_zf2nz_85\" aria-label=\"Zoom out timeline\">−</button>",
+            "target": [
+              "button[aria-label=\"Zoom out timeline\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Card\">▸</button>",
+            "target": [
+              "button[aria-label=\"Expand Card\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Title\">▸</button>",
+            "target": [
+              "button[aria-label=\"Expand Title\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "shortTextContent",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element content is too short to determine if it is actual text content"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"44\" y=\"194\" text-anchor=\"middle\">0</text>",
+            "target": [
+              "text[x=\"44\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"194.66666666666666\" y=\"194\" text-anchor=\"middle\">50</text>",
+            "target": [
+              "text[x=\"194.66666666666666\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"345.3333333333333\" y=\"194\" text-anchor=\"middle\">100</text>",
+            "target": [
+              "text[x=\"345.3333333333333\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"496\" y=\"194\" text-anchor=\"middle\">150</text>",
+            "target": [
+              "text[x=\"496\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"646.6666666666666\" y=\"194\" text-anchor=\"middle\">200</text>",
+            "target": [
+              "text[x=\"646.6666666666666\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"797.3333333333334\" y=\"194\" text-anchor=\"middle\">250</text>",
+            "target": [
+              "text[x=\"797.3333333333334\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"948\" y=\"194\" text-anchor=\"middle\">300</text>",
+            "target": [
+              "text[x=\"948\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"38\" y=\"181.79569892473114\" text-anchor=\"end\">0.8</text>",
+            "target": [
+              "text[y=\"181.79569892473114\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"38\" y=\"144.16129032258067\" text-anchor=\"end\">0.85</text>",
+            "target": [
+              "text[y=\"144.16129032258067\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"38\" y=\"106.52688172043011\" text-anchor=\"end\">0.9</text>",
+            "target": [
+              "text[y=\"106.52688172043011\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"38\" y=\"68.89247311827964\" text-anchor=\"end\">0.95</text>",
+            "target": [
+              "text[y=\"68.89247311827964\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "shortTextContent",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element content is too short to determine if it is actual text content"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"38\" y=\"31.258064516129075\" text-anchor=\"end\">1</text>",
+            "target": [
+              "text[y=\"31.258064516129075\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+          }
+        ]
+      }
+    ],
+    "passes": [
+      "aria-allowed-attr",
+      "aria-conditional-attr",
+      "aria-deprecated-role",
+      "aria-hidden-body",
+      "aria-hidden-focus",
+      "aria-input-field-name",
+      "aria-prohibited-attr",
+      "aria-required-attr",
+      "aria-roles",
+      "aria-toggle-field-name",
+      "aria-valid-attr-value",
+      "aria-valid-attr",
+      "avoid-inline-spacing",
+      "button-name",
+      "bypass",
+      "color-contrast",
+      "definition-list",
+      "dlitem",
+      "document-title",
+      "duplicate-id-aria",
+      "form-field-multiple-labels",
+      "html-has-lang",
+      "html-lang-valid",
+      "label",
+      "link-name",
+      "meta-viewport",
+      "nested-interactive",
+      "role-img-alt",
+      "scrollable-region-focusable",
+      "svg-img-alt",
+      "target-size"
+    ]
+  },
+  {
+    "state": "export",
+    "violations": [
+      {
+        "id": "aria-required-parent",
+        "impact": "critical",
+        "tags": [
+          "cat.aria",
+          "wcag2a",
+          "wcag131",
+          "EN-301-549",
+          "EN-9.1.3.1"
+        ],
+        "description": "Ensure elements with an ARIA role that require parent roles are contained by them",
+        "help": "Certain ARIA roles must be contained by particular parents",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/aria-required-parent?application=playwright",
+        "nodes": [
+          {
+            "any": [
+              {
+                "id": "aria-required-parent",
+                "data": [
+                  "group",
+                  "listbox"
+                ],
+                "relatedNodes": [],
+                "impact": "critical",
+                "message": "Required ARIA parents role not present: group, listbox"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "critical",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Required ARIA parents role not present: group, listbox"
+          },
+          {
+            "any": [
+              {
+                "id": "aria-required-parent",
+                "data": [
+                  "group",
+                  "listbox"
+                ],
+                "relatedNodes": [],
+                "impact": "critical",
+                "message": "Required ARIA parents role not present: group, listbox"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "critical",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-4\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Required ARIA parents role not present: group, listbox"
+          },
+          {
+            "any": [
+              {
+                "id": "aria-required-parent",
+                "data": [
+                  "group",
+                  "listbox"
+                ],
+                "relatedNodes": [],
+                "impact": "critical",
+                "message": "Required ARIA parents role not present: group, listbox"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "critical",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-5\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Required ARIA parents role not present: group, listbox"
+          }
+        ]
+      },
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "tags": [
+          "cat.keyboard",
+          "wcag2a",
+          "wcag412",
+          "TTv5",
+          "TT6.a",
+          "EN-301-549",
+          "EN-9.4.1.2"
+        ],
+        "description": "Ensure interactive controls are not nested as they are not always announced by screen readers or can cause focus problems for assistive technologies",
+        "help": "Interactive controls must not be nested",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/nested-interactive?application=playwright",
+        "nodes": [
+          {
+            "any": [
+              {
+                "id": "no-focusable-content",
+                "data": null,
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Card\">▸</button>",
+                    "target": [
+                      "button[aria-label=\"Expand Card\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element has focusable descendants"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element has focusable descendants"
+          },
+          {
+            "any": [
+              {
+                "id": "no-focusable-content",
+                "data": null,
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Title\">▸</button>",
+                    "target": [
+                      "button[aria-label=\"Expand Title\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element has focusable descendants"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-4\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element has focusable descendants"
+          },
+          {
+            "any": [
+              {
+                "id": "no-focusable-content",
+                "data": null,
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Subtitle\">▸</button>",
+                    "target": [
+                      "button[aria-label=\"Expand Subtitle\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element has focusable descendants"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-5\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element has focusable descendants"
+          }
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "tags": [
+          "cat.sensory-and-visual-cues",
+          "wcag22aa",
+          "wcag258"
+        ],
+        "description": "Ensure touch targets have sufficient size and space",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/target-size?application=playwright",
+        "nodes": [
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 22,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (22px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"move\" aria-pressed=\"false\" aria-label=\"Move tool\" title=\"Move (2)\">✥</button>",
+                    "target": [
+                      "button[data-tool=\"move\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"select\" aria-pressed=\"true\" aria-label=\"Select tool\" title=\"Select (1)\">⌖</button>",
+            "target": [
+              "button[data-tool=\"select\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (22px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 22,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (22px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"select\" aria-pressed=\"true\" aria-label=\"Select tool\" title=\"Select (1)\">⌖</button>",
+                    "target": [
+                      "button[data-tool=\"select\"]"
+                    ]
+                  },
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"scale\" aria-pressed=\"false\" aria-label=\"Scale tool\" title=\"Scale (3)\">⤢</button>",
+                    "target": [
+                      "button[data-tool=\"scale\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"move\" aria-pressed=\"false\" aria-label=\"Move tool\" title=\"Move (2)\">✥</button>",
+            "target": [
+              "button[data-tool=\"move\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (22px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 22,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (22px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"move\" aria-pressed=\"false\" aria-label=\"Move tool\" title=\"Move (2)\">✥</button>",
+                    "target": [
+                      "button[data-tool=\"move\"]"
+                    ]
+                  },
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"rotate\" aria-pressed=\"false\" aria-label=\"Rotate tool\" title=\"Rotate (4)\">↻</button>",
+                    "target": [
+                      "button[data-tool=\"rotate\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"scale\" aria-pressed=\"false\" aria-label=\"Scale tool\" title=\"Scale (3)\">⤢</button>",
+            "target": [
+              "button[data-tool=\"scale\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (22px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 22,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (22px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"scale\" aria-pressed=\"false\" aria-label=\"Scale tool\" title=\"Scale (3)\">⤢</button>",
+                    "target": [
+                      "button[data-tool=\"scale\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"rotate\" aria-pressed=\"false\" aria-label=\"Rotate tool\" title=\"Rotate (4)\">↻</button>",
+            "target": [
+              "button[data-tool=\"rotate\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (22px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 20,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (20px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 20,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_zoomButton_zf2nz_85\" aria-label=\"Zoom in timeline\">+</button>",
+                    "target": [
+                      "button[aria-label=\"Zoom in timeline\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_zoomButton_zf2nz_85\" aria-label=\"Zoom out timeline\">−</button>",
+            "target": [
+              "button[aria-label=\"Zoom out timeline\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (20px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 20,
+                  "height": 20
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (20px by 20px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 20,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_zoomButton_zf2nz_85\" aria-label=\"Zoom out timeline\">−</button>",
+                    "target": [
+                      "button[aria-label=\"Zoom out timeline\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_zoomButton_zf2nz_85\" aria-label=\"Zoom in timeline\">+</button>",
+            "target": [
+              "button[aria-label=\"Zoom in timeline\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (20px by 20px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 20px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 168,
+                  "height": 22
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (168px by 22px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+                    "target": [
+                      "div[data-layer-id=\"sample-4\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (168px by 22px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 14,
+                  "height": 14
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (14px by 14px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 14,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+                    "target": [
+                      "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+                    ]
+                  },
+                  {
+                    "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Title\">▸</button>",
+                    "target": [
+                      "button[aria-label=\"Expand Title\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 14px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Card\">▸</button>",
+            "target": [
+              "button[aria-label=\"Expand Card\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (14px by 14px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 14px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 12.7,
+                  "height": 12.7
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (12.7px by 12.7px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 7.4,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+                    "target": [
+                      "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 7.4px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_key_zf2nz_231\" data-selected=\"false\" data-testid=\"keyframe\" data-key-id=\"sample-3::transform.scaleY::0\" title=\"Scale Y @ 0\" aria-label=\"Keyframe Scale Y frame 0\" style=\"left: 0px;\"></button>",
+            "target": [
+              "button[title=\"Scale Y @ 0\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (12.7px by 12.7px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 7.4px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 168,
+                  "height": 22
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (168px by 22px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 22,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+                    "target": [
+                      "div[data-layer-id=\"sample-3\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+            "target": [
+              "div[data-layer-id=\"sample-4\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (168px by 22px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 22px instead of at least 24px."
+          },
+          {
+            "any": [
+              {
+                "id": "target-size",
+                "data": {
+                  "minSize": 24,
+                  "width": 14,
+                  "height": 14
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Target has insufficient size (14px by 14px, should be at least 24px by 24px)"
+              },
+              {
+                "id": "target-offset",
+                "data": {
+                  "closestOffset": 14,
+                  "minOffset": 24
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Card\">▸</button>",
+                    "target": [
+                      "button[aria-label=\"Expand Card\"]"
+                    ]
+                  },
+                  {
+                    "html": "<div class=\"_trackHeader_zf2nz_156\" data-active=\"false\" role=\"option\" aria-selected=\"false\" tabindex=\"0\">",
+                    "target": [
+                      "div[data-layer-id=\"sample-4\"] > ._trackHeader_zf2nz_156[role=\"option\"][data-active=\"false\"]"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 14px instead of at least 24px."
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Title\">▸</button>",
+            "target": [
+              "button[aria-label=\"Expand Title\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Target has insufficient size (14px by 14px, should be at least 24px by 24px)\n  Target has insufficient space to its closest neighbors. Safe clickable space has a diameter of 14px instead of at least 24px."
+          }
+        ]
+      }
+    ],
+    "incomplete": [
+      {
+        "id": "aria-prohibited-attr",
+        "impact": "serious",
+        "tags": [
+          "cat.aria",
+          "wcag2a",
+          "wcag412",
+          "EN-301-549",
+          "EN-9.4.1.2"
+        ],
+        "description": "Ensure ARIA attributes are not prohibited for an element's role",
+        "help": "Elements must only use permitted ARIA attributes",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/aria-prohibited-attr?application=playwright",
+        "nodes": [
+          {
+            "any": [],
+            "all": [],
+            "none": [
+              {
+                "id": "aria-prohibited-attr",
+                "data": {
+                  "role": null,
+                  "nodeName": "span",
+                  "messageKey": "noRoleSingular",
+                  "prohibited": [
+                    "aria-label"
+                  ]
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "aria-label attribute is not well supported on a span with no valid role attribute."
+              }
+            ],
+            "impact": "serious",
+            "html": "<span class=\"_dirtyMark_16lpb_53\" title=\"Unsaved changes\" aria-label=\"Unsaved changes\">•</span>",
+            "target": [
+              "._dirtyMark_16lpb_53"
+            ],
+            "failureSummary": "Fix all of the following:\n  aria-label attribute is not well supported on a span with no valid role attribute."
+          }
+        ]
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "tags": [
+          "cat.color",
+          "wcag2aa",
+          "wcag143",
+          "TTv5",
+          "TT13.c",
+          "EN-301-549",
+          "EN-9.1.4.3",
+          "ACT"
+        ],
+        "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "helpUrl": "https://dequeuniversity.com/rules/axe/4.10/color-contrast?application=playwright",
+        "nodes": [
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"select\" aria-pressed=\"true\" aria-label=\"Select tool\" title=\"Select (1)\">⌖</button>",
+            "target": [
+              "button[data-tool=\"select\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"move\" aria-pressed=\"false\" aria-label=\"Move tool\" title=\"Move (2)\">✥</button>",
+            "target": [
+              "button[data-tool=\"move\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_toolButton_11ztc_139\" data-tool=\"rotate\" aria-pressed=\"false\" aria-label=\"Rotate tool\" title=\"Rotate (4)\">↻</button>",
+            "target": [
+              "button[data-tool=\"rotate\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_transportButton_zf2nz_34\" aria-label=\"Step forward one frame\">⏵</button>",
+            "target": [
+              "button[aria-label=\"Step forward one frame\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_zoomButton_zf2nz_85\" aria-label=\"Zoom out timeline\">−</button>",
+            "target": [
+              "button[aria-label=\"Zoom out timeline\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Card\">▸</button>",
+            "target": [
+              "button[aria-label=\"Expand Card\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "messageKey": "nonBmp"
+                },
+                "relatedNodes": [],
+                "impact": "serious",
+                "message": "Element content contains only non-text characters"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<button type=\"button\" class=\"_disclosure_zf2nz_173\" aria-expanded=\"false\" aria-label=\"Expand Title\">▸</button>",
+            "target": [
+              "button[aria-label=\"Expand Title\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content contains only non-text characters"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "shortTextContent",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element content is too short to determine if it is actual text content"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"44\" y=\"194\" text-anchor=\"middle\">0</text>",
+            "target": [
+              "text[x=\"44\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"194.66666666666666\" y=\"194\" text-anchor=\"middle\">50</text>",
+            "target": [
+              "text[x=\"194.66666666666666\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"345.3333333333333\" y=\"194\" text-anchor=\"middle\">100</text>",
+            "target": [
+              "text[x=\"345.3333333333333\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"496\" y=\"194\" text-anchor=\"middle\">150</text>",
+            "target": [
+              "text[x=\"496\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"646.6666666666666\" y=\"194\" text-anchor=\"middle\">200</text>",
+            "target": [
+              "text[x=\"646.6666666666666\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"797.3333333333334\" y=\"194\" text-anchor=\"middle\">250</text>",
+            "target": [
+              "text[x=\"797.3333333333334\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"948\" y=\"194\" text-anchor=\"middle\">300</text>",
+            "target": [
+              "text[x=\"948\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"38\" y=\"181.79569892473114\" text-anchor=\"end\">0.8</text>",
+            "target": [
+              "text[y=\"181.79569892473114\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"38\" y=\"144.16129032258067\" text-anchor=\"end\">0.85</text>",
+            "target": [
+              "text[y=\"144.16129032258067\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"38\" y=\"106.52688172043011\" text-anchor=\"end\">0.9</text>",
+            "target": [
+              "text[y=\"106.52688172043011\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "imgNode",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element's background color could not be determined because element contains an image node"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"38\" y=\"68.89247311827964\" text-anchor=\"end\">0.95</text>",
+            "target": [
+              "text[y=\"68.89247311827964\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element's background color could not be determined because element contains an image node"
+          },
+          {
+            "any": [
+              {
+                "id": "color-contrast",
+                "data": {
+                  "contrastRatio": 0,
+                  "fontSize": "6.8pt (9px)",
+                  "fontWeight": "normal",
+                  "messageKey": "shortTextContent",
+                  "expectedContrastRatio": "4.5:1"
+                },
+                "relatedNodes": [
+                  {
+                    "html": "<svg class=\"_canvas_1tczk_53\" viewBox=\"0 0 960 200\" preserveAspectRatio=\"none\" role=\"img\" aria-label=\"Animation graph\" data-testid=\"graph-svg\">",
+                    "target": [
+                      "._canvas_1tczk_53"
+                    ]
+                  }
+                ],
+                "impact": "serious",
+                "message": "Element content is too short to determine if it is actual text content"
+              }
+            ],
+            "all": [],
+            "none": [],
+            "impact": "serious",
+            "html": "<text class=\"_axisLabel_1tczk_63\" x=\"38\" y=\"31.258064516129075\" text-anchor=\"end\">1</text>",
+            "target": [
+              "text[y=\"31.258064516129075\"]"
+            ],
+            "failureSummary": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+          }
+        ]
+      }
+    ],
+    "passes": [
+      "aria-allowed-attr",
+      "aria-conditional-attr",
+      "aria-deprecated-role",
+      "aria-hidden-body",
+      "aria-hidden-focus",
+      "aria-input-field-name",
+      "aria-prohibited-attr",
+      "aria-required-attr",
+      "aria-roles",
+      "aria-toggle-field-name",
+      "aria-valid-attr-value",
+      "aria-valid-attr",
+      "avoid-inline-spacing",
+      "button-name",
+      "bypass",
+      "color-contrast",
+      "definition-list",
+      "dlitem",
+      "document-title",
+      "duplicate-id-aria",
+      "form-field-multiple-labels",
+      "html-has-lang",
+      "html-lang-valid",
+      "label",
+      "link-name",
+      "meta-viewport",
+      "nested-interactive",
+      "role-img-alt",
+      "scrollable-region-focusable",
+      "select-name",
+      "summary-name",
+      "svg-img-alt",
+      "target-size"
+    ]
+  }
+]

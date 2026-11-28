@@ -1,0 +1,11 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ✓ tests/unit/scene3d-concurrency.test.ts (1 test) 29ms
+ ✓ tests/unit/scene3d-init-dispose.test.ts (2 tests) 3ms
+
+ Test Files  2 passed (2)
+      Tests  3 passed (3)
+   Start at  09:43:15
+   Duration  1.23s (transform 519ms, setup 46ms, collect 802ms, tests 32ms, environment 0ms, prepare 118ms)
+

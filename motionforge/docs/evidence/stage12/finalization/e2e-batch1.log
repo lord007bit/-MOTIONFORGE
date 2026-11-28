@@ -1,0 +1,102 @@
+[WebServer] [36mvite v6.3.5 [32mbuilding for production...[36m[39m
+[WebServer] transforming...
+[WebServer] [33m[plugin vite:resolve] Module "module" has been externalized for browser compatibility, imported by "/home/user/motionforge/node_modules/.pnpm/harfbuzzjs@1.6.4/node_modules/harfbuzzjs/dist/harfbuzz.js". See https://vite.dev/guide/troubleshooting.html#module-externalized-for-browser-compatibility for more details.[39m
+[WebServer] [32m✓[39m 268 modules transformed.
+[WebServer] rendering chunks...
+[WebServer] computing gzip size...
+[WebServer] [2mdist/[22m[32mindex.html                                       [39m[1m[2m    0.67 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mrender.worker-2kohNdwu.js                 [39m[1m[2m   59.27 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansHebrew-Variable-CfbyzoKD.ttf      [39m[1m[2m  112.64 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mharfbuzz-CODTKW78.wasm                    [39m[1m[2m  444.39 kB[22m[1m[22m[2m │ gzip: 181.45 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansDevanagari-Variable-BjSVrBet.ttf  [39m[1m[2m  641.94 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansArabic-Variable-BtkkNFXq.ttf      [39m[1m[2m  844.68 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSansMono-Variable-BLPZfBlC.ttf        [39m[1m[2m1,708.41 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSerif-Variable-Bg4eO4Bt.ttf           [39m[1m[2m1,887.19 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[32mNotoSans-Variable-D7-AVeX-.ttf            [39m[1m[2m2,049.10 kB[22m[1m[22m
+[WebServer] [2mdist/[22m[2massets/[22m[35mindex-Jmm8Z4Sw.css                        [39m[1m[2m   70.18 kB[22m[1m[22m[2m │ gzip:  12.54 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36m__vite-browser-external-CzJ9y9Vz.js       [39m[1m[2m    0.09 kB[22m[1m[22m[2m │ gzip:   0.11 kB[22m[2m │ map:     0.22 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthree.core-BsXG-A3f.js                    [39m[1m[2m  192.38 kB[22m[1m[22m[2m │ gzip:  49.32 kB[22m[2m │ map: 1,872.10 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mthreeRenderer-DT9YqBB0.js                 [39m[1m[33m  623.75 kB[39m[22m[2m │ gzip: 174.12 kB[22m[2m │ map: 3,433.14 kB[22m
+[WebServer] [2mdist/[22m[2massets/[22m[36mindex-CtQGC00D.js                         [39m[1m[33m  738.13 kB[39m[22m[2m │ gzip: 234.48 kB[22m[2m │ map: 4,053.49 kB[22m
+[WebServer] [33m
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[WebServer] [32m✓ built in 9.32s[39m
+[WebServer]   [32m➜[39m  [1mLocal[22m:   [36mhttp://127.0.0.1:[1m4173[22m/[39m
+
+Running 54 tests using 1 worker
+
+  ✓  1 app.spec.ts:31:3 › boot › launches the shell and reports environment status (1.2s)
+  ✓  2 app.spec.ts:42:3 › boot › has no console errors on a clean boot (1.4s)
+  ✓  3 app.spec.ts:52:3 › boot › exposes a skip link as the first focusable element (936ms)
+  ✓  4 app.spec.ts:65:3 › project lifecycle › creates, saves, reloads and reopens a project with data intact (2.6s)
+  ✓  5 app.spec.ts:144:3 › project lifecycle › restores the artboard geometry from saved data after reload (1.8s)
+  ✓  6 app.spec.ts:156:3 › project lifecycle › prompts before discarding nothing: closing returns to the empty state (1.1s)
+  ✓  7 app.spec.ts:166:3 › shell interaction › collapses and restores panels via keyboard commands (1.2s)
+  ✓  8 app.spec.ts:183:3 › shell interaction › toggles the theme and persists the choice across a reload (1.3s)
+  ✓  9 app.spec.ts:198:3 › shell interaction › seeks the playhead with the keyboard and the ruler (1.3s)
+  ✓  10 app.spec.ts:241:3 › shell interaction › plays and pauses the transport (1.7s)
+  ✓  11 app.spec.ts:253:3 › shell interaction › opens and closes the keyboard shortcuts dialog (988ms)
+  ✓  12 app.spec.ts:270:3 › shell interaction › shows the about dialog with an honest stage statement (986ms)
+  ✓  13 app.spec.ts:279:3 › shell interaction › rename validation rejects an empty name (1.2s)
+  ✓  14 app.spec.ts:293:3 › accessibility foundations › every interactive control has an accessible name (1.1s)
+  ✓  15 app.spec.ts:307:3 › accessibility foundations › keyboard focus reaches the main regions (1.6s)
+  ✓  16 app.spec.ts:323:3 › accessibility foundations › marks the main landmark and a single banner (888ms)
+  ✓  17 app.spec.ts:332:3 › error handling › reports an unreadable stored project without breaking the library (1.6s)
+  ✓  18 app.spec.ts:359:3 › error handling › every enabled shell control produces a real effect when clicked (1.6s)
+  ✓  19 audio-layer.spec.ts:157:3 › Stage 9 — audio › a generated signal imports through the real decode path (3.4s)
+  ✓  20 audio-layer.spec.ts:172:3 › Stage 9 — audio › the waveform is drawn from precomputed chunks, not per sample (2.7s)
+  ✓  21 audio-layer.spec.ts:192:3 › Stage 9 — audio › a binding created in the panel reaches the document and is undoable (2.9s)
+  ✓  22 audio-layer.spec.ts:211:3 › Stage 9 — audio › a binding changes what the layer looks like (4.4s)
+  ✓  23 audio-layer.spec.ts:289:3 › Stage 9 — audio › disabling a binding restores the layer to its unaffected value (3.5s)
+  ✓  24 audio-layer.spec.ts:310:3 › Stage 9 — audio › changing the feature to a band records a band index, and switching away clears it (2.5s)
+  ✓  25 audio-layer.spec.ts:327:3 › Stage 9 — audio › mapping controls write the document (2.8s)
+  ✓  26 audio-layer.spec.ts:344:3 › Stage 9 — audio › analysis settings are editable and reach the document (2.6s)
+  ✓  27 audio-layer.spec.ts:353:3 › Stage 9 — audio › audio survives save, reload and reopen (3.9s)
+  ✓  28 audio-layer.spec.ts:383:3 › Stage 9 — audio › the panel reports that no audio exists rather than showing an empty binding list (2.2s)
+  ✓  29 audio-layer.spec.ts:390:3 › Stage 9 — audio › the test clicks signal produces onsets that a binding can use (3.5s)
+  ✓  30 audio-layer.spec.ts:430:3 › Stage 9 — audio › a demo loads, analyses, and drives the render (3.2s)
+  ✓  31 audio-layer.spec.ts:448:3 › Stage 9 — audio › one undo restores the document that preceded the demo (4.9s)
+  ✓  32 audio-layer.spec.ts:471:3 › Stage 9 — audio › the waveform shows a ruler, overlays, zoom and range inspection (3.9s)
+  ✓  33 audio-layer.spec.ts:567:3 › Stage 9 — audio › playback follows the transport and starts no audio device until asked (6.7s)
+  ✓  34 audio-layer.spec.ts:658:3 › Stage 9 — audio › a maximum-length asset is analysed in full, with no truncation warning (5.4s)
+  ✓  35 contrast.spec.ts:150:3 › rendered text contrast › clears WCAG AA in both themes (6.2s)
+  ✓  36 contrast.spec.ts:204:3 › rendered text contrast › the timeline ruler labels are legible, which is what the structural fix was for (3.2s)
+  ✓  37 correction-evidence.spec.ts:37:1 › capture: first run, dark and light (2.6s)
+  ✓  38 correction-evidence.spec.ts:48:1 › capture: selection-aware inspector across layer kinds (4.6s)
+  ✓  39 correction-evidence.spec.ts:66:1 › capture: light theme, real content (3.2s)
+  ✓  40 correction-evidence.spec.ts:84:3 › capture: 08-1600x1000 (2.5s)
+  ✓  41 correction-evidence.spec.ts:84:3 › capture: 09-1440x900 (2.5s)
+  ✓  42 correction-evidence.spec.ts:84:3 › capture: 10-1280x800 (2.1s)
+  ✓  43 correction-evidence.spec.ts:84:3 › capture: 11-1100x700 (2.3s)
+  ✓  44 correction-evidence.spec.ts:84:3 › capture: 12-1024x768 (2.4s)
+  ✓  45 correction-evidence.spec.ts:93:1 › capture: 900x700 drawer closed and open (1.9s)
+EVIDENCE_TABLE
+| Viewport | Inspector vis/scroll | Bottom vis/scroll | Centre width | Right splitter | Sections (shape selected) | H-scroll |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1600×1000 | 932 / 932 | 372 / 372 | 1008 | 1×932 | properties, shape, audio | no |
+| 1440×900 | 832 / 832 | 372 / 372 | 848 | 1×832 | properties, shape, audio | no |
+| 1280×800 | 732 / 732 | 372 / 372 | 688 | 1×732 | properties, shape, audio | no |
+| 1100×700 | 632 / 632 | 372 / 372 | 508 | 1×632 | properties, shape, audio | no |
+| 1024×768 | 700 / 700 | 372 / 372 | 432 | 1×700 | properties, shape, audio | no |
+
+  ✓  46 correction-evidence.spec.ts:103:1 › capture: measurements table (8.0s)
+DEPTH_UI_PREVIEW {"red":4096,"green":12288,"total":16384} DEPTH_EXPORT {"0,255,0,255":3072,"255,0,0,255":1024}
+  ✓  47 depth-placement.spec.ts:42:1 › depth placement UI changes preview, survives undo/save, and reaches exported PNG (8.3s)
+DEPTH_3D_EDIT_VIEW {"red":58081,"blue":174243}
+  ✓  48 depth-placement.spec.ts:67:1 › 3D editing viewport keeps the whole scene, not only the far partition (4.4s)
+  ✓  49 effect-parity.spec.ts:79:3 › effects the menu offers are effects the renderer performs › directional blur changes the frame (6.0s)
+  ✓  50 effect-parity.spec.ts:93:3 › effects the menu offers are effects the renderer performs › drop shadow changes the frame (9.1s)
+  ✓  51 export-3d.spec.ts:88:3 › Stage 11 correction: 3-D content reaches an exported file › a composition with one 3-D layer exports pixels for that layer (6.2s)
+  ✓  52 export-3d.spec.ts:120:3 › Stage 11 correction: 3-D content reaches an exported file › a 3-D layer and a shape layer both appear, composited (6.3s)
+  ✓  53 export-while-3d-open.spec.ts:90:3 › an export while the 3-D panel is open › produces a file containing the 3-D content (7.0s)
+  ✓  54 export-while-3d-open.spec.ts:121:3 › an export while the 3-D panel is open › the panel says it is paused rather than showing a stale frame (5.5s)
+
+  Slow test file: audio-layer.spec.ts (58.4s)
+  Slow test file: correction-evidence.spec.ts (32.0s)
+  Slow test file: app.spec.ts (24.3s)
+  Slow test file: effect-parity.spec.ts (15.1s)
+  Consider splitting slow test files to speed up parallel execution
+  54 passed (3.2m)
