@@ -1,0 +1,14 @@
+tests/e2e/app.spec.ts
+tests/e2e/audio-layer.spec.ts
+tests/e2e/contrast.spec.ts
+tests/e2e/correction-evidence.spec.ts
+tests/e2e/depth-placement.spec.ts
+tests/e2e/effect-parity.spec.ts
+tests/e2e/export-3d.spec.ts
+tests/e2e/export-while-3d-open.spec.ts
+tests/e2e/export.spec.ts
+tests/e2e/gpu-preview.spec.ts
+tests/e2e/gpu-unavailable.spec.ts
+tests/e2e/inspector-layout.spec.ts
+tests/e2e/layout-contracts.spec.ts
+tests/e2e/node-graph.spec.ts

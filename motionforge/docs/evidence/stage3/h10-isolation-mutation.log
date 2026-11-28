@@ -1,0 +1,34 @@
+
+Running 1 test using 1 worker
+
+AUTHORED_ALPHA {"0,127,0,255":3072,"255,0,0,255":1024}
+  ✘  1 depth-authored.spec.ts:13:1 › transparent inserted layer preserves near object and blends with recovered far surface (2.0s)
+
+
+  1) depth-authored.spec.ts:13:1 › transparent inserted layer preserves near object and blends with recovered far surface 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 2[39m
+    [31m+ Received  + 2[39m
+
+    [2m  Array [[22m
+    [2m    0,[22m
+    [32m-   188,[39m
+    [32m-   188,[39m
+    [31m+   127,[39m
+    [31m+   0,[39m
+    [2m    255,[22m
+    [2m  ][22m
+
+      16 |   console.log('AUTHORED_ALPHA', JSON.stringify(result.counts));
+      17 |   expect(result.center).toEqual([255,0,0,255]);
+    > 18 |   expect(result.corner).toEqual([0,188,188,255]);
+         |                         ^
+      19 | });
+      20 |
+      21 | for (const mode of ['normal','multiply','screen','add','difference','overlay'] as const) {
+        at /home/user/motionforge/tests/gpu/depth-authored.spec.ts:18:25
+
+  1 failed
+    depth-authored.spec.ts:13:1 › transparent inserted layer preserves near object and blends with recovered far surface 

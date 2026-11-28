@@ -1,0 +1,26 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/scene3d-runtime-targets.test.ts (6 tests | 1 failed) 19ms
+   × failed partition readback restores the graph and releases its target pin 14ms
+     → expected "spy" to be called 1 times, but got 0 times
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/scene3d-runtime-targets.test.ts > failed partition readback restores the graph and releases its target pin
+AssertionError: expected "spy" to be called 1 times, but got 0 times
+ ❯ tests/unit/scene3d-runtime-targets.test.ts:78:19
+     76|   const result = await runtime.renderLayers([scene]);
+     77|   expect(result.skipped[0]?.reason).toContain('injected readback failu…
+     78|   expect(restore).toHaveBeenCalledTimes(1);
+       |                   ^
+     79|   expect(internals.budget.oldestEvictable()).toBe(scene.id);
+     80|   runtime.releaseLayer(scene.id); cache.dispose();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 5 passed (6)
+   Start at  11:20:16
+   Duration  853ms (transform 474ms, setup 31ms, collect 625ms, tests 19ms, environment 0ms, prepare 70ms)
+

@@ -1,0 +1,12 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ✓ tests/golden/golden.test.ts (38 tests) 5659ms
+   ✓ golden suite — determinism and independence > produces byte-identical output when the same frame is rendered twice 2113ms
+   ✓ golden suite — determinism and independence > is independent of the order frames are rendered in 1019ms
+
+ Test Files  1 passed (1)
+      Tests  38 passed (38)
+   Start at  12:53:05
+   Duration  6.36s (transform 388ms, setup 26ms, collect 506ms, tests 5.66s, environment 0ms, prepare 54ms)
+

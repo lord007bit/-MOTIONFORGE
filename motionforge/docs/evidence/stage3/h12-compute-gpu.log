@@ -1,0 +1,117 @@
+
+Running 8 tests using 1 worker
+
+  ✘  1 particle-compute.spec.ts:35:3 › production particle kernel parity › one step under gravity agrees with the CPU position for position (1.7s)
+  ✘  2 particle-compute.spec.ts:46:3 › production particle kernel parity › sixty steps under gravity still agree on position exactly (648ms)
+  ✘  3 particle-compute.spec.ts:56:3 › production particle kernel parity › an attractor agrees with the CPU, including its centre guard (405ms)
+  ✘  4 particle-compute.spec.ts:64:3 › production particle kernel parity › drag agrees with the CPU (442ms)
+  ✘  5 particle-compute.spec.ts:72:3 › production particle kernel parity › turbulence agrees with the CPU, which needs the evolution slot (416ms)
+  ✘  6 particle-compute.spec.ts:87:3 › production particle kernel parity › a procedural emitter ignores forces on both sides (398ms)
+  ✓  7 particle-compute.spec.ts:97:3 › the budget still bounds the accelerated path › the kernel is refused when the device cannot support it (254ms)
+  ✓  8 particle-compute.spec.ts:105:3 › the budget still bounds the accelerated path › dispatch count follows the budgeted capacity, not the emitter (270ms)
+
+
+  1) particle-compute.spec.ts:35:3 › production particle kernel parity › one step under gravity agrees with the CPU position for position 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m2.9802322387695312e-8[39m
+
+      39 |     expect(report.compared).toBeGreaterThan(100);
+      40 |     // Position exactly: any difference is a defect, not drift.
+    > 41 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+         |                                 ^
+      42 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      43 |     expect(report.aliveMismatches).toBe(0);
+      44 |   });
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:41:33
+
+  2) particle-compute.spec.ts:46:3 › production particle kernel parity › sixty steps under gravity still agree on position exactly 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m0.00002288818359375[39m
+
+      48 |     const report = await page.evaluate(() => window.__particleCompute!.run('gravity', 60));
+      49 |     expect(report.ok, report.message ?? '').toBe(true);
+    > 50 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+         |                                 ^
+      51 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      52 |     // Velocity drifts by the measured √n amount; the tolerance is the one parity.ts derives.
+      53 |     expect(report.maxAbsDeltaVy).toBeLessThanOrEqual(1e-3);
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:50:33
+
+  3) particle-compute.spec.ts:56:3 › production particle kernel parity › an attractor agrees with the CPU, including its centre guard 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m0.000003814697265625[39m
+
+      58 |     const report = await page.evaluate(() => window.__particleCompute!.run('attract', 10));
+      59 |     expect(report.ok, report.message ?? '').toBe(true);
+    > 60 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+         |                                 ^
+      61 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      62 |   });
+      63 |
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:60:33
+
+  4) particle-compute.spec.ts:64:3 › production particle kernel parity › drag agrees with the CPU ──
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m7.152557373046875e-7[39m
+
+      66 |     const report = await page.evaluate(() => window.__particleCompute!.run('drag', 10));
+      67 |     expect(report.ok, report.message ?? '').toBe(true);
+    > 68 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+         |                                 ^
+      69 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      70 |   });
+      71 |
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:68:33
+
+  5) particle-compute.spec.ts:72:3 › production particle kernel parity › turbulence agrees with the CPU, which needs the evolution slot 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m0.000011444091796875[39m
+
+      81 |     expect(report.ok, report.message ?? '').toBe(true);
+      82 |     // Position tolerance remains zero for turbulence too.
+    > 83 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+         |                                 ^
+      84 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      85 |   });
+      86 |
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:83:33
+
+  6) particle-compute.spec.ts:87:3 › production particle kernel parity › a procedural emitter ignores forces on both sides 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m7.152557373046875e-7[39m
+
+      89 |     const report = await page.evaluate(() => window.__particleCompute!.run('procedural', 10));
+      90 |     expect(report.ok, report.message ?? '').toBe(true);
+    > 91 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+         |                                 ^
+      92 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      93 |   });
+      94 | });
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:91:33
+
+  6 failed
+    particle-compute.spec.ts:35:3 › production particle kernel parity › one step under gravity agrees with the CPU position for position 
+    particle-compute.spec.ts:46:3 › production particle kernel parity › sixty steps under gravity still agree on position exactly 
+    particle-compute.spec.ts:56:3 › production particle kernel parity › an attractor agrees with the CPU, including its centre guard 
+    particle-compute.spec.ts:64:3 › production particle kernel parity › drag agrees with the CPU ───
+    particle-compute.spec.ts:72:3 › production particle kernel parity › turbulence agrees with the CPU, which needs the evolution slot 
+    particle-compute.spec.ts:87:3 › production particle kernel parity › a procedural emitter ignores forces on both sides 
+  2 passed (10.0s)

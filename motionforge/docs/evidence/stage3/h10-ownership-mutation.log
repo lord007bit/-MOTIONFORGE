@@ -1,0 +1,107 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/scene3d-runtime-targets.test.ts (4 tests | 4 failed) 14ms
+   × runtime color + depth target ownership > charges both attachments: one 4K pair fits, a larger pair is refused 8ms
+     → expected 33177600 to be 66355200 // Object.is equality
+   × runtime color + depth target ownership > releases bridge attachments before colors on resize and deletion 2ms
+     → expected [ 'color:1', 'color:2' ] to deeply equal [ 'depth:1', 'color:1', …(2) ]
+   × runtime color + depth target ownership > drops every bridge attachment and reservation on GPU cleanup 1ms
+     → expected [ 'color:1', 'color:2' ] to deeply equal [ 'depth:1', 'color:1', …(2) ]
+   × runtime color + depth target ownership > eviction releases the depth attachment as well as the color 1ms
+     → expected [] to deeply equal [ 'depth:1', 'color:1' ]
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/scene3d-runtime-targets.test.ts > runtime color + depth target ownership > charges both attachments: one 4K pair fits, a larger pair is refused
+AssertionError: expected 33177600 to be 66355200 // Object.is equality
+
+- Expected
++ Received
+
+- 66355200
++ 33177600
+
+ ❯ tests/unit/scene3d-runtime-targets.test.ts:26:48
+     24|     const { internals, createTexture } = harness();
+     25|     expect(internals.ensureTarget('4k', 3840, 2160)).not.toBeNull();
+     26|     expect(internals.budget.stats().bytesHeld).toBe(66_355_200);
+       |                                                ^
+     27|     expect(internals.ensureTarget('too-large', 4096, 2160)).toBeNull();
+     28|     expect(createTexture).toHaveBeenCalledTimes(1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/unit/scene3d-runtime-targets.test.ts > runtime color + depth target ownership > releases bridge attachments before colors on resize and deletion
+AssertionError: expected [ 'color:1', 'color:2' ] to deeply equal [ 'depth:1', 'color:1', …(2) ]
+
+- Expected
++ Received
+
+  Array [
+-   "depth:1",
+    "color:1",
+-   "depth:2",
+    "color:2",
+  ]
+
+ ❯ tests/unit/scene3d-runtime-targets.test.ts:35:20
+     33|     internals.ensureTarget('a', 128, 128);
+     34|     runtime.releaseLayer('a');
+     35|     expect(events).toEqual(['depth:1', 'color:1', 'depth:2', 'color:2'…
+       |                    ^
+     36|     expect(internals.budget.stats().bytesHeld).toBe(0);
+     37|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/unit/scene3d-runtime-targets.test.ts > runtime color + depth target ownership > drops every bridge attachment and reservation on GPU cleanup
+AssertionError: expected [ 'color:1', 'color:2' ] to deeply equal [ 'depth:1', 'color:1', …(2) ]
+
+- Expected
++ Received
+
+  Array [
+-   "depth:1",
+    "color:1",
+-   "depth:2",
+    "color:2",
+  ]
+
+ ❯ tests/unit/scene3d-runtime-targets.test.ts:42:20
+     40|     internals.ensureTarget('a', 64, 64); internals.ensureTarget('b', 6…
+     41|     internals.dropGpuResources();
+     42|     expect(events).toEqual(['depth:1', 'color:1', 'depth:2', 'color:2'…
+       |                    ^
+     43|     expect(internals.budget.stats().entries).toBe(0);
+     44|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/unit/scene3d-runtime-targets.test.ts > runtime color + depth target ownership > eviction releases the depth attachment as well as the color
+AssertionError: expected [] to deeply equal [ 'depth:1', 'color:1' ]
+
+- Expected
++ Received
+
+- Array [
+-   "depth:1",
+-   "color:1",
+- ]
++ Array []
+
+ ❯ tests/unit/scene3d-runtime-targets.test.ts:49:20
+     47|     internals.ensureTarget('a', 3840, 2160); internals.budget.unpin('a…
+     48|     expect(internals.ensureTarget('b', 3840, 2160)).not.toBeNull();
+     49|     expect(events).toEqual(['depth:1', 'color:1']);
+       |                    ^
+     50|     expect(internals.budget.stats().bytesHeld).toBe(66_355_200);
+     51|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  10:21:38
+   Duration  580ms (transform 264ms, setup 29ms, collect 321ms, tests 14ms, environment 0ms, prepare 84ms)
+

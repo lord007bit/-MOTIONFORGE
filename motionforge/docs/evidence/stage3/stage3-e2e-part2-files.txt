@@ -1,0 +1,15 @@
+tests/e2e/number-field.spec.ts
+tests/e2e/particle-layer.spec.ts
+tests/e2e/persistence.spec.ts
+tests/e2e/project-two-tabs.spec.ts
+tests/e2e/remediation-recording.spec.ts
+tests/e2e/scene3d-layer.spec.ts
+tests/e2e/selection.spec.ts
+tests/e2e/stage3-final.spec.ts
+tests/e2e/stage4-inspector.spec.ts
+tests/e2e/text-layer.spec.ts
+tests/e2e/viewport-composition-3d.spec.ts
+tests/e2e/viewport-repaint.spec.ts
+tests/e2e/viewport-zoom-mapping.spec.ts
+tests/e2e/viewport3d-draw.spec.ts
+tests/e2e/workflow.spec.ts

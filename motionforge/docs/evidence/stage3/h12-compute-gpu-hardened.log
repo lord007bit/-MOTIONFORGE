@@ -1,0 +1,119 @@
+
+Running 9 tests using 1 worker
+
+  ✘  1 particle-compute.spec.ts:35:3 › production particle kernel parity › one step under gravity agrees with the CPU position for position (1.4s)
+  ✘  2 particle-compute.spec.ts:46:3 › production particle kernel parity › sixty steps under gravity still agree on position exactly (629ms)
+  ✘  3 particle-compute.spec.ts:59:3 › production particle kernel parity › an off-centre attractor agrees with the CPU (372ms)
+  ✘  4 particle-compute.spec.ts:70:3 › production particle kernel parity › drag agrees with the CPU (367ms)
+  ✘  5 particle-compute.spec.ts:81:3 › production particle kernel parity › turbulence agrees with the CPU, which needs the evolution slot (358ms)
+  ✘  6 particle-compute.spec.ts:96:3 › production particle kernel parity › a procedural emitter ignores forces on both sides (357ms)
+  ✓  7 particle-compute.spec.ts:109:3 › the budget still bounds the accelerated path › the test device meets the kernel limits (246ms)
+  ✓  8 particle-compute.spec.ts:117:3 › the budget still bounds the accelerated path › dispatch covers simulation capacity; draw budgets are smaller (236ms)
+PRECISION [{"dt":0.016666666666666666,"uploadedDt":0.01666666753590107,"count":256,"cpuMismatches":5,"roundedDtMismatches":2,"separateF32Mismatches":0,"maxCpuDelta":9.5367431640625e-7,"examples":[{"slot":27,"x":-12.625,"v":-10.428571701049805,"cpu":-12.798809051513672,"roundedDt":-12.798810005187988,"separateF32":-12.798810005187988,"gpu":-12.798810005187988},{"slot":127,"x":-0.125,"v":3.857142925262451,"cpu":-0.06071428582072258,"roundedDt":-0.06071428209543228,"separateF32":-0.06071428209543228,"gpu":-0.06071428209543228},{"slot":129,"x":0.125,"v":4.142857074737549,"cpu":0.19404761493206024,"roundedDt":0.19404761493206024,"separateF32":0.19404762983322144,"gpu":0.19404762983322144}]},{"dt":0.015625,"uploadedDt":0.015625,"count":256,"cpuMismatches":0,"roundedDtMismatches":0,"separateF32Mismatches":0,"maxCpuDelta":0,"examples":[]}]
+  ✓  9 particle-compute.spec.ts:137:1 › precision probe records unmodified CPU versus f32 arithmetic (277ms)
+
+
+  1) particle-compute.spec.ts:35:3 › production particle kernel parity › one step under gravity agrees with the CPU position for position 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m2.9802322387695312e-8[39m
+
+      39 |     expect(report.compared).toBeGreaterThan(100);
+      40 |     // Position exactly: any difference is a defect, not drift.
+    > 41 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+         |                                 ^
+      42 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      43 |     expect(report.aliveMismatches).toBe(0);
+      44 |   });
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:41:33
+
+  2) particle-compute.spec.ts:46:3 › production particle kernel parity › sixty steps under gravity still agree on position exactly 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m0.00002288818359375[39m
+
+      51 |     expect(report.identityMismatches).toBe(0);
+      52 |     expect(report.aliveMismatches).toBe(0);
+    > 53 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+         |                                 ^
+      54 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      55 |     // Velocity drifts by the measured √n amount; the tolerance is the one parity.ts derives.
+      56 |     expect(report.maxAbsDeltaVy).toBeLessThanOrEqual(1e-3);
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:53:33
+
+  3) particle-compute.spec.ts:59:3 › production particle kernel parity › an off-centre attractor agrees with the CPU 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m0.000003814697265625[39m
+
+      64 |     expect(report.identityMismatches).toBe(0);
+      65 |     expect(report.aliveMismatches).toBe(0);
+    > 66 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+         |                                 ^
+      67 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      68 |   });
+      69 |
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:66:33
+
+  4) particle-compute.spec.ts:70:3 › production particle kernel parity › drag agrees with the CPU ──
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m7.152557373046875e-7[39m
+
+      75 |     expect(report.identityMismatches).toBe(0);
+      76 |     expect(report.aliveMismatches).toBe(0);
+    > 77 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+         |                                 ^
+      78 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      79 |   });
+      80 |
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:77:33
+
+  5) particle-compute.spec.ts:81:3 › production particle kernel parity › turbulence agrees with the CPU, which needs the evolution slot 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m0.000011444091796875[39m
+
+      90 |     expect(report.ok, report.message ?? '').toBe(true);
+      91 |     // Position tolerance remains zero for turbulence too.
+    > 92 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+         |                                 ^
+      93 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      94 |   });
+      95 |
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:92:33
+
+  6) particle-compute.spec.ts:96:3 › production particle kernel parity › a procedural emitter ignores forces on both sides 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBeLessThanOrEqual[2m([22m[32mexpected[39m[2m)[22m
+
+    Expected: <= [32m0[39m
+    Received:    [31m7.152557373046875e-7[39m
+
+      101 |     expect(report.identityMismatches).toBe(0);
+      102 |     expect(report.aliveMismatches).toBe(0);
+    > 103 |     expect(report.maxAbsDeltaX).toBeLessThanOrEqual(0);
+          |                                 ^
+      104 |     expect(report.maxAbsDeltaY).toBeLessThanOrEqual(0);
+      105 |   });
+      106 | });
+        at /home/user/motionforge/tests/gpu/particle-compute.spec.ts:103:33
+
+  6 failed
+    particle-compute.spec.ts:35:3 › production particle kernel parity › one step under gravity agrees with the CPU position for position 
+    particle-compute.spec.ts:46:3 › production particle kernel parity › sixty steps under gravity still agree on position exactly 
+    particle-compute.spec.ts:59:3 › production particle kernel parity › an off-centre attractor agrees with the CPU 
+    particle-compute.spec.ts:70:3 › production particle kernel parity › drag agrees with the CPU ───
+    particle-compute.spec.ts:81:3 › production particle kernel parity › turbulence agrees with the CPU, which needs the evolution slot 
+    particle-compute.spec.ts:96:3 › production particle kernel parity › a procedural emitter ignores forces on both sides 
+  3 passed (9.5s)

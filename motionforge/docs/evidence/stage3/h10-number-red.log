@@ -1,0 +1,26 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/number-field.test.tsx (16 tests | 1 failed) 149ms
+   × NumberField — commit semantics > commits the exact typed value on Enter and does not commit again on the blur that follows 13ms
+     → expected "spy" to be called 1 times, but got 2 times
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/number-field.test.tsx > NumberField — commit semantics > commits the exact typed value on Enter and does not commit again on the blur that follows
+AssertionError: expected "spy" to be called 1 times, but got 2 times
+ ❯ tests/unit/number-field.test.tsx:54:22
+     52|     fireEvent.change(input, { target: { value: '42' } });
+     53|     fireEvent.keyDown(input, { key: 'Enter' });
+     54|     expect(onCommit).toHaveBeenCalledTimes(1);
+       |                      ^
+     55|     expect(onCommit).toHaveBeenCalledWith(42);
+     56| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 15 passed (16)
+   Start at  11:16:01
+   Duration  1.69s (transform 163ms, setup 39ms, collect 400ms, tests 149ms, environment 902ms, prepare 69ms)
+

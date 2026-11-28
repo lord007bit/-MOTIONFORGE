@@ -1,0 +1,72 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/document-history-scope.test.tsx (3 tests | 3 failed) 25ms
+   × switching projects clears undo and redo rather than resurrecting the prior document 17ms
+     → expected true to be false // Object.is equality
+   × late gesture completion cannot replace the newly active project 3ms
+     → expected 'id-00000002' to be 'id-00000004' // Object.is equality
+   × explicit demo replacement remains one undoable command across project IDs 4ms
+     → expected true to be false // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/document-history-scope.test.tsx > switching projects clears undo and redo rather than resurrecting the prior document
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/unit/document-history-scope.test.tsx:12:38
+     10|  act(()=>hook.result.current.run('Rename',{...first,name:'Edited'}));e…
+     11|  const second=createProject({ids});current=second;hook.rerender();
+     12|  expect(hook.result.current.canUndo).toBe(false);act(()=>hook.result.c…
+       |                                      ^
+     13|  current=null;hook.rerender();current=first;hook.rerender();act(()=>ho…
+     14| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/unit/document-history-scope.test.tsx > late gesture completion cannot replace the newly active project
+AssertionError: expected 'id-00000002' to be 'id-00000004' // Object.is equality
+
+Expected: "id-00000004"
+Received: "id-00000002"
+
+ ❯ tests/unit/document-history-scope.test.tsx:19:90
+     17|  const hook=renderHook(()=>useDocumentHistory(()=>current,doc=>{curren…
+     18|  act(()=>hook.result.current.beginGesture('Drag',first));current=creat…
+     19|  act(()=>hook.result.current.endGesture({...first,name:'Late drag'}));…
+       |                                                                                          ^
+     20| });
+     21| it('explicit demo replacement remains one undoable command across proj…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/unit/document-history-scope.test.tsx > explicit demo replacement remains one undoable command across project IDs
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/unit/document-history-scope.test.tsx:27:83
+     25|  act(()=>hook.result.current.undo());hook.rerender();expect(current.id…
+     26|  act(()=>hook.result.current.redo());hook.rerender();expect(current.id…
+     27|  current=createProject({ids});hook.rerender();expect(hook.result.curre…
+       |                                                                                   ^
+     28| });
+     29| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  13:38:32
+   Duration  1.50s (transform 287ms, setup 42ms, collect 501ms, tests 25ms, environment 747ms, prepare 71ms)
+

@@ -1,0 +1,192 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/particle-compute.test.ts (29 tests | 8 failed) 31ms
+   × parity measurements cannot pass vacuously > rejects missing float records rather than comparing a prefix 8ms
+     → expected [Function] to throw an error
+   × parity measurements cannot pass vacuously > rejects missing integer records 1ms
+     → expected [Function] to throw an error
+   × parity measurements cannot pass vacuously > rejects a malformed CPU field 1ms
+     → expected [Function] to throw an error
+   × parity measurements cannot pass vacuously > rejects NaN instead of reporting a numeric success 1ms
+     → expected [Function] to throw an error
+   × parity measurements cannot pass vacuously > rejects infinity in CPU state 1ms
+     → expected [Function] to throw an error
+   × parity measurements cannot pass vacuously > rejects invalid alive flags 1ms
+     → expected [Function] to throw an error
+   × parity measurements cannot pass vacuously > counts wrong identity even when positions agree 3ms
+     → expected { maxAbsDeltaX: +0, …(5) } to match object { identityMismatches: 1, compared: 1 }
+(5 matching properties omitted from actual)
+   × parity measurements cannot pass vacuously > measures all live float channels, not merely positions 1ms
+     → expected { maxAbsDeltaX: +0, …(5) } to match object { compared: 2, maxAbsDeltaX: +0, …(1) }
+(4 matching properties omitted from actual)
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/particle-compute.test.ts > parity measurements cannot pass vacuously > rejects missing float records rather than comparing a prefix
+AssertionError: expected [Function] to throw an error
+
+- Expected: 
+null
+
++ Received: 
+undefined
+
+ ❯ tests/unit/particle-compute.test.ts:244:92
+    242|   it('rejects missing float records rather than comparing a prefix', (…
+    243|     const s = live(); const p = packParticleBuffers(s, [], 'numerical'…
+    244|     expect(() => particleComputeParity({ ...p, stateFloats: p.stateFlo…
+       |                                                                                            ^
+    245|   });
+    246|   it('rejects missing integer records', () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  tests/unit/particle-compute.test.ts > parity measurements cannot pass vacuously > rejects missing integer records
+AssertionError: expected [Function] to throw an error
+
+- Expected: 
+null
+
++ Received: 
+undefined
+
+ ❯ tests/unit/particle-compute.test.ts:248:87
+    246|   it('rejects missing integer records', () => {
+    247|     const s = live(); const p = packParticleBuffers(s, [], 'numerical'…
+    248|     expect(() => particleComputeParity({ ...p, stateInts: p.stateInts.…
+       |                                                                                       ^
+    249|   });
+    250|   it('rejects a malformed CPU field', () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  tests/unit/particle-compute.test.ts > parity measurements cannot pass vacuously > rejects a malformed CPU field
+AssertionError: expected [Function] to throw an error
+
+- Expected: 
+null
+
++ Received: 
+undefined
+
+ ❯ tests/unit/particle-compute.test.ts:252:79
+    250|   it('rejects a malformed CPU field', () => {
+    251|     const s = live(); const p = packParticleBuffers(s, [], 'numerical'…
+    252|     expect(() => particleComputeParity(p, { ...s, vy: new Float32Array…
+       |                                                                               ^
+    253|   });
+    254|   it('rejects NaN instead of reporting a numeric success', () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  tests/unit/particle-compute.test.ts > parity measurements cannot pass vacuously > rejects NaN instead of reporting a numeric success
+AssertionError: expected [Function] to throw an error
+
+- Expected: 
+null
+
++ Received: 
+undefined
+
+ ❯ tests/unit/particle-compute.test.ts:256:47
+    254|   it('rejects NaN instead of reporting a numeric success', () => {
+    255|     const s = live(); const p = packParticleBuffers(s, [], 'numerical'…
+    256|     expect(() => particleComputeParity(p, s)).toThrow(/finite/);
+       |                                               ^
+    257|   });
+    258|   it('rejects infinity in CPU state', () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  tests/unit/particle-compute.test.ts > parity measurements cannot pass vacuously > rejects infinity in CPU state
+AssertionError: expected [Function] to throw an error
+
+- Expected: 
+null
+
++ Received: 
+undefined
+
+ ❯ tests/unit/particle-compute.test.ts:260:47
+    258|   it('rejects infinity in CPU state', () => {
+    259|     const s = live(); const p = packParticleBuffers(s, [], 'numerical'…
+    260|     expect(() => particleComputeParity(p, s)).toThrow(/finite/);
+       |                                               ^
+    261|   });
+    262|   it('rejects invalid alive flags', () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  tests/unit/particle-compute.test.ts > parity measurements cannot pass vacuously > rejects invalid alive flags
+AssertionError: expected [Function] to throw an error
+
+- Expected: 
+null
+
++ Received: 
+undefined
+
+ ❯ tests/unit/particle-compute.test.ts:264:47
+    262|   it('rejects invalid alive flags', () => {
+    263|     const s = live(); const p = packParticleBuffers(s, [], 'numerical'…
+    264|     expect(() => particleComputeParity(p, s)).toThrow(/alive/);
+       |                                               ^
+    265|   });
+    266|   it('counts wrong identity even when positions agree', () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  tests/unit/particle-compute.test.ts > parity measurements cannot pass vacuously > counts wrong identity even when positions agree
+AssertionError: expected { maxAbsDeltaX: +0, …(5) } to match object { identityMismatches: 1, compared: 1 }
+(5 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+-   "compared": 1,
+-   "identityMismatches": 1,
++   "compared": 2,
+  }
+
+ ❯ tests/unit/particle-compute.test.ts:268:41
+    266|   it('counts wrong identity even when positions agree', () => {
+    267|     const s = live(); const p = packParticleBuffers(s, [], 'numerical'…
+    268|     expect(particleComputeParity(p, s)).toMatchObject({ identityMismat…
+       |                                         ^
+    269|   });
+    270|   it('reports no comparisons when all live flags disagree', () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  tests/unit/particle-compute.test.ts > parity measurements cannot pass vacuously > measures all live float channels, not merely positions
+AssertionError: expected { maxAbsDeltaX: +0, …(5) } to match object { compared: 2, maxAbsDeltaX: +0, …(1) }
+(4 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  Object {
+    "compared": 2,
+-   "maxAbsDeltaByField": Object {
+-     "age": 2,
+-   },
+    "maxAbsDeltaX": 0,
+  }
+
+ ❯ tests/unit/particle-compute.test.ts:276:41
+    274|   it('measures all live float channels, not merely positions', () => {
+    275|     const s = live(); const p = packParticleBuffers(s, [], 'numerical'…
+    276|     expect(particleComputeParity(p, s)).toMatchObject({ compared: 2, m…
+       |                                         ^
+    277|   });
+    278| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+ Test Files  1 failed (1)
+      Tests  8 failed | 21 passed (29)
+   Start at  09:54:53
+   Duration  689ms (transform 342ms, setup 27ms, collect 437ms, tests 31ms, environment 0ms, prepare 61ms)
+

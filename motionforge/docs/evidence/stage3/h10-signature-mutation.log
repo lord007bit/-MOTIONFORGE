@@ -1,0 +1,26 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/depth-placement.test.ts (7 tests | 1 failed) 21ms
+   × 3D content and depth edits change the frame signature 7ms
+     → expected 'a1a9f412' not to be 'a1a9f412' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/depth-placement.test.ts > 3D content and depth edits change the frame signature
+AssertionError: expected 'a1a9f412' not to be 'a1a9f412' // Object.is equality
+ ❯ tests/unit/depth-placement.test.ts:40:27
+     38|   const a = frame(depthProject(5), 5);
+     39|   const b = frame(depthProject(1), 1);
+     40|   expect(a.signature).not.toBe(b.signature);
+       |                           ^
+     41| });
+     42| it('unsupported scene transparency is explicitly reported, not silentl…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 6 passed (7)
+   Start at  11:17:07
+   Duration  735ms (transform 402ms, setup 31ms, collect 491ms, tests 21ms, environment 0ms, prepare 70ms)
+
