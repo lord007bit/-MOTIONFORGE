@@ -1,0 +1,10 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ✓ tests/unit/autosave-failed-save.test.ts (2 tests) 110ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  12:37:22
+   Duration  691ms (transform 305ms, setup 28ms, collect 373ms, tests 110ms, environment 0ms, prepare 63ms)
+

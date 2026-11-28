@@ -1,0 +1,10 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ✓ tests/unit/document-history-scope.test.tsx (3 tests) 20ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  13:09:00
+   Duration  1.53s (transform 318ms, setup 39ms, collect 521ms, tests 20ms, environment 750ms, prepare 84ms)
+

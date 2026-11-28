@@ -1,0 +1,13 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ✓ tests/unit/session.test.ts (14 tests) 12ms
+ ✓ tests/unit/project-write-guard.test.ts (5 tests) 19ms
+ ✓ tests/unit/session-copy-references.test.ts (2 tests) 7ms
+ ✓ tests/unit/session-races.test.ts (3 tests) 6ms
+
+ Test Files  4 passed (4)
+      Tests  24 passed (24)
+   Start at  11:54:28
+   Duration  1.40s (transform 343ms, setup 79ms, collect 553ms, tests 44ms, environment 1ms, prepare 276ms)
+
