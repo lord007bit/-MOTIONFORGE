@@ -1,0 +1,12 @@
+{
+  "name": "@mf/graph",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@mf/core": "workspace:*",
+    "@mf/doc": "workspace:*",
+    "@mf/ir": "workspace:*"
+  }
+}
