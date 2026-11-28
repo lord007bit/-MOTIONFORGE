@@ -1,0 +1,30 @@
+│ 0       │ 'noto-sans'       │ 'Noto Sans'            │ true      │ true            │ true         │ true          │
+│ 1       │ 'noto-serif'      │ 'Noto Serif'           │ true      │ true            │ true         │ true          │
+│ 2       │ 'noto-mono'       │ 'Noto Sans Mono'       │ true      │ true            │ true         │ true          │
+│ 3       │ 'noto-devanagari' │ 'Noto Sans Devanagari' │ true      │ true            │ true         │ true          │
+│ 4       │ 'noto-arabic'     │ 'Noto Sans Arabic'     │ true      │ true            │ true         │ true          │
+│ 5       │ 'noto-hebrew'     │ 'Noto Sans Hebrew'     │ true      │ true            │ true         │ true          │
+P9 ligature: "fi" → glyph 1654 (identical to U+FB01)
+P9 "office": 6 letters → 4 glyphs (82, 1656, 70, 72)
+P9 "office" width at 100 px: 259.5 px, 4 clusters
+P9 Devanagari "कि": 2 glyph(s)
+P9 conjunct "क्ष": 3 codepoints → 1 glyph(s)
+P9 "नमस्ते": 6 codepoints → 4 clusters, 5 glyphs
+P9 Arabic joining "ببب": base glyphs 15, 16, 19 — initial, medial, final of one letter
+P9 Arabic "ب" isolated: glyph 14, distinct from all three joined forms
+P9 Hebrew "שלום" visual order: ם@0.00 ו@0.67 ל@0.92 ש@1.41
+P9 kerning "AV": 1.1990 em vs 1.2390 em unkerned (4.00 px at 100 px)
+│ 0       │ 'latin'         │ 95    │ 95       │ 95     │ 95             │ 12609         │ 99  │
+│ 1       │ 'latinExtended' │ 96    │ 96       │ 96     │ 96             │ 27562         │ 216 │
+│ 2       │ 'devanagari'    │ 53    │ 43       │ 55     │ 52             │ 13634         │ 107 │
+│ 3       │ 'arabic'        │ 28    │ 28       │ 43     │ 25             │ 11025         │ 86  │
+│ 4       │ 'hebrew'        │ 22    │ 22       │ 22     │ 22             │ 2386          │ 19  │
+│ 0       │ 64       │ 95     │ 142411    │ 243       │ 487         │ '1024×1024 R8' │ 1          │ '62×69'     │
+│ 1       │ 96       │ 95     │ 296299    │ 506       │ 1013        │ '1024×1024 R8' │ 1          │ '91×101'    │
+│ 0       │ 'headline (18 chars)'   │ 300    │ 103.6   │ 0.345      │ '48.3×'         │
+│ 1       │ 'paragraph (152 chars)' │ 120    │ 542.1   │ 4.517      │ '3.7×'          │
+P9 outline cache: 38 glyphs × 100 passes in 1.4 ms — 0.38 µs per glyph outline (warm)
+│ 0       │ 'Latin'      │ 33         │ 0.271      │
+│ 1       │ 'Devanagari' │ 24         │ 0.355      │
+│ 2       │ 'Arabic'     │ 20         │ 0.219      │
+│ 3       │ 'Hebrew'     │ 17         │ 0.108      │

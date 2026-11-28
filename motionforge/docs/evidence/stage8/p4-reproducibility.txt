@@ -1,0 +1,38 @@
+Stage 8 P4 — reproducibility across three runs
+=============================================
+Adapter: google/swiftshader (SOFTWARE — a CPU implementation of WebGPU).
+These are not physical-GPU numbers and must not be quoted as such.
+Driver: node tools/p4-probe.mjs   Units: ms per second of simulated time.
+
+Values are "min..max" across three independent runs of the same driver.
+
+capacity |      CPU full |     CPU integ |      CPU snap |  GPU dispatch |  GPU readback | like-for-like |     full-path
+---------------------------------------------------------------------------------------------------------------------------
+     500 |   2.90.. 3.00 |   1.90.. 2.10 |   0.10.. 0.10 |   2.80.. 3.00 |   0.30.. 2.50 |   1.20.. 3.40 |   0.30.. 2.30
+    2000 |   8.90..15.40 |   7.60..11.80 |   0.10.. 0.20 |   5.10.. 5.50 |   2.50.. 2.60 |  -3.80.. 0.20 |  -7.60..-1.20
+    5000 |  21.10..22.30 |  19.20..21.50 |   0.30.. 0.40 |   8.00.. 8.40 |   2.60.. 2.80 | -10.80..-8.00 | -12.00..-10.20
+   10000 |  39.80..50.30 |  38.60..40.30 |   0.60.. 0.70 |  14.70..16.00 |   3.00.. 3.20 | -22.50..-19.60 | -33.10..-21.40
+   20000 |  79.60..93.20 |  78.40..84.70 |   1.10.. 1.10 |  24.20..28.00 |   3.40.. 3.50 | -53.20..-50.10 | -65.70..-53.10
+
+What is stable across runs, and what is not
+-------------------------------------------
+- STABLE: the ordering above 2000. GPU like-for-like is ahead by 8.0-10.8 ms at 5000,
+  19.6-22.5 ms at 10000 and 50.1-53.2 ms at 20000. No run disagrees.
+- STABLE: CPU is ahead at 500 in every run (+1.2 to +3.4 ms like-for-like for GPU).
+- STABLE: state memory, 28 KB at 500 rising linearly to 1113 KB at 20000.
+- STABLE: readback is a per-frame toll, 2.5-3.5 ms at 2000 and above, essentially flat
+  in capacity. One run measured 0.3 ms at 500 — an outlier the harness does not explain,
+  so the claim is stated as "2.5-3.5 ms from 2000 up" and not "flat everywhere".
+- NOT SETTLED: capacity 2000. Like-for-like ranges from -3.80 to +0.20 ms across runs,
+  i.e. the sign flips. The crossing is therefore somewhere around 2000 and cannot be
+  located more precisely than that on this adapter. Any tighter claim would be inventing
+  resolution the measurement does not have.
+- NOT STABLE: absolute CPU numbers move up to ~40% between runs on the same machine
+  (15.40 vs 8.90 ms at capacity 2000; 22.30 vs 21.10 at 5000). This is container CPU
+  noise, not a code change. Conclusions are drawn from ordering and trend, not from any
+  single cell, and the report says so rather than quoting one run as fact.
+
+Conclusion carried into the design: CPU stays authoritative on every tier. P4 does
+not show a GPU benefit large enough, on this software adapter, to justify making a
+GPU dispatch the default path — and no physical-adapter measurement exists to
+support the opposite claim either.

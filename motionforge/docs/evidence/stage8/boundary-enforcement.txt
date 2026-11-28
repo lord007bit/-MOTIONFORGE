@@ -1,0 +1,39 @@
+Stage 8 — the package boundaries are enforced, and how that was proven
+=======================================================================
+
+Dependency rules only count if a violation fails the build. Each of the three Stage 8 rules was
+tested by injecting the violation it forbids and confirming `npm run lint:layers` fails, then
+restoring the tree. A rule that has never been seen to fail is being taken on faith.
+
+  rule                                  injected violation                       result
+  ------------------------------------- ----------------------------------------- -------------------
+  sim-has-no-device                     import '@mf/gpu' in sim/src/index.ts       PASS (fails)
+  gpu-does-not-know-about-particles     import '@mf/sim' in gpu/src/index.ts       PASS (fails)
+  render-does-not-know-about-particles  import '@mf/sim' in render/src/index.ts    PASS (fails)
+  render-does-not-know-about-particles  import '@mf/sim' in render-ref/src/index.ts PASS (fails)
+
+
+A defect found while doing this, and fixed
+------------------------------------------
+The first attempt at the two `@mf/sim` injections PASSED — nothing was reported. The cause was
+not in the rules but in resolution:
+
+  tsconfig.cruise.json declared 12 of the 27 aliases in tsconfig.check.json.
+  Missing: @mf/sim, @mf/sim/*, @mf/anim, @mf/text, @mf/graph, @mf/render-ref and the
+  @mf/project-store/* and @mf/persistence/* subpaths.
+
+dependency-cruiser skips edges it cannot resolve when matching a rule's `to` path, so any
+`@mf/sim` import inside @mf/gpu or @mf/render was invisible to the rules written to forbid
+exactly that. The boundary was decorative for the two kinds the brief cares most about.
+
+Fix, in three parts:
+  1. tsconfig.cruise.json now carries the complete alias list, copied from tsconfig.check.json
+     (27 aliases, verified equal).
+  2. A new rule `no-unresolved-workspace-alias` fails the run on any unresolvable `@mf/*`
+     import, excluding `.css` (a real stylesheet import that cannot map to a TS module).
+  3. Proven by deleting `@mf/sim` from the cruise config again: the run now reports
+     3 violations - evaluate.ts, particle-parity.ts and p4-probe-impl.ts all importing @mf/sim.
+     Restoring the alias returns the run to clean.
+
+Before the fix: 3 unresolved @mf/* edges (all legal, none a real violation - the tree was
+never wrong, only the guard was). After: 0 unresolved, 186 modules cruised, 0 violations.

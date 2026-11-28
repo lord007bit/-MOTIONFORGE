@@ -1,0 +1,126 @@
+{
+  "measuredAt": "2026-10-31T17:50:13.814Z",
+  "errors": [],
+  "rows": [
+    {
+      "capacity": 256,
+      "steps": 1,
+      "maxAbsDeltaY": 7.450580596923828e-9,
+      "maxAbsDeltaVy": 4.76837158203125e-7,
+      "gpuMs": 12,
+      "cpuMs": 3.399999998509884,
+      "adapter": "google/swiftshader",
+      "software": true
+    },
+    {
+      "capacity": 256,
+      "steps": 10,
+      "maxAbsDeltaY": 4.76837158203125e-7,
+      "maxAbsDeltaVy": 0.000003814697265625,
+      "gpuMs": 9.599999994039536,
+      "cpuMs": 3.2000000029802322,
+      "adapter": "google/swiftshader",
+      "software": true
+    },
+    {
+      "capacity": 256,
+      "steps": 60,
+      "maxAbsDeltaY": 0,
+      "maxAbsDeltaVy": 0.000030517578125,
+      "gpuMs": 9.100000001490116,
+      "cpuMs": 3,
+      "adapter": "google/swiftshader",
+      "software": true
+    },
+    {
+      "capacity": 256,
+      "steps": 300,
+      "maxAbsDeltaY": 0,
+      "maxAbsDeltaVy": 0.0001220703125,
+      "gpuMs": 13.800000004470348,
+      "cpuMs": 6.899999998509884,
+      "adapter": "google/swiftshader",
+      "software": true
+    },
+    {
+      "capacity": 1024,
+      "steps": 1,
+      "maxAbsDeltaY": 7.450580596923828e-9,
+      "maxAbsDeltaVy": 4.76837158203125e-7,
+      "gpuMs": 9,
+      "cpuMs": 3.2999999970197678,
+      "adapter": "google/swiftshader",
+      "software": true
+    },
+    {
+      "capacity": 1024,
+      "steps": 10,
+      "maxAbsDeltaY": 4.76837158203125e-7,
+      "maxAbsDeltaVy": 0.000003814697265625,
+      "gpuMs": 9,
+      "cpuMs": 1.3999999985098839,
+      "adapter": "google/swiftshader",
+      "software": true
+    },
+    {
+      "capacity": 1024,
+      "steps": 60,
+      "maxAbsDeltaY": 0,
+      "maxAbsDeltaVy": 0.000030517578125,
+      "gpuMs": 9.800000004470348,
+      "cpuMs": 5.200000002980232,
+      "adapter": "google/swiftshader",
+      "software": true
+    },
+    {
+      "capacity": 1024,
+      "steps": 300,
+      "maxAbsDeltaY": 0,
+      "maxAbsDeltaVy": 0.0001220703125,
+      "gpuMs": 22.19999999552965,
+      "cpuMs": 19.30000000447035,
+      "adapter": "google/swiftshader",
+      "software": true
+    },
+    {
+      "capacity": 4096,
+      "steps": 1,
+      "maxAbsDeltaY": 7.450580596923828e-9,
+      "maxAbsDeltaVy": 4.76837158203125e-7,
+      "gpuMs": 8.299999997019768,
+      "cpuMs": 7.600000001490116,
+      "adapter": "google/swiftshader",
+      "software": true
+    },
+    {
+      "capacity": 4096,
+      "steps": 10,
+      "maxAbsDeltaY": 4.76837158203125e-7,
+      "maxAbsDeltaVy": 0.000003814697265625,
+      "gpuMs": 9.300000004470348,
+      "cpuMs": 9.799999997019768,
+      "adapter": "google/swiftshader",
+      "software": true
+    },
+    {
+      "capacity": 4096,
+      "steps": 60,
+      "maxAbsDeltaY": 0,
+      "maxAbsDeltaVy": 0.000030517578125,
+      "gpuMs": 15,
+      "cpuMs": 23.19999999552965,
+      "adapter": "google/swiftshader",
+      "software": true
+    },
+    {
+      "capacity": 4096,
+      "steps": 300,
+      "maxAbsDeltaY": 0,
+      "maxAbsDeltaVy": 0.0001220703125,
+      "gpuMs": 40.099999994039536,
+      "cpuMs": 82.30000000447035,
+      "adapter": "google/swiftshader",
+      "software": true
+    }
+  ]
+}

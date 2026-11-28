@@ -1,0 +1,30 @@
+Stage 11 gate
+=============
+
+Verdict: PASS (0 failures)
+Total wall time: 464.9s
+
+Result   Time    Check  ::  Detail
+-------  ------  ----------------------------------------------------------------------------
+PASS     0.0s  the export engine has no GPU dependency of its own  ::  pixels arrive through an injected rasteriser
+PASS     0.0s  export renders from the document through the evaluator, never from the viewport  ::  evaluator only — no canvas, no clock
+PASS     0.0s  the application rasterises exports through the worker that owns the device  ::  through the render worker; no device on the main thread
+PASS     0.0s  the main thread creates no GPU device  ::  no requestAdapter/requestDevice anywhere in the app
+PASS     0.0s  colour is encoded exactly once on every export path  ::  the renderer applies the transfer function; readbacks are copied
+PASS     0.0s  a tiled export is compared with an independent CPU reference  ::  independent reference, and the test asserts zero flat-region differences
+PASS     0.0s  every offered video format is one the browser was measured to encode  ::  rendered from the measured combinations only
+PASS     0.0s  an audio export that cannot be produced fails instead of shipping silence  ::  the flag reaches the settings, and an absent bed fails the job with a reason
+PASS     0.0s  progress is completed work, never elapsed time  ::  fraction of completed units, no clock, bar not animated
+PASS     0.0s  the panel states that closing the tab stops an export  ::  stated where the operator would otherwise assume background work
+PASS     0.0s  a reloaded queue shows interrupted work as cancelled, not running  ::  running → cancelled on restore; the store is versioned
+PASS     0.0s  tiling remaps the plan and measures peak memory from the tracker  ::  remapped per tile; peak from the tracker; records released
+PASS     0.0s  the seam classifier distinguishes a seam from edge coverage in both directions  ::  seamDensity + both-sides; real seam and single boundary pixel both controlled
+PASS     0.0s  no format is advertised in a container this build cannot write  ::  every codec maps to webm or null; no MP4 writer; the absence is documented
+PASS     0.0s  the report exists and quotes measured numbers  ::  quotes measured values and the gate result
+PASS     0.0s  nothing can wait on a decoder forever  ::  flush called, drain bounded, every frame wait has a deadline
+PASS    12.9s  typecheck  ::  exit 0
+PASS     5.3s  layer rules  ::  242 modules, 449 dependencies cruised
+PASS    42.7s  unit suites  ::  Tests  1325 passed (1325)
+PASS     8.9s  production build  ::  built in 8.29s
+PASS   294.9s  e2e suites  ::  111 passed (4.9m)
+PASS   100.2s  gpu suites  ::  63 passed (1.6m)

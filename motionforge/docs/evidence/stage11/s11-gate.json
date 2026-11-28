@@ -1,0 +1,140 @@
+{
+  "stage": 11,
+  "verdict": "PASS",
+  "failures": 0,
+  "totalSeconds": "464.9",
+  "checks": [
+    {
+      "name": "the export engine has no GPU dependency of its own",
+      "ok": true,
+      "summary": "pixels arrive through an injected rasteriser",
+      "seconds": "0.0"
+    },
+    {
+      "name": "export renders from the document through the evaluator, never from the viewport",
+      "ok": true,
+      "summary": "evaluator only — no canvas, no clock",
+      "seconds": "0.0"
+    },
+    {
+      "name": "the application rasterises exports through the worker that owns the device",
+      "ok": true,
+      "summary": "through the render worker; no device on the main thread",
+      "seconds": "0.0"
+    },
+    {
+      "name": "the main thread creates no GPU device",
+      "ok": true,
+      "summary": "no requestAdapter/requestDevice anywhere in the app",
+      "seconds": "0.0"
+    },
+    {
+      "name": "colour is encoded exactly once on every export path",
+      "ok": true,
+      "summary": "the renderer applies the transfer function; readbacks are copied",
+      "seconds": "0.0"
+    },
+    {
+      "name": "a tiled export is compared with an independent CPU reference",
+      "ok": true,
+      "summary": "independent reference, and the test asserts zero flat-region differences",
+      "seconds": "0.0"
+    },
+    {
+      "name": "every offered video format is one the browser was measured to encode",
+      "ok": true,
+      "summary": "rendered from the measured combinations only",
+      "seconds": "0.0"
+    },
+    {
+      "name": "an audio export that cannot be produced fails instead of shipping silence",
+      "ok": true,
+      "summary": "the flag reaches the settings, and an absent bed fails the job with a reason",
+      "seconds": "0.0"
+    },
+    {
+      "name": "progress is completed work, never elapsed time",
+      "ok": true,
+      "summary": "fraction of completed units, no clock, bar not animated",
+      "seconds": "0.0"
+    },
+    {
+      "name": "the panel states that closing the tab stops an export",
+      "ok": true,
+      "summary": "stated where the operator would otherwise assume background work",
+      "seconds": "0.0"
+    },
+    {
+      "name": "a reloaded queue shows interrupted work as cancelled, not running",
+      "ok": true,
+      "summary": "running → cancelled on restore; the store is versioned",
+      "seconds": "0.0"
+    },
+    {
+      "name": "tiling remaps the plan and measures peak memory from the tracker",
+      "ok": true,
+      "summary": "remapped per tile; peak from the tracker; records released",
+      "seconds": "0.0"
+    },
+    {
+      "name": "the seam classifier distinguishes a seam from edge coverage in both directions",
+      "ok": true,
+      "summary": "seamDensity + both-sides; real seam and single boundary pixel both controlled",
+      "seconds": "0.0"
+    },
+    {
+      "name": "no format is advertised in a container this build cannot write",
+      "ok": true,
+      "summary": "every codec maps to webm or null; no MP4 writer; the absence is documented",
+      "seconds": "0.0"
+    },
+    {
+      "name": "the report exists and quotes measured numbers",
+      "ok": true,
+      "summary": "quotes measured values and the gate result",
+      "seconds": "0.0"
+    },
+    {
+      "name": "nothing can wait on a decoder forever",
+      "ok": true,
+      "summary": "flush called, drain bounded, every frame wait has a deadline",
+      "seconds": "0.0"
+    },
+    {
+      "name": "typecheck",
+      "ok": true,
+      "summary": "exit 0",
+      "seconds": "12.9"
+    },
+    {
+      "name": "layer rules",
+      "ok": true,
+      "summary": "242 modules, 449 dependencies cruised",
+      "seconds": "5.3"
+    },
+    {
+      "name": "unit suites",
+      "ok": true,
+      "summary": "Tests  1325 passed (1325)",
+      "seconds": "42.7"
+    },
+    {
+      "name": "production build",
+      "ok": true,
+      "summary": "built in 8.29s",
+      "seconds": "8.9"
+    },
+    {
+      "name": "e2e suites",
+      "ok": true,
+      "summary": "111 passed (4.9m)",
+      "seconds": "294.9"
+    },
+    {
+      "name": "gpu suites",
+      "ok": true,
+      "summary": "63 passed (1.6m)",
+      "seconds": "100.2"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+Stage 9 gate — run on the final tree
+date: 2026-10-31T19:22:25.215Z
+
+Structural claims (source-level, graded by inspection rather than by a test):
+  PASS  audio package has no device API            no AudioContext, no rAF, no wall clock
+  PASS  audio package does not import the evaluator no @mf/eval dependency
+  PASS  evaluator does not import audio            evaluation is independent of feature grids
+  PASS  playback adapter is app-layer only         lives in apps/motionforge/src/platform
+
+Suites:
+  PASS  typecheck                9.1s  exit 0
+  PASS  layer rules              3.6s  200 modules, 362 dependencies cruised
+  PASS  unit suites             25.2s  Tests  1087 passed (1087)
+  PASS  e2e suites             212.7s  98 passed (3.5m)
+  PASS  gpu suites              50.8s  35 passed (50.1s)
+  PASS  production build         4.3s  built in 3.73s
+  PASS  audio unit suites        5.0s  Tests  123 passed (123)
+  PASS  audio e2e               43.1s  16 passed (42.3s)
+
+demos declared:            6 (acceptance requires >= 5)
+dependency rules defined:  19
+visual evidence files:     demo-audio-particles.png, demo-breathe.png, demo-onset-flash.png, demo-pulse.png, demo-spectrum.png, demo-sweep-ribbons.png, waveform-range.png, waveform-spectrum.png, waveform-zoomed.png, waveform.png
+
+Acceptance list, each item and where it is proven:
+  decoding works for documented formats      audio e2e: generated signal imports through the real decode path
+                                             audio unit: audio-analysis / audio-fft decode + metadata
+  analysis is reproducible                   audio unit: audio-analysis "byte-identical across runs" (bit-for-bit)
+  grid lookup is deterministic               audio unit: grid lookup, time<->frame mapping
+  waveform is functional                     audio e2e: ruler, overlays, zoom, range inspection
+  playback follows OQ-9                      audio e2e: playback follows the transport
+                                             audio unit: planPlayback (23 tests, no audio device)
+  bindings use the canonical pipeline        audio unit: audio-binding, audio-eval; layers: eval-does-not-import-audio
+  demos are real and editable                audio unit: audio-demos; audio e2e: demo loads and drives the render
+  save/reload and lifecycle                  audio e2e: save/reload keeps clip and binding
+  audio verification                         audio unit: analysis against generated fixtures with known content
+  all regressions                            every suite above
+
+Not covered by this script, and checked separately:
+  - six-demo browser smoke     docs/evidence/stage9/demo-*.png + smoke output in the report
+  - waveform zoom/overlay      docs/evidence/stage9/waveform*.png

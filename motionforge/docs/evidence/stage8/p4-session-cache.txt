@@ -1,0 +1,13 @@
+Stage 8 — checkpoint cache effect (the optimisation P4's cold-replay measurement demanded)
+==========================================================================================
+Machine: this CI container, Node 20.20.2, vitest 3.2.
+Config : emitter rate 5000/s, capacity 20000, lifetime 4 s, 1/60 s step, checkpoint every 30 steps.
+Work   : 60 forward evaluations covering frames 0..236 (4 s of simulation).
+
+cold (no checkpoints)  : 6749 ms / 7080 steps
+warm (checkpoints on)  :  355 ms /  236 steps
+speedup                : 19.0x
+
+Both runs produce byte-identical state at every frame — asserted by
+tests/unit/sim.test.ts "simulation session (checkpoint cache) > produces byte-identical state to
+a cold replay", which compares every Float32Array element against the pure path.

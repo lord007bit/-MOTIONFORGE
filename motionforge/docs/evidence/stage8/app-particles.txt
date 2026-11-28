@@ -1,0 +1,31 @@
+Stage 8 — particles render in the running application
+=====================================================
+Command : node tools/probe-particles5.mjs   (production build on :4173, SwiftShader WebGPU)
+Path    : New project → Layers panel → "New particle layer" → scrub with the timeline's
+          "Current frame" field. Nothing is injected; this is the author's own route.
+
+frame | canvas | lit px | centroid
+    0 | 634x356 |      4 | (317, 285)
+   30 | 634x356 |    355 | (317, 254)
+   60 | 634x356 |    495 | (315, 238)
+   90 | 634x356 |    501 | (318, 241)
+  150 | 634x356 |    485 | (317, 241)
+
+console errors: 0
+
+Reading the numbers
+-------------------
+- Frame 0 shows 4 lit pixels: the initial burst exists but is at the very start of its fade
+  ramp, so it is dim. This is the frame a new layer opens on, and it is no longer empty —
+  the defect this stage found in the running app rather than in a test.
+- Ink grows from 355 px (frame 30) to a plateau around 500 px as the plume fills, then settles
+  as early particles die. That is the emission/lifetime balance working.
+- The burst seed is random per layer, so lit-pixel counts move by a few percent between runs;
+  the trend (0 -> hundreds -> plateau) does not. Frame 0 reads 4 px because a burst is only one
+  particle wide until the rate emitter has accumulated.
+- Readings repeat: two consecutive runs of this probe agree on the trend and to within ~5% on
+  lit pixels.
+- The x centroid stays within 3 px of 317 — the canvas centre, where the emitter was placed —
+  while the y centroid rises from 285 to 238. The plume moves up and stays centred: no drift,
+  no transpose.
+- Screenshots: particles-f0.png, f30.png, f60.png, f90.png, f150.png in this directory.

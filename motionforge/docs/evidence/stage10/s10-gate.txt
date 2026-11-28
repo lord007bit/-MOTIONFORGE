@@ -1,0 +1,25 @@
+Stage 10 gate
+=============
+
+Verdict: PASS (0 failures)
+Total wall time: 332.4s
+
+Result                        Check
+----------------------------  ---------------------------------------------------------------
+PASS     0.0s              three.js is imported by exactly one package              packages/engine/scene3d only
+PASS     0.0s              the evaluator has no three dependency                    no three, no @mf/scene3d
+PASS     0.0s              the renderer does not build a scene graph                compositing is independent of the graph
+PASS     0.0s              no AnimationMixer, Clock or rAF in the 3D path           frame-indexed only, no mixer, no clock, no rAF
+PASS     0.0s              3D animation resolves through @mf/anim                   sampleTrack only
+PASS     0.0s              linear working space with one output conversion          explicit linear materials; picture maps decoded, data maps not; one conversion at the composite boundary
+PASS     0.0s              the scene graph is derived state, not a second document  no document, no persistence
+PASS     0.0s              no depth-aware compositing claim is made                 depth limitation stated, never claimed
+PASS     0.0s              the performance report carries percentiles, not a mean   p50/p95/p99, SwiftShader named, hardware claim refused
+PASS     0.0s              six golden scenes exist                                  all six present
+PASS     0.0s              the 3D track family is recognised by the animation narrowing boundary object/light/camera paths accepted
+PASS     9.4s              typecheck                                                exit 0
+PASS     3.8s              layer rules                                              218 modules, 394 dependencies cruised
+PASS    28.7s              unit suites                                              Tests  1193 passed (1193)
+PASS   225.1s              e2e suites                                               104 passed (3.7m)
+PASS    58.0s              gpu suites                                               48 passed (57.2s)
+PASS     7.4s              production build                                         built in 6.87s

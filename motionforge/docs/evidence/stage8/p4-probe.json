@@ -1,0 +1,77 @@
+{
+  "measuredAt": "2026-10-31T17:10:12.740Z",
+  "environment": {
+    "vendor": "google",
+    "architecture": "swiftshader",
+    "description": "",
+    "isFallback": true
+  },
+  "maxWorkgroupSize": {
+    "x": 256,
+    "y": 256,
+    "z": 64
+  },
+  "capacities": [
+    500,
+    2000,
+    5000,
+    10000,
+    20000
+  ],
+  "runs": 9,
+  "steps": 60,
+  "rows": [
+    {
+      "capacity": 500,
+      "cpuSimMs": 3,
+      "cpuIntegrateOnlyMs": 1.9000000059604645,
+      "cpuSnapshotMs": 0.10000000149011612,
+      "gpuDispatchMs": 2.8000000044703484,
+      "gpuReadbackMs": 2.5,
+      "parityMaxDelta": 0,
+      "stateBytes": 28500
+    },
+    {
+      "capacity": 2000,
+      "cpuSimMs": 8.900000005960464,
+      "cpuIntegrateOnlyMs": 7.5999999940395355,
+      "cpuSnapshotMs": 0.10000000149011612,
+      "gpuDispatchMs": 5.299999997019768,
+      "gpuReadbackMs": 2.5,
+      "parityMaxDelta": 0,
+      "stateBytes": 114000
+    },
+    {
+      "capacity": 5000,
+      "cpuSimMs": 21.100000001490116,
+      "cpuIntegrateOnlyMs": 19.200000002980232,
+      "cpuSnapshotMs": 0.29999999701976776,
+      "gpuDispatchMs": 8.399999998509884,
+      "gpuReadbackMs": 2.7999999970197678,
+      "parityMaxDelta": 0,
+      "stateBytes": 285000
+    },
+    {
+      "capacity": 10000,
+      "cpuSimMs": 39.79999999701977,
+      "cpuIntegrateOnlyMs": 38.600000001490116,
+      "cpuSnapshotMs": 0.6000000014901161,
+      "gpuDispatchMs": 16,
+      "gpuReadbackMs": 3,
+      "parityMaxDelta": 0,
+      "stateBytes": 570000
+    },
+    {
+      "capacity": 20000,
+      "cpuSimMs": 79.60000000149012,
+      "cpuIntegrateOnlyMs": 78.39999999850988,
+      "cpuSnapshotMs": 1.1000000014901161,
+      "gpuDispatchMs": 24.19999999552965,
+      "gpuReadbackMs": 3.399999998509884,
+      "parityMaxDelta": 0,
+      "stateBytes": 1140000
+    }
+  ],
+  "errors": [],
+  "note": "SwiftShader is a CPU implementation of WebGPU. These numbers measure dispatch and readback overhead; they are NOT physical GPU performance and must not be quoted as such."
+}

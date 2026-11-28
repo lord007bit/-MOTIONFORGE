@@ -1,0 +1,22 @@
+Stage 8 — CPU/GPU parity reproducibility
+========================================
+Driver : node tools/parity.mjs  (dev server :5199, fixture gpu-fixtures/particle-parity.html)
+Adapter: google/swiftshader — SOFTWARE (a CPU implementation of WebGPU)
+
+Two independent runs of the full 12-row sweep (3 capacities x 4 step counts) were compared
+row by row on (maxAbsDeltaY, maxAbsDeltaVy).
+
+  rows compared                              : 12
+  bit-identical deltas between the two runs  : 12
+  differing                                  : 0
+
+This is the strongest reproducibility result available here: the *deltas themselves* are
+reproducible to the bit, not merely within a tolerance. It says something precise and
+something limited:
+
+  Says: the fixture kernel and the CPU integrator are deterministic and their disagreement
+        is a fixed property of the arithmetic, not of the machine's scheduling or load.
+        A parity test built on these numbers cannot flake.
+
+  Does not say: anything about throughput, and nothing about a physical adapter. Both runs
+        executed on SwiftShader. FMA rounding on real GPU hardware is unmeasured.

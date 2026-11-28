@@ -1,0 +1,17 @@
+Stage 8 gate — run on the final tree
+date: 2026-10-31T17:44:37.872Z
+
+PASS  typecheck                8.9s  exit 0
+PASS  layer rules              3.5s  186 modules, 330 dependencies cruised
+PASS  unit suites             21.7s  Tests  920 passed (920)
+PASS  e2e suites             177.3s  82 passed (2.9m)
+PASS  gpu suites              52.8s  35 passed (52.1s)
+PASS  production build         4.9s  built in 4.33s
+
+dependency rules defined: 17
+
+Not covered by this script, and checked separately:
+  - P4 reproducibility        node tools/p4-probe.mjs        -> p4-reproducibility.txt
+  - CPU/GPU parity            node tools/parity.mjs          -> parity.json, parity-reproducibility.txt
+  - particles in the app      node tools/probe-particles5.mjs -> app-particles.txt + screenshots
+  - particle persistence      node tools/probe-persistence.mjs -> persistence.txt
