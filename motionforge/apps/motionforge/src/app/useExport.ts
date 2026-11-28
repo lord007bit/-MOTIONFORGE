@@ -1,0 +1,471 @@
+/**
+ * The export queue, as React state.
+ *
+ * ## What this hook owns, and what it refuses to own
+ *
+ * It owns: the capability probe, the `RenderQueue`, the job history that survives a reload, the
+ * runner wiring, and handing finished bytes to the browser's download path.
+ *
+ * It does **not** own: any pixel decision. It builds a `FrameSource` through
+ * `createAppFrameSource` and hands it to `@mf/export`'s runner. If an export is the wrong colour or
+ * the wrong size, the fix belongs in the renderer or the runner, not here.
+ *
+ * ## Three behaviours that are deliberate and look like omissions
+ *
+ * **1. A reload cannot resume an export.** `saveQueue` persists history; a job that was `running`
+ * when the page died is reconciled to `cancelled` with its progress intact. Inventing a "resume"
+ * would mean pretending the encoder's state survived the page, which it cannot. The queue says what
+ * happened rather than what would have been convenient.
+ *
+ * **2. Output bytes are not persisted.** A 4K export is tens of megabytes. `queue-store.ts` keeps the
+ * artifact's name, size and digest; the bytes go straight to a `Blob` and, if the user chooses, to
+ * their disk. A queue restored from a previous session therefore shows "12 MB, sha abc123" and no
+ * download button, which is the truth.
+ *
+ * **3. Capability detection runs once, at mount, and its failure is a state.** If
+ * `VideoEncoder.isConfigSupported` throws, the panel shows the reason and offers no video buttons.
+ * It does not retry in a loop and it does not offer a format that would fail on click — the OQ-5
+ * decision, enforced in the UI rather than in a document.
+ */
+import { createExportArtifactStore } from './export-artifacts.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  RenderQueue,
+  createExportJob,
+  createJobRunner,
+  detectEncodingCapabilities,
+  createCanvasImageEncoder,
+  decodeImageBytes,
+  createVideoDecodeSession,
+  saveQueue,
+  loadQueue,
+  QUEUE_STORAGE_KEY,
+  type EncodingCapabilities,
+  type ExportJob,
+  type ExportKind,
+  type ExportSettings,
+  type ExportVideoCodec,
+  type QueueSnapshot,
+  type QueueStorage,
+} from '@mf/export';
+import type { ProjectDocument } from '@mf/doc';
+import { primaryComposition } from '@mf/doc';
+import { mixdown, type MixdownSource } from './audio-mixdown.js';
+import type { ImagePixelSource } from '@mf/eval';
+import type { RendererClient } from '../renderer/RendererClient.js';
+import { createAppFrameSource, type ExportRuntimeOptions } from './export-runtime.js';
+
+/** The request shape the panel emits: an intent, not a full settings object. */
+export interface ExportRequest {
+  readonly kind: ExportKind;
+  readonly videoCodec?: ExportVideoCodec;
+  readonly withAudio: boolean;
+  readonly scale: number;
+}
+
+export interface ExportController {
+  readonly capabilities: EncodingCapabilities | null;
+  readonly capabilitiesError: string | null;
+  readonly jobs: readonly ExportJob[];
+  readonly activeJobId: string | null;
+  readonly enqueue: (request: ExportRequest) => void;
+  readonly cancel: (jobId: string) => void;
+  readonly download: (jobId: string, fileName: string) => void;
+  readonly clearFinished: () => void;
+  /** Why the queue could not be restored, when it could not. Shown once, then dismissed. */
+  readonly restoreNotice: string | null;
+  readonly dismissRestoreNotice: () => void;
+}
+
+/**
+ * `localStorage` behind the narrow `QueueStorage` interface.
+ *
+ * Wrapped rather than passed directly for two reasons: `localStorage` throws on access in a
+ * partitioned iframe (the app's own preview runs in one), and a throw inside a queue callback would
+ * abort an export that is otherwise fine. Every failure degrades to "this session only".
+ */
+function safeStorage(): QueueStorage {
+  const memory = new Map<string, string>();
+  const usable = (): boolean => {
+    try {
+      const probe = '__mf_probe__';
+      window.localStorage.setItem(probe, probe);
+      window.localStorage.removeItem(probe);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const available = typeof window !== 'undefined' && usable();
+  return {
+    getItem: (key) => {
+      try {
+        return available ? window.localStorage.getItem(key) : (memory.get(key) ?? null);
+      } catch {
+        return memory.get(key) ?? null;
+      }
+    },
+    setItem: (key, value) => {
+      try {
+        if (available) window.localStorage.setItem(key, value);
+        else memory.set(key, value);
+      } catch {
+        memory.set(key, value);
+      }
+    },
+    removeItem: (key) => {
+      try {
+        if (available) window.localStorage.removeItem(key);
+        memory.delete(key);
+      } catch {
+        memory.delete(key);
+      }
+    },
+  };
+}
+
+export interface UseExportOptions {
+  readonly project: ProjectDocument | null;
+  /** The worker client. `null` until the preview has attached and the device exists. */
+  readonly renderer: RendererClient | null;
+  readonly imagePixels: ImagePixelSource;
+  readonly textUnavailable: ReadonlyMap<string, string> | undefined;
+  readonly onNotice?: (tone: 'info' | 'success' | 'warning' | 'error', message: string) => void;
+  /**
+   * Decoded audio, for a video export that asked for a soundtrack.
+   *
+   * A function rather than a map because the decode happens lazily and may change between enqueue
+   * and run; reading it at run time keeps the export honest about what was available then.
+   */
+  readonly audioSources?: () => ReadonlyMap<string, MixdownSource>;
+  /**
+   * Renders 3D layers for export.
+   *
+   * Optional so the hook stays usable in tests that only exercise stills and video of 2-D content.
+   * When absent, an export still **reports** every 3D layer as skipped — the honest outcome — but
+   * when present the layers are rendered and the file contains them.
+   */
+  readonly render3d?: ExportRuntimeOptions['render3d'];
+}
+
+export function useExport(options: UseExportOptions): ExportController {
+  const { project, renderer, imagePixels, textUnavailable, onNotice, audioSources, render3d } = options;
+
+  const [capabilities, setCapabilities] = useState<EncodingCapabilities | null>(null);
+  const [capabilitiesError, setCapabilitiesError] = useState<string | null>(null);
+  const [snapshot, setSnapshot] = useState<QueueSnapshot>({ jobs: [], activeId: null, pendingCount: 0 });
+  const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
+
+  /**
+   * The queue and the artifact bytes, both in refs.
+   *
+   * The bytes cannot live in React state: a React state update that carried a `Uint8Array` of tens
+   * of megabytes would be re-created on every render and compared by reference, and the queue
+   * re-renders on every progress tick. A `Map` in a ref is the right home for binary output that
+   * only the download button reads.
+   */
+  /**
+   * The notice callback, reachable from the runner — which is constructed once, in an effect with no
+   * dependencies. Passing the callback directly would capture the first render's closure and report
+   * through a stale store.
+   */
+  const onNoticeRef = useRef(onNotice);
+  onNoticeRef.current = onNotice;
+
+  const queueRef = useRef<RenderQueue | null>(null);
+  const bytesRef = useRef(createExportArtifactStore());
+  const storageRef = useRef<QueueStorage | null>(null);
+
+  /** Latest props, read at job-run time rather than captured at enqueue time. */
+  const liveRef = useRef({ project, renderer, imagePixels, textUnavailable, audioSources });
+  liveRef.current = { project, renderer, imagePixels, textUnavailable, audioSources };
+
+  // ---- capability probe -----------------------------------------------------------------------
+  useEffect(() => {
+    let cancelled = false;
+    void detectEncodingCapabilities({ width: 1920, height: 1080 })
+      .then((caps) => {
+        if (cancelled) return;
+        setCapabilities(caps);
+        setCapabilitiesError(null);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        /**
+         * `isConfigSupported` throws in some browsers rather than resolving `supported: false`, and
+         * the throw is often about a *particular* configuration. Reporting it as "capabilities
+         * could not be determined" is honest; falling back to "assume VP9 works" is not, because
+         * the panel would then offer a button whose failure the user would read as a bug in export.
+         */
+        setCapabilities(null);
+        setCapabilitiesError(error instanceof Error ? error.message : String(error));
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  // ---- queue construction ---------------------------------------------------------------------
+  useEffect(() => {
+    const storage = safeStorage();
+    storageRef.current = storage;
+
+    /**
+     * The runner is built once and reads `liveRef`, so a job always renders the document as it is
+     * *when the job runs*. Reading it at enqueue time would export a stale document if the user kept
+     * editing while the job sat in the queue — and the queue is serial, so that window is real.
+     */
+    const runner = createJobRunner({
+      createSource: async (settings) => {
+        const { project: current, renderer: client, imagePixels: pixels, textUnavailable: missing } = liveRef.current;
+        if (!current) throw new Error('no project is open, so there is nothing to export');
+        if (!client) throw new Error('the renderer is not ready yet; the first preview frame initialises it');
+        return createAppFrameSource(current, {
+          renderer: client,
+          compositionId: settings.compositionId,
+          scale: settings.scale,
+          startFrame: settings.startFrame,
+          frameCount: settings.kind === 'still' ? 1 : settings.frameCount,
+          imagePixels: pixels,
+          ...(missing === undefined ? {} : { textUnavailable: missing }),
+          ...(render3d === undefined ? {} : { render3d }),
+        });
+      },
+      /**
+       * The audio bed for a video export.
+       *
+       * The runner distinguishes three cases and this function must respect the difference:
+       * `null` means the composition genuinely has no audio (a video-only export was always going
+       * to be video-only), whereas a *failure* to produce a requested bed must throw, so the job
+       * fails rather than silently shipping a silent file labelled "+ audio". Returning an empty
+       * bed here would be the dishonest middle ground.
+       */
+      resolveAudio: async (_settings, source) => {
+        const { project: current, audioSources: readSources } = liveRef.current;
+        if (!current) throw new Error('no project is open, so there is no audio to mix');
+        const clips = (current.audio?.clips ?? []).map((clip) => ({
+          assetId: clip.assetId,
+          startFrame: clip.startFrame,
+          gain: clip.gain,
+          muted: clip.muted,
+        }));
+        if (clips.length === 0) return null;
+        const sources = readSources?.() ?? new Map<string, MixdownSource>();
+        /**
+         * 48 kHz stereo: what the browser's Opus encoder is configured for everywhere else in this
+         * build. Asking for the source's own rate would mean a resample per clip and a muxer whose
+         * declared rate depends on which file happened to be placed first.
+         */
+        const mixed = mixdown({
+          clips,
+          sources,
+          fps: source.fps,
+          frameCount: source.frameCount,
+          sampleRate: 48_000,
+          channels: 2,
+        });
+        if (mixed.frames === 0) return null;
+        if (mixed.skipped.length > 0) {
+          onNoticeRef.current?.(
+            'warning',
+            `${String(mixed.skipped.length)} audio clip${mixed.skipped.length === 1 ? '' : 's'} could not be included in the export.`,
+          );
+        }
+        return { samples: mixed.samples, sampleRate: 48_000, channels: 2 };
+      },
+      imageEncoder: createCanvasImageEncoder(),
+      decodeImage: decodeImageBytes,
+      createVideoDecoder: createVideoDecodeSession,
+      rendererName: 'app render worker (WebGPU)',
+    });
+
+    const queue = new RenderQueue({
+      runner,
+      /**
+       * Produced files are retained up to the owner-approved 128 MiB cap, until cleared.
+       *
+       * In memory rather than in the byte store on purpose: an export is a transient artifact and
+       * writing a 200 MB file into the project's storage would compete with the autosave for quota
+       * and make a backup enormous. The consequence — a reload loses the bytes, not the history — is
+       * stated in the queue and in the download handler.
+       */
+      onFile: (jobId, file) => { bytesRef.current.append(jobId, file); },
+      onChange: (next) => {
+        setSnapshot(next);
+        /**
+         * Persisted on every change rather than on a timer.
+         *
+         * A progress tick is the only thing that moves during a long export, so a debounce would
+         * lose exactly the record that makes a crashed export diagnosable. The write is a few
+         * hundred bytes of JSON into `localStorage`.
+         */
+        const store = storageRef.current;
+        if (store) {
+          try {
+            saveQueue(store, queue.runIdentifier, next.jobs, Date.now());
+          } catch {
+            /* A full or blocked store loses history, not the export. */
+          }
+        }
+      },
+    });
+    queueRef.current = queue;
+
+    // ---- restore the previous session's history ------------------------------------------------
+    const loaded = loadQueue(storage);
+    if (!loaded.ok) {
+      setRestoreNotice(loaded.reason);
+    } else if (loaded.jobs.length > 0) {
+      /**
+       * Jobs left `running` by a closed page become `cancelled`, and the wording says why. They are
+       * seeded into the queue so the list is continuous across a reload; they are terminal, so the
+       * queue never tries to run them.
+       */
+      const reconciled = RenderQueue.reconcileAbandoned(loaded.jobs, Date.now());
+      const abandoned = reconciled.filter((job, i) => job.state !== loaded.jobs[i]!.state).length;
+      queue.seed(reconciled);
+      if (abandoned > 0) {
+        setRestoreNotice(
+          `${String(abandoned)} export${abandoned === 1 ? ' was' : 's were'} interrupted when this page was last closed and cannot be resumed. Export again to produce the file.`,
+        );
+      }
+    }
+
+    return () => {
+      /**
+       * On unmount every in-flight job is cancelled rather than abandoned: the worker is about to be
+       * torn down, and a job left `running` would be persisted as running and reported as abandoned
+       * on the next load. Cancelling records what actually happened.
+       */
+      queue.cancelAll();
+      queueRef.current = null;
+    };
+  }, []);
+
+  // ---- enqueue ---------------------------------------------------------------------------------
+  const enqueue = useCallback(
+    (request: ExportRequest) => {
+      const { project: current } = liveRef.current;
+      const queue = queueRef.current;
+      if (!current || !queue) return;
+      const composition = primaryComposition(current);
+      if (!composition) {
+        onNotice?.('error', 'This project has no composition to export.');
+        return;
+      }
+      const fps = composition.settings.fpsNumerator / composition.settings.fpsDenominator;
+      void fps;
+
+      const settings: ExportSettings = {
+        kind: request.kind,
+        format: request.kind === 'video' ? 'webm' : 'png',
+        compositionId: composition.id as string,
+        scale: request.scale,
+        startFrame: 0,
+        frameCount: composition.settings.durationFrames,
+        ...(request.kind === 'video' && request.videoCodec ? { videoCodec: request.videoCodec as 'vp8' | 'vp9' | 'av1' } : {}),
+        /**
+         * `'opus'` when the operator asked for a soundtrack, `null` when they did not.
+         *
+         * `null` is a *choice*, not a missing value: the runner distinguishes "video only" from
+         * "audio requested but unavailable" by this field. Offering a "+ audio" button and then
+         * quietly dropping the flag — which the first version of this hook did — produces exactly
+         * the file OQ-5 forbids: a silent video the operator believes has sound. If the composition
+         * turns out to have no clips, `resolveAudio` returns `null` and the job **fails** with a
+         * sentence saying so.
+         */
+        ...(request.kind === 'video' ? { audioCodec: request.withAudio ? ('opus' as const) : null } : {}),
+      };
+
+      const job = createExportJob(`job-${String(Date.now())}-${String(Math.random()).slice(2, 8)}`, settings, Date.now());
+      void queue.enqueue(job).then((finished) => {
+        if (finished.state === 'succeeded') {
+          onNotice?.('success', `${request.kind === 'video' ? 'Video' : request.kind === 'still' ? 'Still' : 'Sequence'} export finished.`);
+        } else if (finished.state === 'failed') {
+          onNotice?.('error', `Export failed: ${finished.failure?.message ?? 'unknown reason'}`);
+        }
+      });
+    },
+    [onNotice],
+  );
+
+  const cancel = useCallback((jobId: string) => {
+    queueRef.current?.cancel(jobId);
+  }, []);
+
+  /**
+   * Hand a finished artifact to the browser.
+   *
+   * The bytes are fetched by re-running nothing: the artifact was kept in `bytesRef` when the job
+   * succeeded. If it is absent — the usual case after a reload, because bytes are not persisted —
+   * the caller is told to export again rather than being given a broken download.
+   */
+  const download = useCallback(
+    (jobId: string, fileName: string) => {
+      const held = bytesRef.current.get(jobId);
+      if (!held) {
+        onNotice?.(
+          'warning',
+          'Those export bytes are no longer in memory — they are not saved between sessions. Export again to produce the file.',
+        );
+        return;
+      }
+      /**
+       * A sequence is saved as N downloads, staggered.
+       *
+       * There is no ZIP writer in this build, and adding one to hide the fact that an image
+       * sequence is a directory's worth of files would be a feature with its own correctness
+       * burden. Staggering matters: a browser that receives twenty `click()` calls in one task
+       * drops most of them, so each save is its own task.
+       */
+      held.files.forEach((file, index) => {
+        const target = held.files.length === 1 ? fileName : file.fileName;
+        window.setTimeout(() => {
+          const blob = new Blob([file.bytes as unknown as BlobPart], { type: file.mimeType });
+          const url = URL.createObjectURL(blob);
+          const anchor = document.createElement('a');
+          anchor.href = url;
+          anchor.download = target;
+          anchor.rel = 'noopener';
+          document.body.append(anchor);
+          anchor.click();
+          anchor.remove();
+          /**
+           * Revoked on a delay rather than immediately: revoking synchronously cancels the download
+           * in some browsers, and never revoking pins the whole file in memory for the tab's life.
+           */
+          setTimeout(() => { URL.revokeObjectURL(url); }, 10_000);
+        }, index * 120);
+      });
+    },
+    [onNotice],
+  );
+
+  const clearFinished = useCallback(() => {
+    const queue = queueRef.current;
+    if (!queue) return;
+    const finished = queue.snapshot().jobs.filter((j) => j.state !== 'running' && j.state !== 'queued');
+    for (const job of finished) {
+      queue.remove(job.id);
+      bytesRef.current.delete(job.id);
+    }
+    const store = storageRef.current;
+    if (store) {
+      if (queue.snapshot().jobs.length === 0) store.removeItem(QUEUE_STORAGE_KEY);
+    }
+  }, []);
+
+  return useMemo(
+    () => ({
+      capabilities,
+      capabilitiesError,
+      jobs: snapshot.jobs,
+      activeJobId: snapshot.activeId,
+      enqueue,
+      cancel,
+      download,
+      clearFinished,
+      restoreNotice,
+      dismissRestoreNotice: () => { setRestoreNotice(null); },
+    }),
+    [capabilities, capabilitiesError, snapshot, enqueue, cancel, download, clearFinished, restoreNotice],
+  );
+}

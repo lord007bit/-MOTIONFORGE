@@ -1,0 +1,80 @@
+.topBar {
+  display: flex;
+  align-items: center;
+  gap: var(--mf-space-3);
+  height: var(--mf-topbar-h);
+  padding: 0 var(--mf-space-3);
+  background: var(--mf-surface-1);
+  border-bottom: 1px solid var(--mf-border);
+  position: relative;
+  z-index: 40;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--mf-space-2);
+  padding-right: var(--mf-space-3);
+  border-right: 1px solid var(--mf-border);
+  height: 100%;
+  flex: 0 0 auto;
+}
+.mark { width: 18px; height: 18px; flex: 0 0 auto; }
+.wordmark {
+  font-size: var(--mf-font-size-sm);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mf-text-primary);
+  white-space: nowrap;
+}
+
+.menus { display: flex; align-items: center; gap: var(--mf-space-0); flex: 0 0 auto; }
+
+.projectBlock {
+  display: flex;
+  align-items: center;
+  gap: var(--mf-space-2);
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.projectName {
+  font-size: var(--mf-font-size-md);
+  font-weight: 500;
+  color: var(--mf-text-primary);
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dirtyMark { color: var(--mf-warning); font-size: var(--mf-font-size-md); line-height: 1; }
+.compMeta {
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  /* The format summary is the least load-bearing thing in the bar. It is also the widest, so it is
+     the first thing that yields when the window cannot hold the whole bar — clipping the project
+     name or pushing the actions off-screen would both be worse. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+/*
+ * The bar must never be the reason the page scrolls sideways.
+ *
+ * Measured at 900×700: the brand, four menus, the project block and five icon actions summed to
+ * 903 px, so the document grew 3 px wider than the viewport and the whole shell inherited a
+ * horizontal scrollbar. `min-width: 0` here plus `overflow: hidden` on the bar means the fixed
+ * children keep their sizes and the flexible ones give way instead.
+ */
+@media (max-width: 1100px) {
+  .wordmark { display: none; }
+}
+.actions { display: flex; align-items: center; gap: var(--mf-space-1); flex: 0 0 auto; }
+.saveState { font-size: var(--mf-font-size-xs); color: var(--mf-text-tertiary); white-space: nowrap; min-width: 8ch; text-align: right; }
+.saveState[data-dirty='true'] { color: var(--mf-warning-text); }

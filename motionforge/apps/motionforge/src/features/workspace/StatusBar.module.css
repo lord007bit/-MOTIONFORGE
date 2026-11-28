@@ -1,0 +1,19 @@
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mf-space-4);
+  height: var(--mf-statusbar-h);
+  padding: 0 var(--mf-space-3);
+  background: var(--mf-surface-1);
+  border-top: 1px solid var(--mf-border);
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-secondary);
+  overflow: hidden;
+}
+.left, .right { display: flex; align-items: center; gap: var(--mf-space-4); min-width: 0; }
+.left { overflow: hidden; }
+
+.bar :global(.mf-status-item) { display: inline-flex; align-items: center; gap: var(--mf-space-2); white-space: nowrap; }
+.bar :global(.mf-status-label) { color: var(--mf-text-tertiary); }
+.bar :global(.mf-status-value) { color: var(--mf-text-secondary); font-variant-numeric: tabular-nums; }

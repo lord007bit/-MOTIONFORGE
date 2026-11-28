@@ -1,0 +1,258 @@
+/* The application frame: a CSS grid with three dockable regions around a
+   central work area. Sizes are token-driven; collapsing a region sets its
+   track to zero and hides its panel, without remounting the centre. */
+.shell {
+  display: grid;
+  grid-template-rows: var(--mf-topbar-h) minmax(0, 1fr) var(--mf-statusbar-h);
+  height: 100%;
+  width: 100%;
+  /* The shell is the outermost layout box. Nothing inside it is allowed to make the page scroll
+     sideways: every region clips its own overflow and the columns are declared with `minmax(0,…)`,
+     so a too-wide child shows up as a clipped child — which the dock tests would catch — rather than
+     as a horizontal scrollbar the tests never look for. */
+  min-width: 0;
+  overflow: hidden;
+  background: var(--mf-surface-0);
+}
+
+.body {
+  display: grid;
+  /**
+   * Five columns, three rows, with the two splitters as their own tracks.
+   *
+   * Splitters are tracks rather than absolutely-positioned overlays: an overlay sits on top of the
+   * pane it separates and steals its edge pixels, which is how a 1 px handle ends up eating clicks
+   * meant for the panel beside it. A track costs 1 px of layout and still gets a 5 px hit area from
+   * the handle's own negative margins.
+   *
+   * Placement is explicit rather than by `grid-template-areas` because the bottom dock must span
+   * *under* the left dock and the centre but *not* under the right dock — the inspector runs the
+   * full height. That shape is easy to state as line numbers and easy to get wrong as an ASCII map.
+   */
+  grid-template-columns:
+    var(--mf-toolstrip-w)
+    var(--left-w)
+    var(--left-split)
+    minmax(0, 1fr)
+    var(--right-split)
+    var(--right-w);
+  grid-template-rows: minmax(0, 1fr) var(--bottom-split) var(--bottom-h);
+  gap: 0;
+  min-height: 0;
+  background: var(--mf-border-subtle);
+  padding: 1px;
+}
+.body[data-left='collapsed'] { --left-w: 0px; --left-split: 0px; }
+.body[data-right='collapsed'] { --right-w: 0px; --right-split: 0px; }
+.body[data-bottom='collapsed'] { --bottom-h: 0px; --bottom-split: 0px; }
+.body { --left-w: 244px; --right-w: 300px; --bottom-h: 300px; --left-split: 1px; --right-split: 1px; --bottom-split: 1px; }
+
+.railArea { grid-column: 1; grid-row: 1 / 4; background: var(--mf-surface-1); min-height: 0; overflow: hidden; }
+.leftArea { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+.centerArea { position: relative; grid-column: 4; grid-row: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--mf-surface-0); overflow: hidden; }
+.rightArea { grid-column: 6; grid-row: 1 / 4; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.bottomArea { grid-column: 2 / 5; grid-row: 3; min-width: 0; min-height: 0; display: flex; overflow: hidden; }
+
+/*
+ * Splitter positions. Each collapses to zero width/height with its dock.
+ *
+ * Each wrapper must be a flex container that stretches its child. The vertical wrappers are only
+ * 1 px wide — the grid track — and a plain block wrapper gave the `width: 1px` handle a height of 0,
+ * so the handle was present, focusable, announced with a correct value range, and **one pixel tall**:
+ * unhittable by pointer and invisible to the eye. Measured at 1600×1000 the right handle was
+ * `1 × 0`. Stretching is what makes the track width the handle's width and the row height its height.
+ */
+.leftSplit, .rightSplit, .bottomSplit { display: flex; }
+.leftSplit { grid-column: 3; grid-row: 1; }
+.rightSplit { grid-column: 5; grid-row: 1 / 4; }
+.bottomSplit { grid-column: 2 / 5; grid-row: 2; }
+.leftSplit > *, .rightSplit > *, .bottomSplit > * { flex: 1 1 auto; min-width: 0; min-height: 0; }
+.leftSplit[hidden], .rightSplit[hidden], .bottomSplit[hidden] { display: none; }
+
+/* Both panes live in the grid at once; one is `hidden`. The hidden pane keeps its React subtree
+   mounted so the render worker it owns survives a stage switch — see the comment at the
+   `center-stack` element in App.tsx (defect C-6). */
+.centerStack { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.centerPane { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.centerPane[hidden] { display: none; }
+
+
+.collapsedNote {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--mf-text-tertiary);
+  font-size: var(--mf-font-size-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+}
+
+/**
+ * Narrower windows: the docks give up width before the viewport does.
+ *
+ * These are *defaults* for a layout the user has not touched. Once the layout is dragged and
+ * persisted, the hook's stored values win, because the inline custom properties override these.
+ * A user who sized their inspector on a 27-inch monitor and then resized the window gets their
+ * choices re-clamped by `useWorkspaceLayout`'s resize handler, not silently reset here.
+ */
+@media (max-width: 1180px) {
+  .body { --left-w: 208px; --right-w: 268px; }
+}
+
+/**
+ * Below 960 px the docks become **drawers**, not deletions.
+ *
+ * What used to happen here was `display: none` on both docks. The rail kept its five buttons and
+ * clicking them did nothing, because the thing they control had been removed from the layout — the
+ * application had no inspector at all at 900×700, which is a small laptop with browser chrome, not
+ * a phone. WCAG 2.2 SC 1.4.10 also requires content not to be lost at 400 % zoom, and a 900 px
+ * window at 200 % zoom is 450 CSS px: a size this product must survive.
+ *
+ * The drawer model: both docks overlay the centre, opened by the rail, closed with Escape or a
+ * click on the scrim. The centre stays full width so the viewport never becomes unusable, and the
+ * bottom dock keeps its row because a timeline is still worth having at this size.
+ */
+@media (max-width: 960px) {
+  .body {
+    grid-template-columns: var(--mf-toolstrip-w) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) var(--bottom-split) var(--bottom-h);
+    --left-w: 276px;
+    --right-w: 320px;
+    position: relative;
+  }
+  .railArea { grid-column: 1; grid-row: 1 / 4; }
+  .centerArea { grid-column: 2; grid-row: 1; }
+  .bottomArea { grid-column: 2; grid-row: 3; }
+  .leftSplit, .rightSplit, .bottomSplit { display: none; }
+  .leftArea,
+  .rightArea {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 20;
+    background: var(--mf-surface-2);
+    box-shadow: var(--mf-shadow-overlay);
+    /* The drawer is allowed to be wider than its grid track, since it no longer takes one. */
+    width: min(var(--right-w), 82vw);
+  }
+  .leftArea { left: var(--mf-toolstrip-w); }
+  .rightArea { right: 0; }
+  .leftArea[data-open='false'],
+  .rightArea[data-open='false'] { display: none; }
+}
+
+/*
+ * The scrim: a real button, not a decorative div.
+ *
+ * It is the drawer's dismissal affordance for pointer users and it carries an accessible name for
+ * screen readers ("Close panel"). It sits above the centre but below both docks, so a click on the
+ * drawer itself never reaches it. `background: none` plus a subtle tint rather than a heavy
+ * backdrop: the artboard should stay visible behind the drawer, because the reason the drawer is
+ * open is usually to change something the artboard shows.
+ */
+.drawerScrim {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  padding: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.32);
+  cursor: pointer;
+}
+.drawerScrim:focus-visible {
+  outline: 2px solid var(--mf-focus-ring);
+  outline-offset: -2px;
+}
+
+/**
+ * Timeline above, graph below.
+ *
+ * They share the bottom dock and the playhead: the graph is a second view of the same tracks, so
+ * splitting them into separate docks would make the playhead mean two things.
+ *
+ * ## The clipping this replaces
+ *
+ * The graph used to be `height: clamp(220px, 38vh, 460px)` — an absolute height measured against
+ * the *window*, inside a dock whose height was a different absolute number (`340px`) with
+ * `overflow: hidden`. At 1000 px window height that is 380 px of graph plus the timeline's share in
+ * a 340 px dock: **476 px of content in 340 px**, so 136 px of the graph canvas was cut off with no
+ * scrollbar and no indication. The numbers happened to be close enough to look almost right on one
+ * screen size, which is why it survived several stages.
+ *
+ * The dock is now a grid with two rows — a flexible timeline and a `--graph-h` graph — so the two
+ * shares always sum to the dock, and the graph height is set by the user's drag rather than by a
+ * viewport guess.
+ */
+.bottomStack {
+  display: grid;
+  /* Timeline, then the 1 px seam, then the graph. Sizes are shares of the dock, so the three
+     always sum to it and nothing can be clipped by a height that was measured against the window. */
+  grid-template-rows: minmax(96px, 1fr) 1px minmax(140px, var(--graph-h));
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+/* Graph collapsed: the timeline takes the whole dock. */
+.bottomStack[data-graph='closed'] { grid-template-rows: minmax(0, 1fr); }
+.bottomStack > * { min-height: 0; overflow: hidden; }
+.graphSplit { position: relative; z-index: 2; }
+
+/* ------------------------------------------------------------------ *
+ * The notice toast
+ *
+ * It is an overlay that sits over the inspector, so it must never take a
+ * pointer event meant for the panel underneath: a 380px card parked over the
+ * right-hand column made every control behind it unclickable for as long as a
+ * notice was on screen. `pointer-events: none` on the container and `auto` on
+ * the dismiss button keeps the toast visible without sealing off the panel.
+ * ------------------------------------------------------------------ */
+.notice {
+  /**
+   * Anchored to the **bottom of the centre column**, not to the window's right edge.
+   *
+   * It used to be `position: fixed; right: 16px`, which parks a 380 px card directly on top of the
+   * inspector — the audit's §3.15. `pointer-events: none` kept the controls clickable but did
+   * nothing about legibility: the message covered the panel a user was reading, and four notices
+   * stacked upward over the timeline. Anchoring inside the centre column means a notice never
+   * covers the inspector, never covers the timeline, and cannot stack past the top of the viewport
+   * because the column scrolls.
+   */
+  position: absolute;
+  right: var(--mf-space-4);
+  bottom: var(--mf-space-4);
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mf-space-3);
+  max-width: min(380px, calc(100% - var(--mf-space-6)));
+  padding: var(--mf-space-3);
+  border-radius: var(--mf-radius-md);
+  border: 1px solid var(--mf-border-strong);
+  background: var(--mf-surface-3);
+  box-shadow: var(--mf-shadow-overlay);
+  font-size: var(--mf-font-size-sm);
+  /* Still not a pointer target except for its own dismiss button: a notice must never make the
+     canvas underneath un-clickable. */
+  pointer-events: none;
+}
+.noticeDismiss { pointer-events: auto; }
+.notice[data-tone='error'] { border-left: 3px solid var(--mf-danger); }
+.notice[data-tone='success'] { border-left: 3px solid var(--mf-success); }
+.notice[data-tone='warning'] { border-left: 3px solid var(--mf-warning); }
+.notice[data-tone='info'] { border-left: 3px solid var(--mf-accent); }
+.noticeBody { min-width: 0; }
+.noticeMessage { color: var(--mf-text-primary); font-weight: 500; }
+.noticeDetail { color: var(--mf-text-tertiary); margin-top: 2px; white-space: pre-wrap; }
+.noticeDismiss { width: 20px; height: 20px; flex: 0 0 auto; }
+
+/* Zoom/short windows: dock heights must not force focus to scroll the fixed shell.
+   Keep the composition region and menu onscreen; scroll the dock's own contents. */
+@media (max-height: 600px) {
+  .body { grid-template-rows: minmax(0, 1fr) var(--bottom-split) min(var(--bottom-h), 45%); }
+  .bottomArea { overflow: auto; }
+  .bottomStack { min-height: 260px; }
+  .railArea { overflow-y: auto; }
+}
+.bottomStack > :last-child { overflow: auto; }

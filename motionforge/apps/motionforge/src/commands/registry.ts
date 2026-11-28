@@ -1,0 +1,98 @@
+/**
+ * The application's command surface: every user-invokable action with one id,
+ * one label, one shortcut and one implementation. Menu items, toolbar buttons
+ * and the keyboard layer all read from this list, so a command cannot exist in
+ * one place and be missing in another.
+ */
+export type AppCommandId =
+  | 'project.new'
+  | 'project.open'
+  | 'project.save'
+  | 'project.rename'
+  | 'project.close'
+  | 'project.library'
+  | 'theme.toggle'
+  | 'view.toggleLeft'
+  | 'view.toggleRight'
+  | 'view.toggleBottom'
+  | 'view.toggleGraph'
+  | 'view.resetLayout'
+  | 'help.shortcuts'
+  | 'help.about'
+  | 'edit.undo'
+  | 'edit.redo'
+  | 'layer.toggleVisibility'
+  /**
+   * Place a stored asset as a layer. Carried in the command union so the media panel
+   * does not edit the document itself; `hidden` because it needs an argument (which
+   * asset) and therefore has no keyboard shortcut.
+   */
+  | 'media.placeAsset'
+  /**
+   * Stage 6. Creating a graph *for the selected layer* is a document edit, so it
+   * belongs in the same closed union as every other edit — not in a click handler.
+   * Both are hidden: they act on the selection and have no meaningful chord.
+   */
+  | 'graph.createForLayer'
+  | 'graph.detachFromLayer';
+
+export interface AppCommand {
+  readonly id: AppCommandId;
+  readonly label: string;
+  /** Display chord. `Mod` means Cmd on macOS and Ctrl elsewhere. */
+  readonly chord?: string;
+  readonly group: 'Project' | 'Edit' | 'View' | 'Help';
+  readonly description?: string;
+  readonly enabled?: (ctx: { readonly hasProject: boolean; readonly dirty: boolean }) => boolean;
+  /** Hidden commands work from the keyboard but appear in no menu. */
+  readonly hidden?: boolean;
+}
+
+export const APP_COMMANDS: readonly AppCommand[] = Object.freeze([
+  { id: 'project.new', label: 'New project', chord: 'Mod+N', group: 'Project' },
+  { id: 'project.open', label: 'Open project…', chord: 'Mod+O', group: 'Project' },
+  { id: 'project.save', label: 'Save project', chord: 'Mod+S', group: 'Project', enabled: (c) => c.hasProject },
+  { id: 'project.rename', label: 'Rename project…', chord: 'F2', group: 'Project', enabled: (c) => c.hasProject },
+  { id: 'project.library', label: 'Project library', chord: 'Mod+Shift+O', group: 'Project' },
+  { id: 'project.close', label: 'Close project', chord: 'Mod+W', group: 'Project', enabled: (c) => c.hasProject },
+  { id: 'view.toggleLeft', label: 'Toggle left panels', chord: 'Mod+1', group: 'View' },
+  { id: 'view.toggleRight', label: 'Toggle right panels', chord: 'Mod+2', group: 'View' },
+  { id: 'view.toggleBottom', label: 'Toggle bottom panel', chord: 'Mod+3', group: 'View' },
+  { id: 'view.toggleGraph', label: 'Toggle graph editor', chord: 'Mod+4', group: 'View' },
+  { id: 'view.resetLayout', label: 'Reset panel layout', group: 'View' },
+  { id: 'edit.undo', label: 'Undo', chord: 'Mod+Z', group: 'Edit', enabled: (c) => c.hasProject },
+  { id: 'edit.redo', label: 'Redo', chord: 'Mod+Shift+Z', group: 'Edit', enabled: (c) => c.hasProject },
+  { id: 'media.placeAsset', label: 'Place image', group: 'Project', hidden: true },
+  { id: 'layer.toggleVisibility', label: 'Toggle layer visibility', group: 'Edit', enabled: (c) => c.hasProject, hidden: true },
+  { id: 'graph.createForLayer', label: 'Add node graph to layer', group: 'Edit', enabled: (c) => c.hasProject, hidden: true },
+  { id: 'graph.detachFromLayer', label: 'Remove node graph from layer', group: 'Edit', enabled: (c) => c.hasProject, hidden: true },
+  { id: 'theme.toggle', label: 'Toggle theme', chord: 'Mod+Shift+L', group: 'View' },
+  { id: 'help.shortcuts', label: 'Keyboard shortcuts', chord: 'Shift+?', group: 'Help' },
+  { id: 'help.about', label: 'About MOTIONFORGE', group: 'Help' },
+]);
+
+export const commandById = (id: AppCommandId): AppCommand | undefined =>
+  APP_COMMANDS.find((c) => c.id === id);
+
+/** Platform-aware chord rendering for display only. */
+export function formatChord(chord: string): string {
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+  return chord
+    .replace('Mod', isMac ? '⌘' : 'Ctrl')
+    .replace('Shift', isMac ? '⇧' : 'Shift')
+    .replace('Alt', isMac ? '⌥' : 'Alt')
+    .replace('+', isMac ? '' : '+');
+}
+
+/** Normalise a keyboard event to the chord grammar used above. */
+export function eventToChord(event: KeyboardEvent): string | null {
+  const key = event.key;
+  if (key === 'Control' || key === 'Shift' || key === 'Alt' || key === 'Meta') return null;
+  const parts: string[] = [];
+  if (event.metaKey || event.ctrlKey) parts.push('Mod');
+  if (event.shiftKey) parts.push('Shift');
+  if (event.altKey) parts.push('Alt');
+  const named = key.length === 1 ? key.toUpperCase() : key;
+  parts.push(named);
+  return parts.join('+');
+}

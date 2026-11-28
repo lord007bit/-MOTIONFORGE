@@ -1,0 +1,512 @@
+/* Node graph editor.
+   Same instrument-panel language as the timeline: hairlines, tabular figures, colour
+   used to encode *meaning* (port type, category, diagnostic severity) rather than
+   decoration. Nothing here is a generic diagramming theme. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--mf-surface-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--mf-border-subtle);
+  background: var(--mf-surface-2);
+  flex: 0 0 auto;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--mf-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mf-text-secondary);
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.stat {
+  font-family: var(--mf-font-mono);
+  font-size: 10px;
+  color: var(--mf-text-tertiary);
+  white-space: nowrap;
+}
+
+.statBad {
+  color: var(--mf-danger, #e2564a);
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* ---------------------------------------------------------------- canvas */
+
+.canvasWrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  background:
+    /* Dot grid: drawn with gradients so panning does not rerender React. */
+    radial-gradient(circle at 1px 1px, var(--mf-border) 1px, transparent 0) 0 0 / 24px 24px,
+    var(--mf-surface-1);
+  touch-action: none;
+  cursor: default;
+}
+
+.canvasWrap[data-panning='true'] {
+  cursor: grabbing;
+}
+
+.world {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  /* Wires are drawn in SVG under the nodes. */
+}
+
+.wires {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.wire {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.wireImage {
+  stroke: var(--mf-port-image);
+}
+
+.wireNumber {
+  stroke: var(--mf-port-number);
+  stroke-dasharray: 4 3;
+}
+
+.wireSelected {
+  stroke: var(--mf-accent, #4b8ef0);
+  stroke-width: 3;
+}
+
+.wirePending {
+  stroke: var(--mf-accent, #4b8ef0);
+  stroke-dasharray: 4 4;
+  opacity: 0.9;
+}
+
+.wireHit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------- nodes */
+
+.node {
+  position: absolute;
+  width: 176px;
+  border: 1px solid var(--mf-border);
+  border-radius: 4px;
+  background: var(--mf-surface-2);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  font-size: 11px;
+  user-select: none;
+  /* The whole node is a hit target for dragging, but the label and ports stop
+     propagation so a click on a port never starts a node drag. */
+}
+
+.nodeSelected {
+  border-color: var(--mf-accent, #4b8ef0);
+  box-shadow: 0 0 0 1px var(--mf-accent, #4b8ef0);
+}
+
+.nodeError {
+  border-color: var(--mf-danger, #e2564a);
+}
+
+.nodeWarn {
+  border-color: var(--mf-warning, #d4a24c);
+}
+
+.nodeHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 7px;
+  border-bottom: 1px solid var(--mf-border-subtle);
+  border-radius: 3px 3px 0 0;
+  cursor: grab;
+  /* The category stripe is the primary visual encoding of what a node *is*. */
+  border-left: 3px solid var(--node-accent, var(--mf-border));
+  padding-left: 5px;
+}
+
+.nodeHeader:active {
+  cursor: grabbing;
+}
+
+.nodeTitle {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--mf-text-primary);
+}
+
+.nodeBadge {
+  font-family: var(--mf-font-mono);
+  font-size: 9px;
+  color: var(--mf-text-tertiary);
+}
+
+.nodeBody {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0 6px;
+  min-height: 18px;
+}
+
+.portColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.portColumnOut {
+  align-items: flex-end;
+}
+
+.portRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  height: 14px;
+  color: var(--mf-text-secondary);
+  white-space: nowrap;
+}
+
+.portRowOut {
+  flex-direction: row-reverse;
+}
+
+.portDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--mf-surface-1);
+  background: var(--mf-port-image);
+  flex: 0 0 auto;
+  cursor: crosshair;
+}
+
+.portDotNumber {
+  background: var(--mf-port-number);
+  border-radius: 1px;
+}
+
+.portDotConnected {
+  box-shadow: 0 0 0 2px rgb(111 168 220 / 0.25);
+}
+
+.portRequired {
+  color: var(--mf-text-primary);
+}
+
+.portLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nodePreview {
+  margin: 0 6px 6px;
+  height: 44px;
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: 2px;
+  background: repeating-conic-gradient(var(--mf-surface-3) 0% 25%, var(--mf-surface-2) 0% 50%) 50% / 8px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  position: relative;
+}
+
+.nodePreviewStale {
+  opacity: 0.45;
+}
+
+.nodePreviewCanvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+.nodePreviewMessage {
+  padding: 0 4px;
+  font-size: 9px;
+  line-height: 1.25;
+  color: var(--mf-text-tertiary);
+  text-align: center;
+}
+
+.nodePreviewError {
+  color: var(--mf-danger, #e2564a);
+}
+
+.staleTag {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-family: var(--mf-font-mono);
+  font-size: 8px;
+  color: var(--mf-text-tertiary);
+  background: var(--mf-surface-2);
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+.outputTag {
+  font-family: var(--mf-font-mono);
+  font-size: 9px;
+  color: var(--mf-accent, #4b8ef0);
+}
+
+/* ---------------------------------------------------------------- inspector */
+
+.inspector {
+  width: 236px;
+  flex: 0 0 auto;
+  border-left: 1px solid var(--mf-border);
+  background: var(--mf-surface-2);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.inspectorTitle {
+  padding: 6px 8px;
+  font-size: var(--mf-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mf-text-secondary);
+  border-bottom: 1px solid var(--mf-border-subtle);
+  position: sticky;
+  top: 0;
+  background: var(--mf-surface-2);
+  z-index: 1;
+}
+
+.inspectorSection {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--mf-border-subtle);
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.fieldLabel {
+  flex: 0 0 84px;
+  font-size: 10px;
+  color: var(--mf-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fieldInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  font-family: var(--mf-font-mono);
+  font-size: 10px;
+  color: var(--mf-text-primary);
+  background: var(--mf-surface-1);
+  border: 1px solid var(--mf-border);
+  border-radius: 2px;
+}
+
+.fieldInput:focus-visible {
+  outline: 2px solid var(--mf-accent, #4b8ef0);
+  outline-offset: -1px;
+}
+
+.slider {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hint {
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--mf-text-tertiary);
+  padding: 6px 8px;
+}
+
+.diagnostic {
+  display: flex;
+  gap: 5px;
+  padding: 4px 8px;
+  font-size: 10px;
+  line-height: 1.35;
+  border-bottom: 1px solid var(--mf-border-subtle);
+  cursor: pointer;
+  text-align: left;
+  background: none;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  width: 100%;
+  color: inherit;
+}
+
+.diagnostic:hover {
+  background: var(--mf-surface-3);
+}
+
+.diagnosticError {
+  color: var(--mf-danger, #e2564a);
+}
+
+.diagnosticWarning {
+  color: var(--mf-warning, #d4a24c);
+}
+
+.diagnosticIcon {
+  flex: 0 0 auto;
+  font-family: var(--mf-font-mono);
+}
+
+/* ---------------------------------------------------------------- create menu */
+
+.createMenu {
+  position: absolute;
+  z-index: 20;
+  width: 260px;
+  max-height: 320px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--mf-surface-2);
+  border: 1px solid var(--mf-border);
+  border-radius: 3px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.4);
+}
+
+.createSearch {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--mf-text-primary);
+  background: var(--mf-surface-1);
+  border: 0;
+  border-bottom: 1px solid var(--mf-border);
+}
+
+.createSearch:focus-visible {
+  outline: 2px solid var(--mf-accent, #4b8ef0);
+  outline-offset: -2px;
+}
+
+.createList {
+  overflow-y: auto;
+  padding: 2px 0;
+}
+
+.createGroup {
+  padding: 4px 8px 2px;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mf-text-tertiary);
+}
+
+.createItem {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 8px;
+  font-size: 11px;
+  text-align: left;
+  color: var(--mf-text-primary);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.createItem[data-active='true'] {
+  background: var(--mf-accent-soft);
+  color: var(--mf-text-primary);
+}
+
+.createItemDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.createEmpty {
+  padding: 8px;
+  font-size: 10px;
+  color: var(--mf-text-tertiary);
+}
+
+.createHint {
+  padding: 2px 8px 4px;
+  font-size: 10px;
+  color: var(--mf-text-tertiary);
+  border-top: 1px solid var(--mf-border-subtle);
+}
+
+/* ---------------------------------------------------------------- empty state */
+
+.empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--mf-text-tertiary);
+  font-size: 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.emptyAction {
+  pointer-events: auto;
+}

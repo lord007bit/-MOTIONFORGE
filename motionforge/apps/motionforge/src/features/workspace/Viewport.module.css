@@ -1,0 +1,211 @@
+/* The composition surface. This is a real, interactive stage — not a mockup:
+   the artboard is rendered from project data at the composition's aspect ratio,
+   and the empty state is honest about what Stage 1 does and does not do yet. */
+.viewportWrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mf-space-3);
+  padding: var(--mf-space-5);
+  background: var(--mf-viewport-surround);
+  overflow: auto;
+}
+.artboard {
+  position: relative;
+  background: #000;
+  box-shadow: 0 0 0 1px var(--mf-border-strong), 0 10px 36px rgba(0, 0, 0, 0.55);
+  flex: 0 0 auto;
+}
+.artboardCanvas { display: block; width: 100%; height: 100%; }
+.safeArea {
+  position: absolute;
+  inset: 5%;
+  border: 1px dashed var(--mf-border-strong);
+  pointer-events: none;
+  opacity: 0.45;
+}
+.caption { display: flex; align-items: center; gap: var(--mf-space-2); font-size: var(--mf-font-size-xs); color: var(--mf-text-tertiary); }
+.captionDot { width: 5px; height: 5px; border-radius: 50%; background: var(--mf-text-disabled); }
+/* A named omission is a warning, not a caption: it must not read as normal status text. */
+.skipNotice { margin: 0; font-size: var(--mf-font-size-xs); color: var(--mf-warning-text, #e8b339); }
+.viewportToolbar {
+  display: flex; align-items: center; gap: var(--mf-space-1);
+  height: 32px; padding: 0 var(--mf-space-2);
+  border-bottom: 1px solid var(--mf-border);
+  background: var(--mf-surface-1);
+  flex: 0 0 auto;
+}
+.zoomLabel { font-size: var(--mf-font-size-xs); color: var(--mf-text-secondary); font-variant-numeric: tabular-nums; min-width: 44px; text-align: center; }
+.spacer { flex: 1 1 auto; }
+.noticeBar {
+  display: flex;
+  align-items: center;
+  gap: var(--mf-space-2);
+  padding: var(--mf-space-2) var(--mf-space-3);
+  margin: 0 var(--mf-space-5) var(--mf-space-4);
+  border: 1px solid var(--mf-border);
+  border-left: 2px solid var(--mf-warning);
+  border-radius: var(--mf-radius-sm);
+  background: var(--mf-surface-2);
+  font-size: var(--mf-font-size-sm);
+  color: var(--mf-text-secondary);
+  max-width: 72ch;
+}
+
+/*
+ * Selection overlay.
+ *
+ * The overlay is an SVG in composition coordinates, scaled with the artboard.
+ * Using composition space (rather than screen space) means the outline stays
+ * aligned through zoom, pan and DPR for free: it is the same transform the
+ * rendered content uses, so the two cannot drift.
+ */
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.selectionOutline {
+  fill: none;
+  stroke: var(--mf-accent);
+  /* 1.5 composition px reads as ~2 device px at the default fit zoom; the
+     non-scaling stroke keeps it crisp instead of thickening on zoom-in. */
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.selectionHandle {
+  fill: var(--mf-surface-0);
+  stroke: var(--mf-accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.hoverOutline {
+  fill: none;
+  stroke: var(--mf-accent-muted);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 3 3;
+}
+.selectionLabel {
+  fill: var(--mf-accent);
+  font-family: var(--mf-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: var(--mf-viewport-surround);
+  stroke-width: 3px;
+}
+
+/* --- transform gizmo ------------------------------------------------- */
+/* Handles are drawn in composition space; their size is divided by zoom at
+   render time so they stay a constant physical size. */
+.gizmoHandle {
+  fill: var(--mf-surface-0);
+  stroke: var(--mf-accent);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+.gizmoMove {
+  fill: var(--mf-accent-soft);
+  stroke: var(--mf-accent);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+/* Pending transform during a drag. Dashed and translucent so it reads as a
+   preview, not as committed geometry. */
+.gizmoGhost {
+  fill: none;
+  stroke: var(--mf-accent-hover);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.8;
+}
+
+.toolGroup {
+  display: inline-flex;
+  gap: 1px;
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--mf-border-subtle);
+}
+.toolButton {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--mf-text-tertiary);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.toolButton:hover:not(:disabled) { background: var(--mf-surface-3); color: var(--mf-text-primary); }
+.toolButton[aria-pressed='true'] {
+  background: var(--mf-accent-soft);
+  border-color: var(--mf-accent-border);
+  color: var(--mf-accent);
+}
+.toolButton:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+.toolButton:disabled { color: var(--mf-text-disabled); cursor: not-allowed; }
+
+/* The gizmo overlay bleeds past the artboard so a rotate tether above a
+   top-edge layer is still reachable. It must not eat pointer events meant for
+   the canvas beneath, so it stays pointer-events: none; handles are hit-tested
+   against the artboard element, which owns the pointer handlers. */
+.gizmoOverlay {
+  position: absolute;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/*
+ * Empty-composition guidance.
+ *
+ * Sits in the viewport wrap's own flow, under the (correctly blank) artboard — not as an overlay on
+ * top of the frame. The audit's objection was that dimmed text drawn over the canvas teaches a user
+ * that dimmed text over the canvas is a normal thing to see; guidance beside the frame does not.
+ *
+ * Colours are the ordinary tokens, so it inherits the AA compliance the rest of the surface has,
+ * rather than the tertiary grey the old hint used (which was one of the contrast failures).
+ */
+.emptyComposition {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mf-space-2);
+  max-width: 380px;
+  padding: var(--mf-space-4) var(--mf-space-5);
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: var(--mf-radius-md);
+  background: var(--mf-surface-2);
+  text-align: center;
+}
+.emptyCompositionTitle {
+  margin: 0;
+  font-size: var(--mf-font-size-sm);
+  font-weight: 600;
+  color: var(--mf-text-primary);
+}
+.emptyCompositionBody {
+  margin: 0;
+  font-size: var(--mf-font-size-xs);
+  line-height: var(--mf-line-normal);
+  color: var(--mf-text-secondary);
+}
+.emptyCompositionActions {
+  display: flex;
+  gap: var(--mf-space-2);
+  margin-top: var(--mf-space-1);
+}

@@ -1,0 +1,181 @@
+/**
+ * The inspector dock.
+ *
+ * Layout is a two-row grid: a fixed header (scope + identity) and a scrolling section column. The
+ * header never scrolls, so the user always knows what document object they are editing even after
+ * scrolling to a section's last row — which was impossible in the old column, where the panel title
+ * lived inside the same scroll container as everything below it.
+ */
+.shell {
+  display: grid;
+  /**
+   * Four rows for four children — title, scope bar, identity, sections.
+   *
+   * This declared **three** while the component rendered four, so the last child fell into
+   * an implicit `auto` row and the `minmax(0, 1fr)` track was handed to `.identity`
+   * instead of `.sections`. Measured on the sample project: the identity row stood
+   * **371 px** tall (it should be ~24) and the scrolling section column was squeezed into
+   * the 506 px that were left of a 932 px dock. Sections that did not fit simply painted
+   * outside their container — the `Scale X` / `Rotation` / `Opacity` rows drawn over the
+   * `SELECTION` heading in the evidence screenshots. Nothing was ever `position: sticky`;
+   * the header looked pinned because the content was overflowing *it*.
+   */
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+  background: var(--mf-surface-2);
+}
+
+/*
+ * The dock title.
+ *
+ * Sentence case, 12 px, secondary — the same treatment as every other region heading in the product.
+ * It is deliberately the least attention-grabbing thing in the dock: its job is to name the region in
+ * the heading list and in the visual hierarchy, not to compete with the selected layer's name in the
+ * identity row directly below it.
+ */
+.shellTitle {
+  margin: 0;
+  padding: var(--mf-space-2) var(--mf-space-3) 0;
+  font-size: var(--mf-font-size-xs);
+  font-weight: 600;
+  color: var(--mf-text-secondary);
+}
+
+/* ---------------- scope ---------------- */
+
+.scopeBar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  padding: var(--mf-space-1);
+  background: var(--mf-surface-1);
+  border-bottom: 1px solid var(--mf-border-subtle);
+}
+
+.scopeButton {
+  height: var(--mf-control-h-sm);
+  font-size: var(--mf-font-size-sm);
+  color: var(--mf-text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--mf-radius-sm);
+  cursor: pointer;
+  transition: color 100ms ease, background 100ms ease;
+}
+.scopeButton:hover { color: var(--mf-text-primary); background: var(--mf-surface-3); }
+.scopeButton[data-active='true'] {
+  color: var(--mf-text-primary);
+  background: var(--mf-surface-3);
+  border-color: var(--mf-border);
+}
+.scopeButton:focus-visible { outline: none; box-shadow: var(--mf-focus-ring); }
+
+/* ---------------- identity ---------------- */
+
+.identity {
+  display: flex;
+  align-items: baseline;
+  gap: var(--mf-space-2);
+  padding: var(--mf-space-1) var(--mf-space-3) var(--mf-space-2);
+  border-bottom: 1px solid var(--mf-border-subtle);
+  min-width: 0;
+}
+
+.identityKind {
+  flex: 0 0 auto;
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-tertiary);
+  text-transform: none;
+}
+/* The dot carries the layer kind as colour, so the list and the inspector agree at a glance. */
+.identityKind::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: var(--mf-space-1);
+  border-radius: 50%;
+  background: var(--mf-text-disabled);
+  vertical-align: middle;
+}
+.identityKind[data-kind='shape']::before { background: var(--mf-kind-shape); }
+.identityKind[data-kind='text']::before { background: var(--mf-kind-text); }
+.identityKind[data-kind='particle']::before { background: var(--mf-kind-particle); }
+.identityKind[data-kind='scene3d']::before { background: var(--mf-kind-scene3d); }
+.identityKind[data-kind='image']::before { background: var(--mf-kind-image); }
+.identityKind[data-kind='solid']::before { background: var(--mf-kind-solid); }
+.identityKind[data-kind='group']::before { background: var(--mf-kind-group); }
+.identityKind[data-kind='composition-ref']::before { background: var(--mf-kind-composition); }
+
+.identityName {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--mf-font-size-md);
+  font-weight: 500;
+  color: var(--mf-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------- sections ---------------- */
+
+.sections {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.section { border-bottom: 1px solid var(--mf-border-subtle); }
+.section:last-child { border-bottom: none; }
+
+.sectionHeading { margin: 0; font-size: inherit; font-weight: inherit; }
+
+.sectionToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--mf-space-1);
+  width: 100%;
+  padding: var(--mf-space-1) var(--mf-space-2);
+  font-size: var(--mf-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--mf-text-secondary);
+  text-align: left;
+  background: var(--mf-surface-2);
+  border: none;
+  cursor: pointer;
+}
+.sectionToggle:hover { color: var(--mf-text-primary); background: var(--mf-surface-3); }
+.sectionToggle:focus-visible { outline: none; box-shadow: inset var(--mf-focus-ring); }
+
+.chevron {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  color: var(--mf-text-tertiary);
+  transition: transform 120ms ease;
+}
+.section[data-open='true'] .chevron { transform: rotate(90deg); }
+
+.sectionTitle { flex: 1 1 auto; min-width: 0; }
+
+.sectionMeta {
+  flex: 0 0 auto;
+  font-size: var(--mf-font-size-xs);
+  font-weight: 400;
+  color: var(--mf-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sectionBody { padding: 0; }
+.sectionBody[hidden] { display: none; }
+
+.empty {
+  padding: var(--mf-space-3);
+  margin: 0;
+  font-size: var(--mf-font-size-sm);
+  color: var(--mf-text-tertiary);
+}

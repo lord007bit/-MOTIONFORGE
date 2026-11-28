@@ -1,0 +1,268 @@
+/* Timeline editor.
+   Instrument-panel language: hairline separators, tabular figures, no rounded
+   pills, no drop shadows. Density comes from rhythm, not from small type. */
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  background: var(--mf-surface-1);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  padding: 12px;
+  margin: 0;
+  color: var(--mf-text-tertiary);
+  font-size: var(--mf-font-size-sm);
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--mf-border-subtle);
+  background: var(--mf-surface-2);
+  flex: 0 0 auto;
+}
+
+.transportButton {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--mf-text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+.transportButton:hover { background: var(--mf-surface-3); color: var(--mf-text-primary); }
+.transportButton:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+.transportButton[aria-pressed='true'] { color: var(--mf-accent); border-color: var(--mf-accent-border); }
+
+.timecode {
+  font-family: var(--mf-font-mono);
+  font-size: var(--mf-font-size-sm);
+  color: var(--mf-text-primary);
+  letter-spacing: 0.02em;
+  min-width: 9ch;
+}
+
+.frameField { display: flex; align-items: center; gap: 4px; }
+.frameLabel {
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.frameInput {
+  width: 5ch;
+  padding: 1px 4px;
+  background: var(--mf-surface-sunken);
+  border: 1px solid var(--mf-border);
+  border-radius: 2px;
+  color: var(--mf-text-primary);
+  font-family: var(--mf-font-mono);
+  font-size: var(--mf-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.frameInput:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 0; border-color: var(--mf-accent); }
+
+.hint {
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-tertiary);
+  font-family: var(--mf-font-mono);
+}
+
+.zoomControls { margin-left: auto; display: flex; gap: 2px; }
+.zoomButton {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: 2px;
+  color: var(--mf-text-secondary);
+  cursor: pointer;
+  line-height: 1;
+}
+.zoomButton:hover { background: var(--mf-surface-3); color: var(--mf-text-primary); }
+.zoomButton:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+
+.body { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+
+/* --- ruler --------------------------------------------------------- */
+.ruler {
+  position: relative;
+  height: 24px;
+  border-bottom: 1px solid var(--mf-border-subtle);
+  background: var(--mf-surface-2);
+  cursor: ew-resize;
+  user-select: none;
+}
+.rulerCorner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 168px;
+  border-right: 1px solid var(--mf-border-subtle);
+  background: var(--mf-surface-2);
+}
+.rulerTicks { position: absolute; inset: 0 0 0 168px; overflow: hidden; }
+/**
+ * A tick is a positioning box, not a painted element.
+ *
+ * It used to carry `background: var(--mf-border-strong)` and a 1px width, with the label as its
+ * child — so every measurement tool reported the labels as sitting on the *border* colour, at
+ * 4.08:1 (dark) and 3.27:1 (light). The picture was fine; the structure was lying. The hairline is
+ * now its own element (`tickLine`) and the box paints nothing.
+ */
+.tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.tickLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: var(--mf-border-strong);
+}
+.tickLabel {
+  position: absolute;
+  top: 5px;
+  left: 3px;
+  font-family: var(--mf-font-mono);
+  font-size: 10px;
+  color: var(--mf-text-tertiary);
+  white-space: nowrap;
+}
+
+/* --- tracks -------------------------------------------------------- */
+.tracks { overflow: hidden auto; position: absolute; inset: 24px 0 0 0; }
+.track { border-bottom: 1px solid var(--mf-border-subtle); }
+.trackHeader {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px 0 2px;
+  border-right: 1px solid var(--mf-border-subtle);
+  cursor: default;
+  position: relative;
+  z-index: 2;
+  background: var(--mf-surface-1);
+  float: left;
+  width: 168px;
+}
+.trackHeader[data-active='true'] { background: var(--mf-accent-soft); }
+.trackHeader:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: -1px; }
+
+.disclosure {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: none;
+  color: var(--mf-text-tertiary);
+  font-size: 9px;
+  cursor: pointer;
+  padding: 0;
+  flex: 0 0 auto;
+}
+.disclosure:hover { color: var(--mf-text-primary); }
+.disclosure:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+
+.trackName {
+  border: 0; background: transparent; padding: 0; text-align: left; min-height: 24px; cursor: pointer;
+  font-size: var(--mf-font-size-sm);
+  color: var(--mf-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+.trackCount {
+  font-family: var(--mf-font-mono);
+  font-size: 10px;
+  color: var(--mf-text-tertiary);
+  min-width: 2ch;
+  text-align: right;
+}
+
+.lane {
+  position: relative;
+  margin-left: 168px;
+  background:
+    repeating-linear-gradient(to right, transparent 0, transparent 29px, var(--mf-border-subtle) 29px, var(--mf-border-subtle) 30px);
+  border-left: 1px solid var(--mf-border-subtle);
+}
+
+.subRow { display: flex; }
+.subHeader {
+  width: 168px;
+  flex: 0 0 168px;
+  height: 24px;
+  padding: 0 6px 0 22px;
+  display: flex;
+  align-items: center;
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-tertiary);
+  border-right: 1px solid var(--mf-border-subtle);
+  background: var(--mf-surface-1);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.subRow .lane { flex: 1 1 auto; margin-left: 0; }
+
+/* --- keyframes ----------------------------------------------------- */
+.key {
+  position: absolute; top: 50%; width: 24px; height: 24px;
+  margin-top: -12px; margin-left: 0; padding: 0;
+  border: 0; background: transparent; cursor: grab; z-index: 1;
+}
+.key::after {
+  content: ''; position: absolute; width: 9px; height: 9px; left: 1px; top: 50%;
+  transform: translateY(-50%) rotate(45deg); border: 1px solid var(--mf-accent);
+  background: var(--mf-surface-0); border-radius: 1px; pointer-events: none;
+}
+.key:hover::after { background: var(--mf-accent-hover); }
+.key[data-selected='true']::after { background: var(--mf-accent); border-color: var(--mf-accent-hover); }
+.key:focus-visible, .trackName:focus-visible { outline: 2px solid var(--mf-accent); outline-offset: -2px; }
+.key[data-interpolation='hold']::after { border-radius: 0; transform: translateY(-50%); }
+.key[data-interpolation='stepped']::after { border-radius: 0; transform: translateY(-50%); border-style: dashed; }
+.key[data-interpolation='bezier']::after { border-radius: 50%; transform: translateY(-50%); }
+
+/* --- playhead ------------------------------------------------------ */
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--mf-accent);
+  pointer-events: none;
+  z-index: 3;
+}
+.playhead::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -4px;
+  width: 9px;
+  height: 7px;
+  background: var(--mf-accent);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}

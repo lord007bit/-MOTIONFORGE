@@ -1,0 +1,254 @@
+/*
+ * MOTIONFORGE design tokens — the single source of truth for the visual system.
+ *
+ * Direction: a dark, neutral, low-chroma production surface. Colour is
+ * reserved for state (selection, recording, warnings) and for the artboard,
+ * never for decoration. No gradients, no glow, no shadowed cards: elevation is
+ * expressed by surface steps and 1px borders, the way compositing tools do it.
+ *
+ * Every downstream stylesheet consumes these names. A literal colour outside
+ * this file is a defect.
+ */
+
+:root {
+  /* ---------- surface ramp: 0 = deepest, 4 = highest overlay ---------- */
+  --mf-surface-0: #101012;
+  --mf-surface-1: #151517;
+  --mf-surface-2: #191a1d;
+  --mf-surface-3: #202126;
+  --mf-surface-4: #26272d;
+  --mf-surface-sunken: #0b0b0d;
+  /* The field the artboard sits on. Deliberately lighter than any plausible
+     composition background so the page edge is always legible. */
+  --mf-viewport-surround: #1c1d21;
+
+  /* ---------- borders ---------- */
+  --mf-border: #2a2b31;
+  --mf-border-strong: #3a3b43;
+  --mf-border-subtle: #212227;
+
+  /* ---------- text ---------- */
+  --mf-text-primary: #ececf1;
+  --mf-text-secondary: #a3a5b0;
+  /**
+   * Tertiary text: hints, section labels, timestamps.
+   *
+   * ## Why this is #9a9ca8 and not the #757782 it was
+   *
+   * Measured against every dark surface in this file, `#757782` scored 3.57:1 on `--mf-surface-3`
+   * and **3.16:1** on `--mf-surface-4` — below the 4.5:1 AA floor for normal text, on the exact
+   * tokens used for every right-dock section heading (`3D`, `Text`, `Particles`, `Audio`, `Demos`,
+   * `Bindings`). The least information-dense surface in the product, the one used to *navigate* a
+   * six-panel column, was its least readable.
+   *
+   * `#9a9ca8` clears AA against all six surfaces with margin:
+   *
+   * | surface | ratio |
+   * |---|---|
+   * | `--mf-surface-0` #101012 | 6.96 |
+   * | `--mf-surface-1` #151517 | 6.68 |
+   * | `--mf-surface-2` #191a1d | 6.38 |
+   * | `--mf-surface-3` #202126 | 5.89 |
+   * | `--mf-surface-4` #26272d | **5.46** (worst) |
+   * | `--mf-surface-sunken` #0b0b0d | 7.21 |
+   *
+   * A pair test in `tests/unit/token-contrast.test.ts` recomputes these and fails if a future
+   * palette change drops any pair below 4.5:1, so this cannot silently regress.
+   */
+  --mf-text-tertiary: #9a9ca8;
+  --mf-text-disabled: #54565f;
+
+  /* ---------- accent: a single cool blue, used for selection and primary action ---------- */
+  --mf-accent: #4b8ef0;
+  /**
+   * The fill colour for a control that carries *text on top of the accent*.
+   *
+   * `--mf-accent` is tuned to be legible against a surface, not to have text on it. White on
+   * `#4b8ef0` measures **3.27:1** — below AA for normal text, which is what a 10 px segment label
+   * is. `#2f6fd0` measures **4.88:1** with white and is the same hue family, so a filled control
+   * reads as the accent while its label is readable.
+   *
+   * A separate token rather than darkening `--mf-accent` itself: the accent is also used for 1 px
+   * borders and focus rings, where a dark blue would disappear into the dark surface.
+   */
+  --mf-accent-fill: #2f6fd0;
+  --mf-text-on-accent: #ffffff;
+  --mf-accent-hover: #5f9bf3;
+  --mf-accent-muted: #1d3a63;
+  --mf-accent-contrast: #0a0c10;
+  --mf-accent-soft: rgba(75, 142, 240, 0.14);
+  --mf-accent-border: rgba(75, 142, 240, 0.45);
+
+  /* ---------- state ---------- */
+  --mf-success: #46b17b;
+  --mf-success-text: #7ad0a1;
+  --mf-success-bg: rgba(70, 177, 123, 0.12);
+  --mf-warning: #d9a441;
+  --mf-warning-text: #e8bf74;
+  --mf-warning-bg: rgba(217, 164, 65, 0.12);
+  --mf-danger: #e0574c;
+  --mf-danger-text: #f08a81;
+  --mf-danger-bg: rgba(224, 87, 76, 0.12);
+  --mf-danger-border: rgba(224, 87, 76, 0.4);
+
+  --mf-backdrop: rgba(6, 6, 8, 0.72);
+
+  /* ---------- typography ---------- */
+  --mf-font-sans: 'Inter', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
+  --mf-font-mono: 'SF Mono', 'JetBrains Mono', 'Roboto Mono', ui-monospace, 'Menlo', monospace;
+  --mf-font-size-xs: 11px;
+  --mf-font-size-sm: 12px;
+  --mf-font-size-md: 13px;
+  --mf-font-size-lg: 15px;
+  --mf-font-size-xl: 19px;
+  --mf-line-tight: 1.25;
+  --mf-line-normal: 1.5;
+
+  /* ---------- spacing scale (4px base) ---------- */
+  --mf-space-0: 2px;
+  --mf-space-1: 4px;
+  --mf-space-2: 8px;
+  --mf-space-3: 12px;
+  --mf-space-4: 16px;
+  --mf-space-5: 24px;
+  --mf-space-6: 32px;
+  --mf-space-7: 48px;
+
+  /* ---------- radii: tight. Production tools are not rounded cards. ---------- */
+  --mf-radius-sm: 3px;
+  --mf-radius-md: 5px;
+  --mf-radius-lg: 7px;
+
+  /* ---------- control metrics ---------- */
+  --mf-control-h: 26px;
+  --mf-control-h-sm: 22px;
+  --mf-topbar-h: 42px;
+  --mf-statusbar-h: 24px;
+  --mf-panel-header-h: 30px;
+  --mf-toolstrip-w: 44px;
+
+  /* ---------- elevation: borders, not blur, carry structure ---------- */
+  --mf-shadow-overlay: 0 12px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--mf-border-strong);
+  --mf-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+
+  /* ---------- motion ---------- */
+  --mf-dur-fast: 90ms;
+  --mf-dur-base: 150ms;
+  --mf-ease: cubic-bezier(0.2, 0, 0.15, 1);
+
+  /* ---------- focus ---------- */
+  --mf-focus-ring: 0 0 0 2px var(--mf-surface-0), 0 0 0 4px var(--mf-accent);
+
+  /* ---------- layer-kind indicators ----------
+   * A dot of colour per layer kind, used in the inspector identity row and in the layer list.
+   * These are **identity**, not status: they never indicate success, warning or selection, and
+   * they are always paired with a text label so colour is never the only carrier of meaning.
+   * Values are chosen for 3:1 against the panel surfaces they sit on (WCAG 1.4.11), not for
+   * vibrancy — a saturated set reads as decoration on a compositing surface.
+   */
+  --mf-kind-shape: #7f9bd1;
+  --mf-kind-text: #b394d6;
+  --mf-kind-particle: #d1a06a;
+  --mf-kind-scene3d: #6fb3a8;
+  --mf-kind-image: #9aa85f;
+  --mf-kind-solid: #8d909c;
+  --mf-kind-group: #a08b73;
+  --mf-kind-composition: #c4839b;
+}
+
+/*
+ * Light theme: same token names, different values. The shell never branches on
+ * theme in TypeScript — only `data-theme` on the root element changes.
+ * Contrast targets: body text >= 7:1, secondary >= 4.5:1 on surface-1.
+ */
+[data-theme='light'] {
+  --mf-surface-0: #f4f4f6;
+  --mf-surface-1: #fafafa;
+  --mf-surface-2: #ffffff;
+  --mf-surface-3: #f0f0f3;
+  --mf-surface-4: #e6e6ea;
+  --mf-surface-sunken: #e9e9ed;
+  --mf-viewport-surround: #dcdde2;
+
+  --mf-border: #d6d7dd;
+  --mf-border-strong: #bcbdc6;
+  --mf-border-subtle: #e3e4e9;
+
+  --mf-text-primary: #16171a;
+  --mf-text-secondary: #4d4f58;
+  /**
+   * Light-theme tertiary text. `#6c6f7a` scored 4.25:1 on `--mf-surface-3` and 4.05:1 on
+   * `--mf-surface-4`. `#5f6269` clears AA on all six light surfaces with a worst case of 4.91:1
+   * (on `--mf-surface-4`). See the dark-theme note above and the pair test.
+   */
+  --mf-text-tertiary: #5f6269;
+  --mf-text-disabled: #a0a2ac;
+
+  --mf-accent: #2f6fd0;
+  /* Same value as the dark theme's fill, and for the same reason: white on #2f6fd0 is 4.88:1. */
+  --mf-accent-fill: #2f6fd0;
+  --mf-text-on-accent: #ffffff;
+  --mf-accent-hover: #255db4;
+  --mf-accent-contrast: #ffffff;
+  --mf-accent-soft: rgba(47, 111, 208, 0.1);
+  --mf-accent-border: rgba(47, 111, 208, 0.42);
+
+  --mf-success: #1f8a55;
+  --mf-success-text: #146b41;
+  --mf-success-bg: rgba(31, 138, 85, 0.1);
+  --mf-warning: #895b08;
+  /**
+   * Warning text, light theme.
+   *
+   * `#8a5c07` was measured against the panel surfaces and passed there — but a warning about skipped
+   * layers renders *beside the canvas*, on `--mf-viewport-surround` #dcdde2, where it measured
+   * **4.28:1**. A rendered-contrast sweep of the real interface found it; the token-pair test could
+   * not, because it only knew about surfaces. `#7a5005` clears the surround at **5.2:1** and every
+   * surface with more room than before.
+   */
+  --mf-warning-text: #7a5005;
+  --mf-warning-bg: rgba(168, 114, 15, 0.1);
+  --mf-danger: #c0392f;
+  --mf-danger-text: #a32a21;
+  --mf-danger-bg: rgba(192, 57, 47, 0.08);
+  --mf-danger-border: rgba(192, 57, 47, 0.35);
+
+  --mf-backdrop: rgba(24, 24, 30, 0.45);
+  --mf-shadow-overlay: 0 12px 28px rgba(20, 20, 30, 0.16), 0 0 0 1px var(--mf-border-strong);
+  --mf-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  --mf-focus-ring: 0 0 0 2px var(--mf-surface-2), 0 0 0 4px var(--mf-accent);
+
+  /* Layer-kind indicators, darkened for the light surfaces (same 3:1 target). */
+  --mf-kind-shape: #3f5f9e;
+  --mf-kind-text: #6b4494;
+  --mf-kind-particle: #8a5a1c;
+  --mf-kind-scene3d: #2b6d63;
+  --mf-kind-image: #5d6b25;
+  --mf-kind-solid: #555863;
+  --mf-kind-group: #6d5942;
+  --mf-kind-composition: #8c4a62;
+}
+
+/* Essential graph strokes: themed separately from authored artwork colours. */
+:root {
+  --mf-curve-x: #4b8ef0;
+  --mf-curve-y: #46b17b;
+  --mf-curve-scale-x: #d9a441;
+  --mf-curve-scale-y: #c47ae0;
+  --mf-curve-rotation: #e0574c;
+  --mf-curve-opacity: #5fc9d6;
+}
+[data-theme='light'] {
+  --mf-curve-x: #255da8;
+  --mf-curve-y: #247143;
+  --mf-curve-scale-x: #806000;
+  --mf-curve-scale-y: #793b95;
+  --mf-curve-rotation: #b3342c;
+  --mf-curve-opacity: #176f7a;
+}
+
+:root { --mf-port-image: #6fa8dc; --mf-port-number: #d4a24c; }
+[data-theme='light'] { --mf-port-image: #32638e; --mf-port-number: #805408; }
+
+:root { --mf-resize-seam: #8a8c96; }
+[data-theme='light'] { --mf-resize-seam: #646671; }

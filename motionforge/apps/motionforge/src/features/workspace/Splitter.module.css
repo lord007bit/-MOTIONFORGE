@@ -1,0 +1,89 @@
+/**
+ * The seam between two workspace regions.
+ *
+ * It is 5 px of hit area over a 1 px visual line: a 1 px target fails WCAG 2.5.8 (24 px minimum
+ * target) and is genuinely hard to hit, while a visible 5 px bar would read as a gutter and steal
+ * attention from the artwork. The extra 4 px come from negative margins so neither region loses
+ * layout space to the handle.
+ */
+.vertical,
+.horizontal {
+  position: relative;
+  flex: 0 0 auto;
+  background: var(--mf-resize-seam);
+  touch-action: none;
+  z-index: 2;
+}
+
+.vertical {
+  width: 1px;
+  cursor: col-resize;
+}
+.vertical::before {
+  content: '';
+  position: absolute;
+  /* WCAG 2.5.8 asks for a 24 px pointer target. A full-height seam cannot be 24 px thick without
+     becoming a gutter, but it can be 24 px *wide* for pointer purposes while remaining a 1 px line
+     to the eye — the hit area extends 12 px into each neighbour and the region beneath it keeps its
+     own stacking so only the seam's own pixels capture. */
+  inset: 0 -12px;
+}
+
+.horizontal {
+  height: 1px;
+  cursor: row-resize;
+}
+.horizontal::before {
+  content: '';
+  position: absolute;
+  inset: -12px 0;
+}
+
+.vertical:hover,
+.horizontal:hover,
+.vertical:focus-visible,
+.horizontal:focus-visible {
+  background: var(--mf-accent);
+}
+.vertical:focus-visible,
+.horizontal:focus-visible {
+  outline: none;
+}
+
+/* A grip appears on hover so the seam is discoverable without being permanent furniture. */
+.grip {
+  position: absolute;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  background: var(--mf-accent);
+  border-radius: 1px;
+}
+.vertical .grip {
+  top: 50%;
+  left: -1px;
+  width: 3px;
+  height: 28px;
+  transform: translateY(-50%);
+}
+.horizontal .grip {
+  left: 50%;
+  top: -1px;
+  height: 3px;
+  width: 28px;
+  transform: translateX(-50%);
+}
+.vertical:hover .grip,
+.horizontal:hover .grip,
+.vertical:focus-visible .grip,
+.horizontal:focus-visible .grip {
+  opacity: 1;
+}
+
+/**
+ * While dragging, stop the pointer from text-selecting the workspace behind the handle. Applied to
+ * the document root by the drag itself; the body class is set in `WorkspaceShell`.
+ */
+:global(body[data-resizing='true']) {
+  cursor: col-resize;
+  user-select: none;
+}

@@ -1,0 +1,808 @@
+/* Panel internals used by the left/right/bottom docks. */
+.list { display: flex; flex-direction: column; }
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--mf-space-2);
+  padding: var(--mf-space-2) var(--mf-space-3);
+  border-bottom: 1px solid var(--mf-border-subtle);
+  cursor: pointer;
+  background: transparent;
+  border-left: 2px solid transparent;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+.row:hover { background: var(--mf-surface-2); }
+.row[aria-selected='true'] { background: var(--mf-accent-soft); border-left-color: var(--mf-accent); }
+.rowMain { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rowTitle { font-size: var(--mf-font-size-md); color: var(--mf-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rowMeta { font-size: var(--mf-font-size-xs); color: var(--mf-text-tertiary); }
+.rowTag { font-size: var(--mf-font-size-xs); color: var(--mf-text-tertiary); font-variant-numeric: tabular-nums; }
+
+/*
+ * Key/value rows in the inspector.
+ *
+ * Tightened from 4px to 2px vertical rhythm: the previous spacing left the
+ * numeric column visually floating and made a 12-row inspector read as a list of
+ * unrelated items rather than a table of measurements. Numbers use tabular
+ * figures and a fixed minimum width so the colon-free value column forms a clean
+ * edge, which is what makes measurement tables scannable.
+ */
+.kv {
+  display: grid;
+  /**
+   * `minmax(0, …)` on both tracks, not `1fr auto`.
+   *
+   * The value column used to be `auto`, which is `min-content` at its floor: a long value — a
+   * project name, an ISO timestamp — pushed the track wider than the panel and the row simply
+   * overflowed the dock, cutting the last characters off with no ellipsis and no scroll. The
+   * measured case was `11/2/2026, 10:03:56 AM` losing `AM` at a 300 px dock width.
+   *
+   * Both tracks are now bounded and both cells truncate, so the row is always exactly as wide as
+   * the panel and the full value is available in the `title` attribute.
+   */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--mf-space-0) var(--mf-space-3);
+  font-size: var(--mf-font-size-sm);
+  line-height: var(--mf-line-tight);
+  padding: 0 var(--mf-space-3);
+}
+.kv dt {
+  color: var(--mf-text-tertiary);
+  padding: var(--mf-space-0) 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kv dd {
+  margin: 0;
+  color: var(--mf-text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding: var(--mf-space-0) 0;
+  /* Truncate rather than overflow. `nowrap` alone cuts the text at the panel edge with no cue
+     that anything was lost; the ellipsis at least says so. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* Values rendered in the mono face line up digit-for-digit with each other. */
+.kv dd.mf-mono {
+  font-family: var(--mf-font-mono);
+  font-size: var(--mf-font-size-xs);
+  min-width: 7ch;
+}
+
+/**
+ * A key/value row whose value needs the whole panel.
+ *
+ * The two-column grid above is right for a table of measurements — `Name` beside a short
+ * value. It is wrong for a sentence: the Export panel prints
+ * `Sample — Animated title — 1920×1080, 300 frames at 30.00 fps (10.00 s)`, which needs
+ * **450 px** in a column that gets **91 px**, so `white-space: nowrap` clipped it to
+ * `Sample — A…` and `VP8, VP9, A…`. Wrapping keeps every character and costs a line.
+ */
+.kvWide dt {
+  grid-column: 1 / -1;
+  color: var(--mf-text-tertiary);
+}
+.kvWide dd {
+  grid-column: 1 / -1;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  /** A wrapped value is a paragraph, not a number: it does not need tabular figures. */
+  font-variant-numeric: normal;
+}
+
+/**
+ * A row whose value needs the whole dock, not half of it.
+ *
+ * `NumberField` is a two-track grid of its own — a scrub label and an input — and putting
+ * that grid inside one track of the key/value grid left the label about 30 px wide. The
+ * measured result was every transform name clipped to an ellipsis (`Scale X` → `Sc…`),
+ * and simply widening the inner grid then wrapped it one character per line. The field
+ * needs the full row; the `<dt>` is retired with `display: none` so the `<dl>` stays
+ * valid and the grid still places the value on its own line.
+ */
+.kvHidden {
+  display: none;
+}
+.kvFull {
+  grid-column: 1 / -1;
+}
+
+.sectionTitle {
+  font-size: var(--mf-font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mf-text-tertiary);
+  /* A hairline above each group separates sections without adding height. */
+  border-top: 1px solid var(--mf-border-subtle);
+  padding-top: var(--mf-space-2);
+  margin: var(--mf-space-2) 0 var(--mf-space-1);
+}
+.sectionTitle:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.sectionTitle:first-child { margin-top: 0; }
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: var(--mf-space-3);
+  padding: var(--mf-space-2) var(--mf-space-3);
+  border-bottom: 1px solid var(--mf-border-subtle);
+}
+.timecode { font-family: var(--mf-font-mono); font-size: var(--mf-font-size-lg); color: var(--mf-text-primary); letter-spacing: 0.02em; }
+.timecodeMeta { font-size: var(--mf-font-size-xs); color: var(--mf-text-tertiary); }
+
+.rulerTrack {
+  position: relative;
+  height: 34px;
+  margin: 0 var(--mf-space-3);
+  border-bottom: 1px solid var(--mf-border);
+  cursor: pointer;
+  background: var(--mf-surface-sunken);
+}
+.rulerTick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--mf-border); }
+.rulerLabel { position: absolute; top: 3px; font-size: 10px; color: var(--mf-text-tertiary); font-variant-numeric: tabular-nums; transform: translateX(3px); }
+.playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--mf-accent); }
+.playheadCap {
+  position: absolute; top: 0; left: -4px; width: 9px; height: 9px;
+  background: var(--mf-accent); clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.layerRow {
+  display: grid;
+  grid-template-columns: 24px 22px minmax(0, 1fr) 56px 48px;
+  align-items: center;
+  gap: var(--mf-space-2);
+  padding: var(--mf-space-1) var(--mf-space-3);
+  border-bottom: 1px solid var(--mf-border-subtle);
+  font-size: var(--mf-font-size-sm);
+}
+.layerRow:hover { background: var(--mf-surface-2); }
+.layerRow[aria-selected='true'] { background: var(--mf-accent-soft); }
+/* The row is focusable (tabIndex 0), so it must show focus. Selection and focus are
+   different states and are drawn differently: selection fills, focus rings. */
+.layerRow:focus-visible {
+  outline: 2px solid var(--mf-focus-ring);
+  outline-offset: -2px;
+}
+.layerRow[aria-selected='true'] .layerName { font-weight: 600; }
+/*
+ * Kind glyph, coloured by the same `--mf-kind-*` token the inspector's identity
+ * row uses, so a layer's colour means the same thing in both places. The colour
+ * is carried on the icon rather than as a separate dot: one mark per row, not two
+ * competing ones.
+ */
+.layerKindIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mf-text-secondary);
+}
+.layerKindIcon[data-kind='shape'] { color: var(--mf-kind-shape); }
+.layerKindIcon[data-kind='text'] { color: var(--mf-kind-text); }
+.layerKindIcon[data-kind='particle'] { color: var(--mf-kind-particle); }
+.layerKindIcon[data-kind='scene3d'] { color: var(--mf-kind-scene3d); }
+.layerKindIcon[data-kind='image'] { color: var(--mf-kind-image); }
+.layerKindIcon[data-kind='solid'] { color: var(--mf-kind-solid); }
+.layerKindIcon[data-kind='group'] { color: var(--mf-kind-group); }
+.layerKindIcon[data-kind='composition-ref'] { color: var(--mf-kind-composition); }
+
+.layerName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mf-text-primary); }
+.layerKind { color: var(--mf-text-tertiary); font-size: var(--mf-font-size-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+/*
+ * Visibility toggle: a real button. Numeric alignment matters here because the
+ * column sits beside layer names and the duration readout; tabular figures stop
+ * the row from jittering as names and numbers change.
+ */
+.layerToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--mf-radius-sm);
+  background: none;
+  color: var(--mf-text-tertiary);
+  font-size: var(--mf-font-size-sm);
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+}
+.layerToggle:hover {
+  border-color: var(--mf-border);
+  color: var(--mf-text-secondary);
+}
+.layerToggle[data-visible='true'] { color: var(--mf-accent); }
+.layerToggle:focus-visible {
+  outline: 2px solid var(--mf-focus-ring);
+  outline-offset: 1px;
+}
+
+/* A hidden layer's name is dimmed but still legible: hiding is a state, not a
+   disabled control. */
+.layerName[data-hidden='true'] { color: var(--mf-text-tertiary); }
+
+/* Right-aligned, tabular so the column of durations lines up. */
+.layerDuration {
+  font-family: var(--mf-font-mono);
+  font-size: var(--mf-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--mf-text-tertiary);
+  min-width: 4ch;
+  text-align: right;
+  flex: none;
+}
+
+.devGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--mf-space-2);
+  padding: var(--mf-space-3);
+}
+.devCell {
+  padding: var(--mf-space-2);
+  border: 1px solid var(--mf-border);
+  border-radius: var(--mf-radius-sm);
+  background: var(--mf-surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.devCellLabel { font-size: var(--mf-font-size-xs); color: var(--mf-text-tertiary); text-transform: uppercase; letter-spacing: 0.05em; }
+.devCellValue { font-size: var(--mf-font-size-md); color: var(--mf-text-primary); font-variant-numeric: tabular-nums; }
+.devCellValue[data-ok='false'] { color: var(--mf-danger-text); }
+
+/* The timeline is a flex item inside the bottom dock; it must claim the full
+   width rather than sizing to its ruler content. */
+.timeline {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  background: var(--mf-surface-1);
+  overflow: hidden;
+}
+
+/* Keying controls. A row of small toggles under the transform table: dense,
+   hairline-bordered, and stateful (filled diamond = keyed at this frame). */
+.keyRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  margin: 6px 0 2px;
+}
+.keyButton {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 5px;
+  background: transparent;
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: 2px;
+  color: var(--mf-text-secondary);
+  font-size: var(--mf-font-size-xs);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.keyButton:hover:not(:disabled) { background: var(--mf-surface-3); color: var(--mf-text-primary); }
+.keyButton:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+.keyButton[data-keyed='true'] { border-color: var(--mf-accent-border); color: var(--mf-accent); }
+.keyButton:disabled { color: var(--mf-text-disabled); cursor: not-allowed; }
+.keyGlyph { font-size: 9px; line-height: 1; flex: 0 0 auto; }
+
+/* Numeric transform fields. Sunk background, hairline border, tabular figures so
+   values stay aligned down the column while editing. */
+.numInput {
+  width: 8ch;
+  padding: 0 3px;
+  background: var(--mf-surface-sunken);
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--mf-text-primary);
+  font-family: var(--mf-font-mono);
+  font-size: var(--mf-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.numInput:hover { border-color: var(--mf-border); }
+.numInput:focus-visible { outline: none; border-color: var(--mf-accent); background: var(--mf-surface-0); }
+.numInput::-webkit-outer-spin-button,
+.numInput::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.numInput { -moz-appearance: textfield; appearance: textfield; }
+
+/* ------------------------------------------------------------------ *
+ * Stage 4 inspector: blend, effects, masks
+ *
+ * Every control here is wired to a command in `stage4Commands`, which writes the
+ * canonical document. Nothing is decorative: a control that cannot run is
+ * disabled with a title stating why, rather than shown enabled and ignoring
+ * input.
+ * ------------------------------------------------------------------ */
+
+.stackSection {
+  border-top: 1px solid var(--mf-border-subtle);
+  margin-top: 8px;
+  padding-top: 6px;
+}
+.stackHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.stackTitle {
+  font-size: var(--mf-font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--mf-text-tertiary);
+}
+.stackEmpty {
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-tertiary);
+  padding: 3px 0 5px;
+}
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+}
+.addButton {
+  padding: 2px 6px;
+  background: transparent;
+  border: 1px dashed var(--mf-border-subtle);
+  border-radius: 2px;
+  color: var(--mf-text-secondary);
+  font-size: var(--mf-font-size-xs);
+  cursor: pointer;
+}
+.addButton:hover:not(:disabled) { border-color: var(--mf-accent-border); color: var(--mf-accent); }
+.addButton:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+.addButton:disabled { color: var(--mf-text-disabled); cursor: not-allowed; border-style: solid; }
+
+/* One entry in the effect or mask stack. */
+.stackItem {
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: 2px;
+  margin-bottom: 4px;
+  background: var(--mf-surface-1);
+}
+.stackItem[data-enabled='false'] { opacity: 0.62; }
+.stackItem[data-selected='true'] { border-color: var(--mf-accent-border); }
+.stackItemHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+}
+.stackItemName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--mf-font-size-sm);
+  color: var(--mf-text-primary);
+  background: transparent;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+.stackItemName:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+.stackItemKind {
+  font-size: 10px;
+  color: var(--mf-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex: 0 0 auto;
+}
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--mf-text-tertiary);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.iconButton:hover:not(:disabled) { background: var(--mf-surface-3); color: var(--mf-text-primary); }
+.iconButton:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+.iconButton:disabled { color: var(--mf-text-disabled); cursor: not-allowed; }
+.iconButton[data-on='true'] { color: var(--mf-accent); }
+
+.stackItemBody {
+  padding: 2px 4px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--mf-border-subtle);
+}
+.paramRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.paramLabel {
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-secondary);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.paramValue {
+  font-family: var(--mf-font-mono);
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 auto;
+  min-width: 6ch;
+  text-align: right;
+}
+/* A slider and the number field share one line: drag for coarse, type for exact. */
+.sliderLine {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 3px;
+  accent-color: var(--mf-accent);
+  cursor: pointer;
+}
+.slider:disabled { cursor: not-allowed; }
+
+.select {
+  width: 100%;
+  padding: 1px 3px;
+  background: var(--mf-surface-sunken);
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: 2px;
+  color: var(--mf-text-primary);
+  font-size: var(--mf-font-size-xs);
+}
+.select:focus-visible { outline: none; border-color: var(--mf-accent); }
+
+.hintLine {
+  font-size: 10px;
+  color: var(--mf-text-tertiary);
+  line-height: 1.35;
+}
+.warnLine {
+  font-size: 10px;
+  color: var(--mf-warning-text, var(--mf-text-secondary));
+  line-height: 1.35;
+}
+
+/* Native select styled as a quiet toolbar action, so adding a shape is one click
+   from the Layers panel rather than a modal. */
+.addShapeSelect {
+  padding: 1px 4px;
+  background: transparent;
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: 2px;
+  color: var(--mf-text-secondary);
+  font-size: var(--mf-font-size-xs);
+  cursor: pointer;
+}
+.addShapeSelect:hover { border-color: var(--mf-accent-border); color: var(--mf-accent); }
+.addShapeSelect:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+
+/* ------------------------------------------------------------------ *
+ * Stage 5: project library, recovery, storage report
+ * ------------------------------------------------------------------ */
+
+/* Sections inside the library panel. A rule above each heading rather than a card:
+   three stacked cards in a 260px panel reads as three separate panels. */
+.historySection {
+  padding: var(--mf-space-2) var(--mf-space-3) var(--mf-space-3);
+  border-top: 1px solid var(--mf-border-subtle);
+}
+.historySection:first-of-type { border-top: 0; }
+.historyHeading {
+  margin: 0 0 var(--mf-space-2);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mf-text-tertiary);
+}
+.historyEmpty {
+  margin: 0;
+  padding: var(--mf-space-2) 0;
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-tertiary);
+}
+
+/* Per-row actions: quiet until the row is hovered or focused, so the library does
+   not read as a wall of buttons. `:focus-within` keeps them reachable by keyboard,
+   which a plain `hover` rule would not. */
+.rowActions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.row:hover .rowActions,
+.row:focus-within .rowActions,
+.row[aria-selected='true'] .rowActions { opacity: 1; }
+
+.metaGrid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px var(--mf-space-3);
+  margin: 0;
+  font-size: var(--mf-font-size-xs);
+}
+.metaGrid dt { color: var(--mf-text-tertiary); }
+.metaGrid dd { margin: 0; color: var(--mf-text-secondary); }
+
+/* Recovery banner: the one thing on this panel that must not be missed. A warning
+   tone and a real heading, not a toast that disappears. */
+.recoveryBanner {
+  margin: var(--mf-space-2) var(--mf-space-3);
+  padding: var(--mf-space-3);
+  border: 1px solid var(--mf-warning-border, var(--mf-border-strong));
+  border-left: 3px solid var(--mf-warning, #d9a441);
+  border-radius: var(--mf-radius-sm, 3px);
+  background: var(--mf-surface-2);
+}
+.recoveryTitle {
+  font-size: var(--mf-font-size-md);
+  font-weight: 600;
+  color: var(--mf-text-primary);
+  margin-bottom: 2px;
+}
+.recoveryBody {
+  margin: 0 0 var(--mf-space-2);
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-secondary);
+  line-height: 1.45;
+}
+.recoveryWarnings {
+  margin: 0 0 var(--mf-space-2);
+  padding-left: 16px;
+  font-size: 10px;
+  color: var(--mf-warning-text, var(--mf-text-secondary));
+  line-height: 1.4;
+}
+.recoveryActions { display: flex; gap: var(--mf-space-2); flex-wrap: wrap; }
+.recoveryNote {
+  margin: var(--mf-space-2) 0 0;
+  font-size: 10px;
+  color: var(--mf-text-tertiary);
+  line-height: 1.35;
+}
+
+/* A compact secondary action inside a panel section. Same hairline language as the
+   rest of the instrument panel: it reads as a control, not as a link. */
+.smallButton {
+  height: 22px;
+  margin-top: 4px;
+  padding: 0 8px;
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-primary);
+  background: var(--mf-surface-2);
+  border: 1px solid var(--mf-border);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.smallButton:hover {
+  background: var(--mf-surface-3);
+}
+
+.smallButton:focus-visible {
+  outline: 2px solid var(--mf-accent, #4b8ef0);
+  outline-offset: 1px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Stage 7: text authoring
+ *
+ * The type controls are deliberately the same visual weight as the effect
+ * parameters above them — a text layer is a layer, not a mode. The textarea is
+ * the one control that gets extra room, because typing is the primary action.
+ * ------------------------------------------------------------------ */
+
+.textArea {
+  width: 100%;
+  min-height: 46px;
+  padding: 4px 5px;
+  background: var(--mf-surface-sunken);
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: 2px;
+  color: var(--mf-text-primary);
+  font-family: var(--mf-font-ui, inherit);
+  font-size: var(--mf-font-size-xs);
+  line-height: 1.35;
+  resize: vertical;
+}
+.textArea:focus-visible { outline: none; border-color: var(--mf-accent); }
+
+/* Numeric fields sit at the right of a parameter row, aligned with `.paramValue`
+   so numbers form a column the eye can scan. */
+.numberInput {
+  width: 6.5ch;
+  flex: 0 0 auto;
+  padding: 1px 3px;
+  background: var(--mf-surface-sunken);
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: 2px;
+  color: var(--mf-text-primary);
+  font-family: var(--mf-font-mono);
+  font-size: var(--mf-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.numberInput:focus-visible { outline: none; border-color: var(--mf-accent); }
+
+/* Align is three exclusive choices, so it is a segmented control rather than a
+   select: the whole set is visible, which is the point of alignment. */
+.segmentRow { display: flex; flex: 0 0 auto; }
+.segmentButton {
+  height: 18px;
+  padding: 0 5px;
+  margin-left: -1px;
+  background: var(--mf-surface-sunken);
+  border: 1px solid var(--mf-border-subtle);
+  color: var(--mf-text-secondary);
+  font-size: 10px;
+  cursor: pointer;
+}
+.segmentButton:first-child { margin-left: 0; border-radius: 2px 0 0 2px; }
+.segmentButton:last-child { border-radius: 0 2px 2px 0; }
+.segmentButton[data-on='true'] {
+  /* The fill token, not `--mf-accent`: white on the accent measures 3.27:1 at this size. */
+  background: var(--mf-accent-fill);
+  border-color: var(--mf-accent-fill);
+  color: var(--mf-text-on-accent);
+}
+.segmentButton:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; z-index: 1; }
+
+.colourInput {
+  width: 40px;
+  height: 18px;
+  padding: 0;
+  background: var(--mf-surface-sunken);
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+/* A select that shares a row with its label, so it must not stretch. */
+.selectNarrow {
+  width: 11ch;
+  flex: 0 0 auto;
+  padding: 1px 3px;
+  background: var(--mf-surface-sunken);
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: 2px;
+  color: var(--mf-text-primary);
+  font-size: var(--mf-font-size-xs);
+}
+.selectNarrow:focus-visible { outline: none; border-color: var(--mf-accent); }
+
+/* ---- Stage 9: audio panel ---- */
+
+/**
+ * The waveform is drawn from precomputed chunks onto a canvas; the CSS only sizes it.
+ * `image-rendering: pixelated` would sharpen the bars but would also show the 1px gaps
+ * between them as stripes at fractional device pixel ratios, so it is left at the default.
+ */
+.waveformCanvas {
+  display: block;
+  width: 100%;
+  height: 86px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+  background: rgba(255, 255, 255, 0.03);
+  cursor: crosshair;
+}
+
+/*
+ * Waveform navigation: zoom readout and pan buttons in one row.
+ *
+ * `tabular-nums` matters here — the readout goes 1× → 2× → 4×, and without fixed-width
+ * figures the row shuffles sideways each time the author zooms.
+ */
+/*
+ * The controls row wraps instead of overflowing.
+ *
+ * `.row` is a two-column grid built for list rows; reused here it forced a long hint and a
+ * five-button nav onto one line, and the last button was clipped off the panel edge. Flex with
+ * wrapping lets the hint take a full line and the nav keep its own.
+ */
+.waveformControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+.waveformControls > span:first-child {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.waveformOverlays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 2px 0 4px;
+  font-size: var(--mf-font-size-xs);
+}
+
+.waveformOverlays label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.waveformNav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.waveformNav button {
+  margin-top: 0;
+  min-width: 22px;
+}
+
+.waveformNav output {
+  font-variant-numeric: tabular-nums;
+  min-width: 26px;
+  text-align: center;
+}
+
+.waveformCanvas:focus-visible {
+  outline: 2px solid var(--focus-ring, #6aa9ff);
+  outline-offset: 2px;
+}
+
+/* One binding's controls, visually grouped so a list of six is readable. */
+.bindingCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  margin: 6px 0;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.bindingName {
+  font-size: 12px;
+  font-weight: 600;
+}

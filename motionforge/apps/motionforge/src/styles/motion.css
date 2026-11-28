@@ -1,0 +1,16 @@
+/* Motion tokens and the reduced-motion contract. Durations live in tokens.css;
+   this file only decides what respects them. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --mf-dur-fast: 0ms;
+    --mf-dur-base: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

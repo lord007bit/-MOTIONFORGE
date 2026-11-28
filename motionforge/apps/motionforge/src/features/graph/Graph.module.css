@@ -1,0 +1,144 @@
+/* Graph editor. Same instrument-panel language as the timeline: hairlines,
+   tabular figures, no decorative chrome. */
+
+.graph {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--mf-surface-1);
+  border-top: 1px solid var(--mf-border);
+  font-variant-numeric: tabular-nums;
+  overflow: auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--mf-border-subtle);
+  background: var(--mf-surface-2);
+  flex: 0 0 auto;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--mf-font-size-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--mf-text-secondary);
+}
+
+.subtitle {
+  font-family: var(--mf-font-mono);
+  font-size: 10px;
+  color: var(--mf-text-tertiary);
+}
+
+.fitButton {
+  margin-left: auto;
+  padding: 1px 8px;
+  background: transparent;
+  border: 1px solid var(--mf-border);
+  border-radius: 2px;
+  color: var(--mf-text-secondary);
+  font-size: var(--mf-font-size-xs);
+  cursor: pointer;
+}
+.fitButton:hover { background: var(--mf-surface-3); color: var(--mf-text-primary); }
+.fitButton:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+
+.canvas {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  background: var(--mf-surface-sunken);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.gridLine { stroke: var(--mf-border-subtle); stroke-width: 1; shape-rendering: crispEdges; }
+.axisLabel {
+  fill: var(--mf-text-tertiary);
+  font-family: var(--mf-font-mono);
+  font-size: 9px;
+}
+
+.curve { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+
+.playhead { stroke: var(--mf-accent); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0.85; }
+.playheadHead { fill: var(--mf-accent); }
+
+.graphKey {
+  fill: var(--mf-surface-0);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  cursor: grab;
+}
+.graphKey[data-selected='true'] { fill: var(--mf-accent); }
+.graphKey:hover { fill: var(--mf-accent-hover); }
+
+.handleArm { stroke-width: 1; opacity: 0.5; vector-effect: non-scaling-stroke; }
+.handleKnob {
+  fill: var(--mf-surface-0);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  cursor: move;
+}
+.handleKnob:hover { fill: var(--mf-accent); }
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 20px;
+  padding: 0 8px;
+  border-top: 1px solid var(--mf-border-subtle);
+  background: var(--mf-surface-2);
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--mf-text-tertiary);
+  font-family: var(--mf-font-mono);
+}
+.swatch { width: 8px; height: 2px; display: inline-block; }
+.hoverReadout {
+  margin-left: auto;
+  font-family: var(--mf-font-mono);
+  font-size: 10px;
+  color: var(--mf-text-secondary);
+}
+
+/*
+ * The empty state is a column, not a paragraph: it explains the next action and then offers it.
+ * `align-items: flex-start` keeps the button at its natural width rather than stretching across the
+ * dock, which would read as a primary action for the whole panel.
+ */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mf-space-2);
+  padding: var(--mf-space-3);
+  margin: 0;
+  color: var(--mf-text-tertiary);
+  font-size: var(--mf-font-size-sm);
+}
+.empty > p { margin: 0; }
+
+/* Natural-flow, scrollable alternatives remain reachable when the graph dock is short. */
+.keyProperties { flex: 0 0 auto; color: var(--mf-text-primary); font-size: var(--mf-font-size-xs); }
+.keyProperties summary { padding: 4px 8px; min-height: 24px; box-sizing: border-box; cursor: pointer; }
+.keyFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 8px; padding: 8px; }
+.keyFields > * { min-width: 0; }
+.keyFields label { display: flex; flex-direction: column; gap: 4px; }
+.keyFields select, .keyFields button { min-height: 24px; max-width: 100%; background: var(--mf-surface-2); color: var(--mf-text-primary); border: 1px solid var(--mf-border); }
+.keyProperties p { margin: 4px 8px; }
