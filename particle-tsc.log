@@ -1,0 +1,1 @@
+apps/motionforge/gpu-fixtures/particle-compute.ts(4,31): error TS2305: Module '"@mf/ir"' has no exported member 'ForceField'.

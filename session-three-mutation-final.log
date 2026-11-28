@@ -1,0 +1,204 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/session-races.test.ts (6 tests | 6 failed) 20ms
+   × a completed save must not discard an edit made while writing 10ms
+     → expected 'Before' to be 'Newer edit' // Object.is equality
+   × a completed save must not reopen a project after Close 3ms
+     → expected { kind: 'motionforge.project', …(7) } to be null
+   × a completed save must not replace a newly opened project 1ms
+     → expected 'id-00000002' to be 'id-00000004' // Object.is equality
+   × Save As finishing during an edit preserves the live source and stores the requested copy 1ms
+     → expected 'id-00000003' to be 'id-00000002' // Object.is equality
+   × an edit during journal clearing stays dirty and is subsequently journaled 1ms
+     → expected 'Before' to be 'During clear' // Object.is equality
+   × save waits for an in-flight journal append before clearing its head 2ms
+     → expected true to be false // Object.is equality
+ ❯ tests/unit/session-copy-references.test.ts (2 tests | 2 failed) 18ms
+   × Save As remaps references to the copied composition IDs 14ms
+     → expected 'id-00000104' to be 'id-00000107' // Object.is equality
+   × Duplicate remaps references without modifying the open document 3ms
+     → expected false to be true // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/session-copy-references.test.ts > Save As remaps references to the copied composition IDs
+AssertionError: expected 'id-00000104' to be 'id-00000107' // Object.is equality
+
+Expected: "id-00000107"
+Received: "id-00000104"
+
+ ❯ tests/unit/session-copy-references.test.ts:17:58
+     15|   const {session,doc}=setup();expect(validateProjectDocument(doc).ok).…
+     16|   expect((await session.saveAs('Copy')).ok).toBe(true);const copy=sess…
+     17|   expect(copy.compositions[0]!.layers[0]!.compositionId).toBe(copy.com…
+       |                                                          ^
+     18|   expect(validateProjectDocument(copy).ok).toBe(true);
+     19|   expect(doc.compositions[0]!.layers[0]!.compositionId).toBe(doc.compo…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  tests/unit/session-copy-references.test.ts > Duplicate remaps references without modifying the open document
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/unit/session-copy-references.test.ts:24:71
+     22|   const {session,repo,doc}=setup();await session.save();const duplicat…
+     23|   expect(duplicated.ok).toBe(true);if(!duplicated.ok) return;
+     24|   const loaded=await repo.open(duplicated.value.id);expect(loaded.ok).…
+       |                                                                       ^
+     25|   expect(loaded.value.compositions[0]!.layers[0]!.compositionId).toBe(…
+     26|   expect(session.current()?.id).toBe(doc.id);expect(validateProjectDoc…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  tests/unit/session-races.test.ts > a completed save must not discard an edit made while writing
+AssertionError: expected 'Before' to be 'Newer edit' // Object.is equality
+
+Expected: "Newer edit"
+Received: "Before"
+
+ ❯ tests/unit/session-races.test.ts:16:35
+     14|   const {session,release,real}=setup(); const doc=session.createNew('B…
+     15|   const saving=session.save(); session.rename('Newer edit'); release()…
+     16|   expect(session.current()?.name).toBe('Newer edit'); expect(session.i…
+       |                                   ^
+     17|   const stored=await real.open(doc.id); expect(stored.ok && stored.val…
+     18|   session.close();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  tests/unit/session-races.test.ts > a completed save must not reopen a project after Close
+AssertionError: expected { kind: 'motionforge.project', …(7) } to be null
+
+- Expected: 
+null
+
++ Received: 
+Object {
+  "compositions": Array [
+    Object {
+      "id": "id-00000001",
+      "layers": Array [],
+      "name": "Composition 1",
+      "settings": Object {
+        "background": Object {
+          "a": 1,
+          "b": 0.06,
+          "g": 0.05,
+          "r": 0.05,
+        },
+        "durationFrames": 300,
+        "fpsDenominator": 1,
+        "fpsNumerator": 30,
+        "height": 1080,
+        "width": 1920,
+      },
+      "tracks": Array [],
+    },
+  ],
+  "createdAt": "2026-11-03T11:55:14.052Z",
+  "id": "id-00000002",
+  "kind": "motionforge.project",
+  "name": "Closing",
+  "schemaVersion": 3,
+  "settings": Object {
+    "colorConfig": Object {
+      "bitDepth": 8,
+      "inputSpace": "srgb",
+      "outputSpace": "srgb",
+      "toneMapping": "none",
+      "viewTransform": "none",
+      "workingSpace": "linear",
+    },
+  },
+  "updatedAt": "2026-11-03T11:55:14.052Z",
+}
+
+ ❯ tests/unit/session-races.test.ts:22:29
+     20| it('a completed save must not reopen a project after Close', async () …
+     21|   const {session,release}=setup();session.createNew('Closing');const s…
+     22|   expect(session.current()).toBeNull(); expect(session.snapshot().stat…
+       |                             ^
+     23| });
+     24| it('a completed save must not replace a newly opened project', async (…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  tests/unit/session-races.test.ts > a completed save must not replace a newly opened project
+AssertionError: expected 'id-00000002' to be 'id-00000004' // Object.is equality
+
+Expected: "id-00000004"
+Received: "id-00000002"
+
+ ❯ tests/unit/session-races.test.ts:26:33
+     24| it('a completed save must not replace a newly opened project', async (…
+     25|   const {session,release}=setup();session.createNew('Old');const savin…
+     26|   expect(session.current()?.id).toBe(next.id);expect(session.isDirty()…
+       |                                 ^
+     27| });
+     28| it('Save As finishing during an edit preserves the live source and sto…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  tests/unit/session-races.test.ts > Save As finishing during an edit preserves the live source and stores the requested copy
+AssertionError: expected 'id-00000003' to be 'id-00000002' // Object.is equality
+
+Expected: "id-00000002"
+Received: "id-00000003"
+
+ ❯ tests/unit/session-races.test.ts:31:62
+     29|   const {session,release,real}=setup();const source=session.createNew(…
+     30|   const pending=session.saveAs('Copy');session.rename('Newer source');…
+     31|   expect(result.ok).toBe(true);expect(session.current()?.id).toBe(sour…
+       |                                                              ^
+     32|   expect(session.current()?.name).toBe('Newer source');expect(session.…
+     33|   if(result.ok) { const copy=await real.open(result.value.summary.id);…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  tests/unit/session-races.test.ts > an edit during journal clearing stays dirty and is subsequently journaled
+AssertionError: expected 'Before' to be 'During clear' // Object.is equality
+
+Expected: "During clear"
+Received: "Before"
+
+ ❯ tests/unit/session-races.test.ts:44:35
+     42|   const session=createProjectSession({repository:repo,ids:sequentialId…
+     43|   const doc=session.createNew('Before');const pending=session.save();a…
+     44|   expect(session.current()?.name).toBe('During clear');expect(session.…
+       |                                   ^
+     45|   await session.autosaveNow();const replay=await journalFor(doc.id).re…
+     46| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  tests/unit/session-races.test.ts > save waits for an in-flight journal append before clearing its head
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/unit/session-races.test.ts:55:93
+     53|   const session=createProjectSession({repository:repo,ids:sequentialId…
+     54|   session.createNew('Before');const append=session.autosaveNow();await…
+     55|   const save=session.save();await Promise.resolve();await Promise.reso…
+       |                                                                                             ^
+     56|   finishAppend();await append;await save;expect(cleared).toBe(true);ex…
+     57| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+ Test Files  2 failed (2)
+      Tests  8 failed (8)
+   Start at  11:55:13
+   Duration  1.05s (transform 392ms, setup 49ms, collect 546ms, tests 38ms, environment 0ms, prepare 143ms)
+

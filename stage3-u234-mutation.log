@@ -1,0 +1,119 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/target-pool-lifecycle.test.ts (2 tests | 2 failed) 10ms
+   × dispose releases tracked bytes, and repeated dispose is idempotent 7ms
+     → expected 1600 to be +0 // Object.is equality
+   × sample count is part of the pool key, allocation flags and byte accounting 2ms
+     → expected 8000 to be +0 // Object.is equality
+ ❯ tests/unit/autosave-failed-save.test.ts (2 tests | 2 failed) 2014ms
+   × save failure restarts autosave for a newly active dirty project 1011ms
+     → expected [] to have a length of 1 but got +0
+   × saveAs failure restarts autosave for a newly active dirty project 1002ms
+     → expected [] to have a length of 1 but got +0
+ ❯ tests/unit/document-history-scope.test.tsx (2 tests | 2 failed) 24ms
+   × switching projects clears undo and redo rather than resurrecting the prior document 19ms
+     → expected true to be false // Object.is equality
+   × late gesture completion cannot replace the newly active project 3ms
+     → expected 'id-00000002' to be 'id-00000004' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/autosave-failed-save.test.ts > save failure restarts autosave for a newly active dirty project
+ FAIL  tests/unit/autosave-failed-save.test.ts > saveAs failure restarts autosave for a newly active dirty project
+AssertionError: expected [] to have a length of 1 but got +0
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ tests/unit/autosave-failed-save.test.ts:14:97
+     12|  await vi.advanceTimersByTimeAsync(150);expect((await createJournal({a…
+     13|  fail();await pending;await vi.advanceTimersByTimeAsync(150);
+     14|  await vi.waitFor(async()=>expect((await createJournal({adapter,id:nex…
+       |                                                                                                 ^
+     15|  } finally{vi.useRealTimers();}
+     16| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/unit/document-history-scope.test.tsx > switching projects clears undo and redo rather than resurrecting the prior document
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/unit/document-history-scope.test.tsx:12:38
+     10|  act(()=>hook.result.current.run('Rename',{...first,name:'Edited'}));e…
+     11|  const second=createProject({ids});current=second;hook.rerender();
+     12|  expect(hook.result.current.canUndo).toBe(false);act(()=>hook.result.c…
+       |                                      ^
+     13|  current=null;hook.rerender();current=first;hook.rerender();act(()=>ho…
+     14| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/unit/document-history-scope.test.tsx > late gesture completion cannot replace the newly active project
+AssertionError: expected 'id-00000002' to be 'id-00000004' // Object.is equality
+
+Expected: "id-00000004"
+Received: "id-00000002"
+
+ ❯ tests/unit/document-history-scope.test.tsx:19:90
+     17|  const hook=renderHook(()=>useDocumentHistory(()=>current,doc=>{curren…
+     18|  act(()=>hook.result.current.beginGesture('Drag',first));current=creat…
+     19|  act(()=>hook.result.current.endGesture({...first,name:'Late drag'}));…
+       |                                                                                          ^
+     20| });
+     21| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/unit/target-pool-lifecycle.test.ts > dispose releases tracked bytes, and repeated dispose is idempotent
+AssertionError: expected 1600 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1600
+
+ ❯ tests/unit/target-pool-lifecycle.test.ts:9:61
+      7|  const tracker=new ResourceTracker();const pool=createTargetPool(devic…
+      8|  pool.acquire(10,20,'rgba16float').release();expect(tracker.stats().es…
+      9|  pool.dispose();expect(tracker.stats().estimatedAliveBytes).toBe(0);ex…
+       |                                                             ^
+     10| });
+     11| it('sample count is part of the pool key, allocation flags and byte ac…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/unit/target-pool-lifecycle.test.ts > sample count is part of the pool key, allocation flags and byte accounting
+AssertionError: expected 8000 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 8000
+
+ ❯ tests/unit/target-pool-lifecycle.test.ts:17:154
+     15|  expect(createTexture).toHaveBeenCalledTimes(2);expect(pool.bytes).toB…
+     16|  expect(createTexture.mock.calls[1]?.[0]).toMatchObject({sampleCount:4…
+     17|  pool.acquire(10,20,'rgba16float',4).release();expect(createTexture).t…
+       |                                                                                                                                                          ^
+     18| });
+     19| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ Test Files  3 failed (3)
+      Tests  6 failed (6)
+   Start at  12:52:33
+   Duration  3.75s (transform 571ms, setup 74ms, collect 788ms, tests 2.05s, environment 354ms, prepare 184ms)
+

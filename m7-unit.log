@@ -1,0 +1,10 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ✓ tests/unit/project-write-guard.test.ts (5 tests) 19ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  11:53:56
+   Duration  439ms (transform 167ms, setup 49ms, collect 160ms, tests 19ms, environment 0ms, prepare 74ms)
+

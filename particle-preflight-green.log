@@ -1,0 +1,10 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ✓ tests/unit/particle-compute.test.ts (29 tests) 16ms
+
+ Test Files  1 passed (1)
+      Tests  29 passed (29)
+   Start at  09:54:34
+   Duration  646ms (transform 339ms, setup 27ms, collect 435ms, tests 16ms, environment 0ms, prepare 61ms)
+

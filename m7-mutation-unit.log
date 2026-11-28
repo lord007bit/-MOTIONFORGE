@@ -1,0 +1,59 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/project-write-guard.test.ts (5 tests | 2 failed) 26ms
+   × a second tab cannot replace or delete the owner project or journal 10ms
+     → promise resolved "{ key: 'project:p', …(3) }" instead of rejecting
+   × journal append and clear cannot corrupt another tab recovery chain 14ms
+     → promise resolved "2" instead of rejecting
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/project-write-guard.test.ts > a second tab cannot replace or delete the owner project or journal
+AssertionError: promise resolved "{ key: 'project:p', …(3) }" instead of rejecting
+
+- Expected
++ Received
+
+- [Error: rejected promise]
++ Object {
++   "bytes": 5,
++   "key": "project:p",
++   "updatedAt": "2026-11-03T11:55:15.560Z",
++   "value": "stale",
++ }
+
+ ❯ tests/unit/project-write-guard.test.ts:17:41
+     15|   for(const key of ['project:p','journal-head:p','journal:p:1']) {
+     16|     await first.put(key,'owner');
+     17|     await expect(second.put(key,'stale')).rejects.toThrow(/Another tab…
+       |                                         ^
+     18|     await expect(second.delete(key)).rejects.toThrow(/Another tab/);
+     19|     expect((await raw.get(key))?.value).toBe('owner');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/unit/project-write-guard.test.ts > journal append and clear cannot corrupt another tab recovery chain
+AssertionError: promise resolved "2" instead of rejecting
+
+- Expected: 
+[Error: rejected promise]
+
++ Received: 
+2
+
+ ❯ tests/unit/project-write-guard.test.ts:32:60
+     30|   const other=createJournal({adapter:guardProjectStorage(raw,b),id:'p'…
+     31|   await owner.append('first','2026-11-03T00:00:00Z');
+     32|   await expect(other.append('stale','2026-11-03T00:00:01Z')).rejects.t…
+       |                                                            ^
+     33|   await expect(other.clear()).rejects.toThrow();
+     34|   expect((await owner.replay()).entries.map(e=>e.payload)).toEqual(['f…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 3 passed (5)
+   Start at  11:55:15
+   Duration  411ms (transform 148ms, setup 35ms, collect 139ms, tests 26ms, environment 0ms, prepare 82ms)
+

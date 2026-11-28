@@ -1,0 +1,36 @@
+{
+  "method": "55 unique A/S/R rows; G/P/OQ/flags excluded from production scoring",
+  "source_sha256": "f9a20cf938799337893e924060c8588b0ff98317ec6cbaba4e0a0f1e127b2a08",
+  "counts": {
+    "complete": 47,
+    "absent": 3,
+    "partial": 5
+  },
+  "grades": {
+    "B": 39,
+    "\u2014": 3,
+    "A": 11,
+    "C": 2
+  },
+  "ui_denominator": 39,
+  "ui_reachable": 35,
+  "open_high": [
+    "S-6"
+  ],
+  "functional_terms": {
+    "requirements": 22.5,
+    "evidence": 17.727272727272727,
+    "reachability": 17.94871794871795,
+    "defect_density": 12,
+    "silent_failure_freedom": 15.0
+  },
+  "functional_total": 85.17599067599068,
+  "visual_terms": {
+    "rendered_output": 24.0,
+    "composition": 25,
+    "colour": 20,
+    "degradation": 15,
+    "accessibility": 10.0
+  },
+  "visual_total": 94.0
+}

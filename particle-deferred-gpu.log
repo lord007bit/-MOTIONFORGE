@@ -1,0 +1,15 @@
+
+Running 9 tests using 1 worker
+
+  ✘  1 particle-compute.spec.ts:38:3 › deferred H-12 experiment: exact parity is not established › one step under gravity agrees with the CPU position for position (1.2s)
+  ✘  2 particle-compute.spec.ts:49:3 › deferred H-12 experiment: exact parity is not established › sixty steps under gravity still agree on position exactly (559ms)
+  ✘  3 particle-compute.spec.ts:62:3 › deferred H-12 experiment: exact parity is not established › an off-centre attractor agrees with the CPU (323ms)
+  ✘  4 particle-compute.spec.ts:73:3 › deferred H-12 experiment: exact parity is not established › drag agrees with the CPU (328ms)
+  ✘  5 particle-compute.spec.ts:84:3 › deferred H-12 experiment: exact parity is not established › turbulence agrees with the CPU, which needs the evolution slot (306ms)
+  ✘  6 particle-compute.spec.ts:99:3 › deferred H-12 experiment: exact parity is not established › a procedural emitter ignores forces on both sides (343ms)
+  ✓  7 particle-compute.spec.ts:112:3 › the budget still bounds the accelerated path › the test device meets the kernel limits (176ms)
+  ✓  8 particle-compute.spec.ts:120:3 › the budget still bounds the accelerated path › dispatch covers simulation capacity; draw budgets are smaller (243ms)
+PRECISION [{"dt":0.016666666666666666,"uploadedDt":0.01666666753590107,"count":256,"cpuMismatches":5,"roundedDtMismatches":2,"separateF32Mismatches":0,"maxCpuDelta":9.5367431640625e-7,"examples":[{"slot":27,"x":-12.625,"v":-10.428571701049805,"cpu":-12.798809051513672,"roundedDt":-12.798810005187988,"separateF32":-12.798810005187988,"gpu":-12.798810005187988},{"slot":127,"x":-0.125,"v":3.857142925262451,"cpu":-0.06071428582072258,"roundedDt":-0.06071428209543228,"separateF32":-0.06071428209543228,"gpu":-0.06071428209543228},{"slot":129,"x":0.125,"v":4.142857074737549,"cpu":0.19404761493206024,"roundedDt":0.19404761493206024,"separateF32":0.19404762983322144,"gpu":0.19404762983322144}]},{"dt":0.015625,"uploadedDt":0.015625,"count":256,"cpuMismatches":0,"roundedDtMismatches":0,"separateF32Mismatches":0,"maxCpuDelta":0,"examples":[]}]
+  ✓  9 particle-compute.spec.ts:140:1 › precision probe records unmodified CPU versus f32 arithmetic (238ms)
+
+  9 passed (6.1s)

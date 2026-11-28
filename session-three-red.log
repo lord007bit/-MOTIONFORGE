@@ -1,0 +1,150 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/session-copy-references.test.ts (2 tests | 2 failed) 12ms
+   × Save As remaps references to the copied composition IDs 10ms
+     → expected false to be true // Object.is equality
+   × Duplicate remaps references without modifying the open document 2ms
+     → expected false to be true // Object.is equality
+ ❯ tests/unit/session-races.test.ts (3 tests | 3 failed) 13ms
+   × a completed save must not discard an edit made while writing 9ms
+     → expected 'Before' to be 'Newer edit' // Object.is equality
+   × a completed save must not reopen a project after Close 3ms
+     → expected { kind: 'motionforge.project', …(7) } to be null
+   × a completed save must not replace a newly opened project 1ms
+     → expected 'id-00000002' to be 'id-00000004' // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/session-copy-references.test.ts > Save As remaps references to the copied composition IDs
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/unit/session-copy-references.test.ts:15:71
+     13| }
+     14| it('Save As remaps references to the copied composition IDs', async ()…
+     15|   const {session,doc}=setup();expect(validateProjectDocument(doc).ok).…
+       |                                                                       ^
+     16|   expect((await session.saveAs('Copy')).ok).toBe(true);const copy=sess…
+     17|   expect(copy.compositions[0]!.layers[0]!.compositionId).toBe(copy.com…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/unit/session-copy-references.test.ts > Duplicate remaps references without modifying the open document
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/unit/session-copy-references.test.ts:23:25
+     21| it('Duplicate remaps references without modifying the open document', …
+     22|   const {session,repo,doc}=setup();await session.save();const duplicat…
+     23|   expect(duplicated.ok).toBe(true);if(!duplicated.ok) return;
+       |                         ^
+     24|   const loaded=await repo.open(duplicated.value.id);expect(loaded.ok).…
+     25|   expect(loaded.value.compositions[0]!.layers[0]!.compositionId).toBe(…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/unit/session-races.test.ts > a completed save must not discard an edit made while writing
+AssertionError: expected 'Before' to be 'Newer edit' // Object.is equality
+
+Expected: "Newer edit"
+Received: "Before"
+
+ ❯ tests/unit/session-races.test.ts:16:35
+     14|   const {session,release,real}=setup(); const doc=session.createNew('B…
+     15|   const saving=session.save(); session.rename('Newer edit'); release()…
+     16|   expect(session.current()?.name).toBe('Newer edit'); expect(session.i…
+       |                                   ^
+     17|   const stored=await real.open(doc.id); expect(stored.ok && stored.val…
+     18|   session.close();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/unit/session-races.test.ts > a completed save must not reopen a project after Close
+AssertionError: expected { kind: 'motionforge.project', …(7) } to be null
+
+- Expected: 
+null
+
++ Received: 
+Object {
+  "compositions": Array [
+    Object {
+      "id": "id-00000001",
+      "layers": Array [],
+      "name": "Composition 1",
+      "settings": Object {
+        "background": Object {
+          "a": 1,
+          "b": 0.06,
+          "g": 0.05,
+          "r": 0.05,
+        },
+        "durationFrames": 300,
+        "fpsDenominator": 1,
+        "fpsNumerator": 30,
+        "height": 1080,
+        "width": 1920,
+      },
+      "tracks": Array [],
+    },
+  ],
+  "createdAt": "2026-11-03T11:51:26.810Z",
+  "id": "id-00000002",
+  "kind": "motionforge.project",
+  "name": "Closing",
+  "schemaVersion": 3,
+  "settings": Object {
+    "colorConfig": Object {
+      "bitDepth": 8,
+      "inputSpace": "srgb",
+      "outputSpace": "srgb",
+      "toneMapping": "none",
+      "viewTransform": "none",
+      "workingSpace": "linear",
+    },
+  },
+  "updatedAt": "2026-11-03T11:51:26.810Z",
+}
+
+ ❯ tests/unit/session-races.test.ts:22:29
+     20| it('a completed save must not reopen a project after Close', async () …
+     21|   const {session,release}=setup();session.createNew('Closing');const s…
+     22|   expect(session.current()).toBeNull(); expect(session.snapshot().stat…
+       |                             ^
+     23| });
+     24| it('a completed save must not replace a newly opened project', async (…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/unit/session-races.test.ts > a completed save must not replace a newly opened project
+AssertionError: expected 'id-00000002' to be 'id-00000004' // Object.is equality
+
+Expected: "id-00000004"
+Received: "id-00000002"
+
+ ❯ tests/unit/session-races.test.ts:26:33
+     24| it('a completed save must not replace a newly opened project', async (…
+     25|   const {session,release}=setup();session.createNew('Old');const savin…
+     26|   expect(session.current()?.id).toBe(next.id);expect(session.isDirty()…
+       |                                 ^
+     27| });
+     28| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+ Test Files  2 failed (2)
+      Tests  5 failed (5)
+   Start at  11:51:25
+   Duration  961ms (transform 368ms, setup 60ms, collect 492ms, tests 25ms, environment 0ms, prepare 146ms)
+

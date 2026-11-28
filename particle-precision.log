@@ -1,0 +1,7 @@
+
+Running 1 test using 1 worker
+
+PRECISION [{"dt":0.016666666666666666,"uploadedDt":0.01666666753590107,"count":256,"cpuMismatches":5,"roundedDtMismatches":2,"separateF32Mismatches":0,"maxCpuDelta":9.5367431640625e-7,"examples":[{"slot":27,"x":-12.625,"v":-10.428571701049805,"cpu":-12.798809051513672,"roundedDt":-12.798810005187988,"separateF32":-12.798810005187988,"gpu":-12.798810005187988},{"slot":127,"x":-0.125,"v":3.857142925262451,"cpu":-0.06071428582072258,"roundedDt":-0.06071428209543228,"separateF32":-0.06071428209543228,"gpu":-0.06071428209543228},{"slot":129,"x":0.125,"v":4.142857074737549,"cpu":0.19404761493206024,"roundedDt":0.19404761493206024,"separateF32":0.19404762983322144,"gpu":0.19404762983322144}]},{"dt":0.015625,"uploadedDt":0.015625,"count":256,"cpuMismatches":0,"roundedDtMismatches":0,"separateF32Mismatches":0,"maxCpuDelta":0,"examples":[]}]
+  ✓  1 particle-compute.spec.ts:137:1 › precision probe records unmodified CPU versus f32 arithmetic (1.3s)
+
+  1 passed (3.5s)
