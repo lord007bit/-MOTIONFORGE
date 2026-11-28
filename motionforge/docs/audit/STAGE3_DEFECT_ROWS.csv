@@ -1,0 +1,13 @@
+id,severity,status,silent_omission,evidence
+H-7,High,fixed,false,BUG_AND_DEFECT_REGISTER.md and audio-layer.spec.ts
+H-8,High,fixed,false,BUG_AND_DEFECT_REGISTER.md and audio binding mutation evidence
+H-9,High,fixed,false,H9_COMPLETION.md
+H-10,High,fixed,false,H10_COMPLETION.md
+H-11,High,decision-closed,false,ADR-0005 owner reconfirmed 2026-11-03
+H-12,High,owner-deferred,false,ADR-0007 owner reconfirmed 2026-11-03
+H-13,High,fixed,false,BUG_AND_DEFECT_REGISTER.md and reference-comparison.spec.ts
+S-6,High,open,false,REQUIREMENTS_TRACEABILITY_MATRIX.md video layers absent pending OQ-4
+C-5,Critical,fixed,true,BUG_AND_DEFECT_REGISTER.md image upload omission reaches export report
+C-6,Critical,fixed,false,BUG_AND_DEFECT_REGISTER.md 3D panel unmounted render worker and hung export
+C-7,Critical,fixed,true,BUG_AND_DEFECT_REGISTER.md format-specific image binding fixed 3D preview/export
+CS1-7,High,alias-closed,true,Alias of C-7 preview symptom; not a second open defect

@@ -1,0 +1,19 @@
+{
+  "layer_kinds": [
+    {"id":"solid/shape","pixel_verified":true,"evidence":"stage3-final.spec.ts, export.spec.ts"},
+    {"id":"text","pixel_verified":true,"evidence":"text-layer.spec.ts"},
+    {"id":"particle","pixel_verified":true,"evidence":"particle-layer.spec.ts"},
+    {"id":"scene3d","pixel_verified":true,"evidence":"depth-placement.spec.ts, export-3d.spec.ts"},
+    {"id":"image","pixel_verified":false,"evidence":"Conservative: existing product import/status test is not a decoded-pixel assertion"}
+  ],
+  "composition_families": [
+    {"id":"blend","verified":true,"evidence":"depth-authored.spec.ts, reference-comparison.spec.ts"},
+    {"id":"mask","verified":true,"evidence":"reference-comparison.spec.ts"},
+    {"id":"image","verified":true,"evidence":"image-render.test.ts"},
+    {"id":"text","verified":true,"evidence":"text-render.test.ts, text-layer.spec.ts"},
+    {"id":"scene3d","verified":true,"evidence":"depth-placement.spec.ts, H10_COMPLETION.md supported scope only"}
+  ],
+  "colour":{"mutation_checked":true,"evidence":"H10 isolation mutation and H9 linear-light coverage/oracle tests"},
+  "degradation":{"verified":true,"evidence":"gpu-unavailable.spec.ts, viewport3d-draw.spec.ts, export-skipped-layers.test.ts; Stage 2 mutation evidence"},
+  "contrast":[{"theme":"dark","failures":0},{"theme":"light","failures":0}]
+}

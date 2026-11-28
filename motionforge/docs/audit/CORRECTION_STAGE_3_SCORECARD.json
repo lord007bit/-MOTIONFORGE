@@ -1,0 +1,638 @@
+{
+  "method": "55 unique A/S/R rows; G/P/OQ/flags excluded from production scoring",
+  "source_sha256": "5b5a30e09f3a290ee852f797a9890cf9f7cd6a2a204b16494cc3c837fb4cc8af",
+  "counts": {
+    "complete": 47,
+    "absent": 3,
+    "partial": 5
+  },
+  "grades": {
+    "B": 39,
+    "—": 3,
+    "A": 11,
+    "C": 2
+  },
+  "ui_denominator": 39,
+  "ui_reachable": 35,
+  "open_high": [
+    "S-6"
+  ],
+  "functional_terms": {
+    "requirements": 22.5,
+    "evidence": 17.727272727272727,
+    "reachability": 17.94871794871795,
+    "defect_density": 12,
+    "silent_failure_freedom": 15.0
+  },
+  "functional_total": 85.17599067599068,
+  "visual_terms": {
+    "rendered_output": 24.0,
+    "composition": 25,
+    "colour": 20,
+    "degradation": 15,
+    "accessibility": 10.0
+  },
+  "visual_total": 94.0,
+  "rows": [
+    {
+      "id": "A-1",
+      "requirement": "**Compose**: assemble a composition from layers",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "A-2",
+      "requirement": "**Animate**: keyframe properties over time",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "A-2n",
+      "requirement": "*(sub-requirement)* property pipeline includes a modifier stage",
+      "status": "absent",
+      "grade": "—",
+      "ui_reachable": false,
+      "open_high": false
+    },
+    {
+      "id": "A-3",
+      "requirement": "**Preview**: see the result before export",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "A-3n",
+      "requirement": "*(sub-requirement)* preview draws every layer kind it accepts",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "A-4",
+      "requirement": "**Export**: produce a file",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "A-5",
+      "requirement": "**Save/reload**: persist work",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-1",
+      "requirement": "Projects & compositions, multiple per project",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-2",
+      "requirement": "Layer model with transform, opacity, blend, masks",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-3",
+      "requirement": "Shape layers (rect, ellipse, polygon)",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-4",
+      "requirement": "Text layers with font loading & fallback",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-4a",
+      "requirement": "Font licensing/embedding metadata in exports",
+      "status": "partial",
+      "grade": "C",
+      "ui_reachable": false,
+      "open_high": false
+    },
+    {
+      "id": "S-5",
+      "requirement": "Image layers, decoded off-thread",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-6",
+      "requirement": "Video layers",
+      "status": "absent",
+      "grade": "—",
+      "ui_reachable": false,
+      "open_high": true
+    },
+    {
+      "id": "S-7",
+      "requirement": "Audio import, waveform, playback",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-8",
+      "requirement": "Audio-driven property binding",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-8a",
+      "requirement": "Beat detection",
+      "status": "absent",
+      "grade": "—",
+      "ui_reachable": false,
+      "open_high": false
+    },
+    {
+      "id": "S-9",
+      "requirement": "Keyframes & interpolation (linear, bezier, hold)",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-10",
+      "requirement": "Undo/redo across every command",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-11",
+      "requirement": "Inspector reflecting all bindable properties",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-12",
+      "requirement": "Timeline with tracks, key markers, scrub",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-13",
+      "requirement": "Playback at composition rate",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-14",
+      "requirement": "Particle system",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-15",
+      "requirement": "Node graph as a pixel source",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-16",
+      "requirement": "Effects pipeline",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-17",
+      "requirement": "Masks",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-18",
+      "requirement": "Blend modes",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-19",
+      "requirement": "Colour authoring (picker, sRGB↔linear)",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-20",
+      "requirement": "Procedural systems",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-21",
+      "requirement": "3-D universe",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-22",
+      "requirement": "3-D animation via the one sampler",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-23",
+      "requirement": "Export: still, sequence, video",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-24",
+      "requirement": "Export verification (the file is checked)",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-25",
+      "requirement": "Layer effects/masks/blend apply to 3-D layers",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-26",
+      "requirement": "Resource budgets & degradation",
+      "status": "partial",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-27",
+      "requirement": "Browser support statement",
+      "status": "partial",
+      "grade": "C",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-28",
+      "requirement": "Mobile/responsive",
+      "status": "partial",
+      "grade": "B",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-29",
+      "requirement": "Antialiasing policy",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "S-30",
+      "requirement": "Fallback semantics (what happens when a capability is missing)",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "open_high": false
+    },
+    {
+      "id": "R-1",
+      "requirement": "No wall-clock frame derivation",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-2",
+      "requirement": "Deterministic evaluation",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-3",
+      "requirement": "One GPU device owner",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-4",
+      "requirement": "No `eval` / `new Function`",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-5",
+      "requirement": "Strict TypeScript, no `any` escapes in production paths",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-6",
+      "requirement": "Tests must not be weakened to pass",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-7",
+      "requirement": "Every subsystem has a boundary test",
+      "status": "partial",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-8",
+      "requirement": "Errors are reported, never swallowed",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-9",
+      "requirement": "Document is the single source of truth",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-10",
+      "requirement": "No duplicate scene state in a viewport",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-11",
+      "requirement": "Every export is verified",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-12",
+      "requirement": "Offline / local-only, no cloud",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-13",
+      "requirement": "Persistence is versioned and migratable",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-14",
+      "requirement": "Accessibility baseline (keyboard, labels, contrast)",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-15",
+      "requirement": "Performance claims are measured, never asserted",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    },
+    {
+      "id": "R-16",
+      "requirement": "No mock data or simulated success in shipped paths",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "open_high": false
+    }
+  ],
+  "defect_rows": [
+    {
+      "id": "H-7",
+      "severity": "High",
+      "status": "fixed",
+      "silent_omission": "false",
+      "evidence": "BUG_AND_DEFECT_REGISTER.md and audio-layer.spec.ts"
+    },
+    {
+      "id": "H-8",
+      "severity": "High",
+      "status": "fixed",
+      "silent_omission": "false",
+      "evidence": "BUG_AND_DEFECT_REGISTER.md and audio binding mutation evidence"
+    },
+    {
+      "id": "H-9",
+      "severity": "High",
+      "status": "fixed",
+      "silent_omission": "false",
+      "evidence": "H9_COMPLETION.md"
+    },
+    {
+      "id": "H-10",
+      "severity": "High",
+      "status": "fixed",
+      "silent_omission": "false",
+      "evidence": "H10_COMPLETION.md"
+    },
+    {
+      "id": "H-11",
+      "severity": "High",
+      "status": "decision-closed",
+      "silent_omission": "false",
+      "evidence": "ADR-0005 owner reconfirmed 2026-11-03"
+    },
+    {
+      "id": "H-12",
+      "severity": "High",
+      "status": "owner-deferred",
+      "silent_omission": "false",
+      "evidence": "ADR-0007 owner reconfirmed 2026-11-03"
+    },
+    {
+      "id": "H-13",
+      "severity": "High",
+      "status": "fixed",
+      "silent_omission": "false",
+      "evidence": "BUG_AND_DEFECT_REGISTER.md and reference-comparison.spec.ts"
+    },
+    {
+      "id": "S-6",
+      "severity": "High",
+      "status": "open",
+      "silent_omission": "false",
+      "evidence": "REQUIREMENTS_TRACEABILITY_MATRIX.md video layers absent pending OQ-4"
+    },
+    {
+      "id": "C-5",
+      "severity": "Critical",
+      "status": "fixed",
+      "silent_omission": "true",
+      "evidence": "BUG_AND_DEFECT_REGISTER.md image upload omission reaches export report"
+    },
+    {
+      "id": "C-6",
+      "severity": "Critical",
+      "status": "fixed",
+      "silent_omission": "false",
+      "evidence": "BUG_AND_DEFECT_REGISTER.md 3D panel unmounted render worker and hung export"
+    },
+    {
+      "id": "C-7",
+      "severity": "Critical",
+      "status": "fixed",
+      "silent_omission": "true",
+      "evidence": "BUG_AND_DEFECT_REGISTER.md format-specific image binding fixed 3D preview/export"
+    },
+    {
+      "id": "CS1-7",
+      "severity": "High",
+      "status": "alias-closed",
+      "silent_omission": "true",
+      "evidence": "Alias of C-7 preview symptom; not a second open defect"
+    }
+  ],
+  "visual_rows": {
+    "layer_kinds": [
+      {
+        "id": "solid/shape",
+        "pixel_verified": true,
+        "evidence": "stage3-final.spec.ts, export.spec.ts"
+      },
+      {
+        "id": "text",
+        "pixel_verified": true,
+        "evidence": "text-layer.spec.ts"
+      },
+      {
+        "id": "particle",
+        "pixel_verified": true,
+        "evidence": "particle-layer.spec.ts"
+      },
+      {
+        "id": "scene3d",
+        "pixel_verified": true,
+        "evidence": "depth-placement.spec.ts, export-3d.spec.ts"
+      },
+      {
+        "id": "image",
+        "pixel_verified": false,
+        "evidence": "Conservative: existing product import/status test is not a decoded-pixel assertion"
+      }
+    ],
+    "composition_families": [
+      {
+        "id": "blend",
+        "verified": true,
+        "evidence": "depth-authored.spec.ts, reference-comparison.spec.ts"
+      },
+      {
+        "id": "mask",
+        "verified": true,
+        "evidence": "reference-comparison.spec.ts"
+      },
+      {
+        "id": "image",
+        "verified": true,
+        "evidence": "image-render.test.ts"
+      },
+      {
+        "id": "text",
+        "verified": true,
+        "evidence": "text-render.test.ts, text-layer.spec.ts"
+      },
+      {
+        "id": "scene3d",
+        "verified": true,
+        "evidence": "depth-placement.spec.ts, H10_COMPLETION.md supported scope only"
+      }
+    ],
+    "colour": {
+      "mutation_checked": true,
+      "evidence": "H10 isolation mutation and H9 linear-light coverage/oracle tests"
+    },
+    "degradation": {
+      "verified": true,
+      "evidence": "gpu-unavailable.spec.ts, viewport3d-draw.spec.ts, export-skipped-layers.test.ts; Stage 2 mutation evidence"
+    },
+    "contrast": [
+      {
+        "theme": "dark",
+        "failures": 0
+      },
+      {
+        "theme": "light",
+        "failures": 0
+      }
+    ]
+  }
+}
