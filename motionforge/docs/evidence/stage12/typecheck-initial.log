@@ -1,0 +1,7 @@
+
+> motionforge@0.1.0 typecheck
+> tsc -p tsconfig.check.json --noEmit
+
+packages/platform/gpu/src/device.ts(195,32): error TS2367: This comparison appears to be unintentional because the types '"unavailable" | "uninitialised" | "initialising" | "lost" | "destroyed"' and '"ready"' have no overlap.
+tests/unit/gpu-device-lifecycle.test.ts(16,211): error TS2345: Argument of type '{ reason: "unknown"; message: string; }' is not assignable to parameter of type 'GPUDeviceLostInfo'.
+  Property '__brand' is missing in type '{ reason: "unknown"; message: string; }' but required in type 'GPUDeviceLostInfo'.

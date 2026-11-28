@@ -1,0 +1,53 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/contrast-threshold.test.ts (2 tests | 2 failed) 9ms
+   × normal text below 24 CSS px is not large text 7ms
+     → expected 3 to be 4.5 // Object.is equality
+   × bold text below 14 points is not large text 1ms
+     → expected 3 to be 4.5 // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/contrast-threshold.test.ts > normal text below 24 CSS px is not large text
+AssertionError: expected 3 to be 4.5 // Object.is equality
+
+- Expected
++ Received
+
+- 4.5
++ 3
+
+ ❯ tests/unit/contrast-threshold.test.ts:3:93
+      1| import { expect, it } from 'vitest';
+      2| import { minimumTextContrast } from '../contrast-threshold.js';
+      3| it('normal text below 24 CSS px is not large text',()=>{expect(minimum…
+       |                                                                                             ^
+      4| it('bold text below 14 points is not large text',()=>{expect(minimumTe…
+      5| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/unit/contrast-threshold.test.ts > bold text below 14 points is not large text
+AssertionError: expected 3 to be 4.5 // Object.is equality
+
+- Expected
++ Received
+
+- 4.5
++ 3
+
+ ❯ tests/unit/contrast-threshold.test.ts:4:91
+      2| import { minimumTextContrast } from '../contrast-threshold.js';
+      3| it('normal text below 24 CSS px is not large text',()=>{expect(minimum…
+      4| it('bold text below 14 points is not large text',()=>{expect(minimumTe…
+       |                                                                                           ^
+      5| 
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  03:34:28
+   Duration  463ms (transform 107ms, setup 76ms, collect 28ms, tests 9ms, environment 0ms, prepare 139ms)
+

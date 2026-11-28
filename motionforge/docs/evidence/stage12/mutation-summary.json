@@ -1,0 +1,17 @@
+[
+  {
+    "mutation": "mutation-unit-baseline-reversion",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "mutation": "mutation-publish-unavailable-client",
+    "exit_code": 1,
+    "killed": true
+  },
+  {
+    "mutation": "mutation-enable-export-without-renderer",
+    "exit_code": 1,
+    "killed": true
+  }
+]

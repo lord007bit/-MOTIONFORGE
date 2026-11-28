@@ -1,0 +1,256 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ❯ tests/unit/renderer-client-lifecycle.test.ts (5 tests | 5 failed) 21ms
+   × worker crash rejects init and export immediately and clears their timers 11ms
+     → expected [] to deeply equal [ 'crashed during export', …(1) ]
+   × worker error response settles the matching raster request, not just init 2ms
+     → expected "spy" to be called 1 times, but got 0 times
+   × success removes export abort listeners and clears timeouts 3ms
+     → expected "removeEventListener" to be called with arguments: [ 'abort', Any<Function> ]
+
+Received: 
+
+
+
+Number of calls: 0
+
+   × dispose settles outstanding work immediately, before awaiting worker acknowledgement 1ms
+     → expected "spy" to be called 1 times, but got 0 times
+   × a synchronous post failure leaves no pending timeout 3ms
+     → expected 1 to be +0 // Object.is equality
+ ❯ tests/unit/gpu-device-lifecycle.test.ts (6 tests | 6 failed) 17ms
+   × concurrent initialisation shares one native request 6ms
+     → expected "spy" to be called 1 times, but got 2 times
+   × destroy during pending request cannot resurrect or leak a device 3ms
+     → expected true to be false // Object.is equality
+   × a destroyed owner cannot be initialised again 1ms
+     → expected true to be false // Object.is equality
+   × concurrent recovery shares one attempt rather than exhausting its budget 2ms
+     → expected [ true, false ] to deeply equal [ true, true ]
+   × a throwing capability probe destroys its candidate device 1ms
+     → expected "spy" to be called 1 times, but got 0 times
+   × late loss from a replaced device cannot mark its replacement lost 2ms
+     → expected 'lost' to be 'ready' // Object.is equality
+ ❯ tests/unit/webgpu-release-policy.test.ts (2 tests | 2 failed) 10ms
+   × WebGL2 is not a required capability; WebGPU is 7ms
+     → expected [ 'WebGL2' ] to not include 'WebGL2'
+   × boot probing does not allocate an unused WebGL2 context 2ms
+     → expected "spy" to not be called at all, but actually been called 1 times
+
+Received: 
+
+  1st spy call:
+
+    Array [
+      "canvas",
+    ]
+
+
+Number of calls: 1
+
+ ❯ tests/unit/preview-capability-gate.test.ts (1 test | 1 failed) 21ms
+   × missing worker or canvas transfer exposes unavailable without throwing out the editor 20ms
+     → expected [Function] to not throw an error but 'ReferenceError: Worker is not defined' was thrown
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 14 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/unit/gpu-device-lifecycle.test.ts > concurrent initialisation shares one native request
+AssertionError: expected "spy" to be called 1 times, but got 2 times
+ ❯ tests/unit/gpu-device-lifecycle.test.ts:11:248
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/14]⎯
+
+ FAIL  tests/unit/gpu-device-lifecycle.test.ts > destroy during pending request cannot resurrect or leak a device
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/unit/gpu-device-lifecycle.test.ts:12:349
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/14]⎯
+
+ FAIL  tests/unit/gpu-device-lifecycle.test.ts > a destroyed owner cannot be initialised again
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/unit/gpu-device-lifecycle.test.ts:13:159
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/14]⎯
+
+ FAIL  tests/unit/gpu-device-lifecycle.test.ts > concurrent recovery shares one attempt rather than exhausting its budget
+AssertionError: expected [ true, false ] to deeply equal [ true, true ]
+
+- Expected
++ Received
+
+  Array [
+    true,
+-   true,
++   false,
+  ]
+
+ ❯ tests/unit/gpu-device-lifecycle.test.ts:14:239
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/14]⎯
+
+ FAIL  tests/unit/gpu-device-lifecycle.test.ts > a throwing capability probe destroys its candidate device
+AssertionError: expected "spy" to be called 1 times, but got 0 times
+ ❯ tests/unit/gpu-device-lifecycle.test.ts:15:252
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/14]⎯
+
+ FAIL  tests/unit/gpu-device-lifecycle.test.ts > late loss from a replaced device cannot mark its replacement lost
+AssertionError: expected 'lost' to be 'ready' // Object.is equality
+
+Expected: "ready"
+Received: "lost"
+
+ ❯ tests/unit/gpu-device-lifecycle.test.ts:16:331
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/14]⎯
+
+ FAIL  tests/unit/preview-capability-gate.test.ts > missing worker or canvas transfer exposes unavailable without throwing out the editor
+AssertionError: expected [Function] to not throw an error but 'ReferenceError: Worker is not defined' was thrown
+
+- Expected: 
+undefined
+
++ Received: 
+"ReferenceError: Worker is not defined"
+
+ ❯ tests/unit/preview-capability-gate.test.ts:7:83
+      5| it('missing worker or canvas transfer exposes unavailable without thro…
+      6|  const {result,unmount}=renderHook(()=>usePreviewLoop());
+      7|  expect(()=>act(()=>result.current.attach(document.createElement('canv…
+       |                                                                                   ^
+      8|  expect(result.current.snapshot.status).toBe('unavailable');expect(res…
+      9| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/14]⎯
+
+ FAIL  tests/unit/renderer-client-lifecycle.test.ts > worker crash rejects init and export immediately and clears their timers
+AssertionError: expected [] to deeply equal [ 'crashed during export', …(1) ]
+
+- Expected
++ Received
+
+- Array [
+-   "crashed during export",
+-   "crashed during export",
+- ]
++ Array []
+
+ ❯ tests/unit/renderer-client-lifecycle.test.ts:13:15
+     11|  void client.rasterise(plan,64,64).catch(e=>seen.push(String(e.message…
+     12|  worker.onerror?.({message:'crashed during export'} as ErrorEvent);awa…
+     13|  expect(seen).toEqual(['crashed during export','crashed during export'…
+       |               ^
+     14| });
+     15| it('worker error response settles the matching raster request, not jus…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/14]⎯
+
+ FAIL  tests/unit/renderer-client-lifecycle.test.ts > worker error response settles the matching raster request, not just init
+AssertionError: expected "spy" to be called 1 times, but got 0 times
+ ❯ tests/unit/renderer-client-lifecycle.test.ts:19:19
+     17|  const request=(vi.mocked(worker.postMessage).mock.calls[0]![0] as Mai…
+     18|  receive({type:'error',requestId:request,code:'GPU_UNAVAILABLE',messag…
+     19|  expect(rejected).toHaveBeenCalledTimes(1);expect(vi.getTimerCount()).…
+       |                   ^
+     20| });
+     21| it('success removes export abort listeners and clears timeouts',async(…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/14]⎯
+
+ FAIL  tests/unit/renderer-client-lifecycle.test.ts > success removes export abort listeners and clears timeouts
+AssertionError: expected "removeEventListener" to be called with arguments: [ 'abort', Any<Function> ]
+
+Received: 
+
+
+
+Number of calls: 0
+
+ ❯ tests/unit/renderer-client-lifecycle.test.ts:25:55
+     23|  const request=(vi.mocked(worker.postMessage).mock.calls[0]![0] as Mai…
+     24|  receive({type:'rasterised',requestId:request,width:1,height:1,pixels:…
+     25|  expect((await pending).ok).toBe(true);expect(remove).toHaveBeenCalled…
+       |                                                       ^
+     26| });
+     27| it('dispose settles outstanding work immediately, before awaiting work…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/14]⎯
+
+ FAIL  tests/unit/renderer-client-lifecycle.test.ts > dispose settles outstanding work immediately, before awaiting worker acknowledgement
+AssertionError: expected "spy" to be called 1 times, but got 0 times
+ ❯ tests/unit/renderer-client-lifecycle.test.ts:29:19
+     27| it('dispose settles outstanding work immediately, before awaiting work…
+     28|  const {client,worker,receive}=setup();const rejected=vi.fn();void cli…
+     29|  expect(rejected).toHaveBeenCalledTimes(1);const request=(vi.mocked(wo…
+       |                   ^
+     30|  receive({type:'disposed',requestId:request});await disposal;expect(wo…
+     31| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/14]⎯
+
+ FAIL  tests/unit/renderer-client-lifecycle.test.ts > a synchronous post failure leaves no pending timeout
+AssertionError: expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ tests/unit/renderer-client-lifecycle.test.ts:33:219
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/14]⎯
+
+ FAIL  tests/unit/webgpu-release-policy.test.ts > WebGL2 is not a required capability; WebGPU is
+AssertionError: expected [ 'WebGL2' ] to not include 'WebGL2'
+ ❯ tests/unit/webgpu-release-policy.test.ts:6:42
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/14]⎯
+
+ FAIL  tests/unit/webgpu-release-policy.test.ts > boot probing does not allocate an unused WebGL2 context
+AssertionError: expected "spy" to not be called at all, but actually been called 1 times
+
+Received: 
+
+  1st spy call:
+
+    Array [
+      "canvas",
+    ]
+
+
+Number of calls: 1
+
+ ❯ tests/unit/webgpu-release-policy.test.ts:9:190
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/14]⎯
+
+ Test Files  4 failed (4)
+      Tests  14 failed (14)
+   Start at  03:13:03
+   Duration  2.37s (transform 682ms, setup 101ms, collect 990ms, tests 68ms, environment 470ms, prepare 264ms)
+

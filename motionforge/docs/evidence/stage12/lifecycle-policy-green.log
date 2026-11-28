@@ -1,0 +1,12 @@
+
+ RUN  v2.1.8 /home/user/motionforge
+
+ ✓ tests/unit/renderer-client-lifecycle.test.ts (5 tests) 12ms
+ ✓ tests/unit/gpu-device-lifecycle.test.ts (6 tests) 7ms
+ ✓ tests/unit/webgpu-release-policy.test.ts (2 tests) 4ms
+
+ Test Files  3 passed (3)
+      Tests  13 passed (13)
+   Start at  03:09:20
+   Duration  956ms (transform 290ms, setup 68ms, collect 329ms, tests 23ms, environment 1ms, prepare 193ms)
+

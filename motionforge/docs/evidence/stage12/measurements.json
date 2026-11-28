@@ -1,0 +1,153 @@
+{
+  "TILED": {
+    "target": {
+      "width": 1920,
+      "height": 1080
+    },
+    "tiles": 12,
+    "seams": {
+      "ok": true,
+      "reason": null,
+      "meanAbsError": 0,
+      "worstSeamError": 0,
+      "worstOverallError": 0,
+      "uncoveredPixels": 0,
+      "seamBand": 2,
+      "differingPixels": 0,
+      "verdict": "identical",
+      "worstPixel": null
+    },
+    "memory": {
+      "peakBytesObserved": 6307840,
+      "bytesFullFrame": 49766400,
+      "bytesFullFrameRgba": 8294400,
+      "msaaSamples": 4,
+      "peakFractionOfFullFrame": 0.12674897119341563,
+      "tilesPlusOverhead": 1.0026041666666667,
+      "aliveAfterTiling": 3,
+      "releasedAfterwards": true,
+      "wallMs": 300.4000000000233,
+      "msPerTile": 25.033333333335275
+    },
+    "still": {
+      "pngBytes": 50656,
+      "verified": true,
+      "meanAbsError": 0
+    },
+    "video": {
+      "frames": 6,
+      "bytes": 22056,
+      "perFrameEncodeMs": 209.83333333333334
+    },
+    "deviceLimit": 8192
+  },
+  "TRUE4K": {
+    "tiles": 12,
+    "seams": {
+      "ok": true,
+      "reason": null,
+      "meanAbsError": 0,
+      "worstSeamError": 0,
+      "worstOverallError": 0,
+      "uncoveredPixels": 0,
+      "seamBand": 2,
+      "differingPixels": 0,
+      "verdict": "identical",
+      "worstPixel": null
+    },
+    "memory": {
+      "peakBytesObserved": 25182208,
+      "bytesFullFrame": 199065600,
+      "bytesFullFrameRgba": 33177600,
+      "msaaSamples": 4,
+      "peakFractionOfFullFrame": 0.1265020576131687,
+      "tilesPlusOverhead": 1.0006510416666667,
+      "aliveAfterTiling": 3,
+      "releasedAfterwards": true,
+      "wallMs": 835.5,
+      "msPerTile": 69.625
+    },
+    "pngBytes": 154798
+  },
+  "VIDEO": {
+    "frames": 24,
+    "bytes": 7450,
+    "chunks": 24,
+    "peakInFlight": 1,
+    "digest": "9da72119",
+    "decodedSamples": 3,
+    "worstPixelError": 2.5820789930555557,
+    "renderMs": 7,
+    "encodeMs": 983
+  },
+  "P5": {
+    "env": {
+      "renderer": "WebGPU (worker-owned device)",
+      "vendor": "google",
+      "architecture": "swiftshader",
+      "description": "",
+      "maxTextureDimension2D": 8192,
+      "workersSupported": true,
+      "hardwareAcceleration": "hardware or unknown"
+    },
+    "throughput": {
+      "frames": 60,
+      "roundTrip": {
+        "p50": 0.40000000002328306,
+        "p95": 0.7000000000698492,
+        "p99": 2.699999999953434,
+        "min": 0.19999999995343387,
+        "max": 6.599999999976717,
+        "n": 60
+      },
+      "evaluateBatched": 0.12900000000023282,
+      "compileBatched": 0.11,
+      "draws": 9,
+      "fps": 855.9201141229662
+    },
+    "backpressure": {
+      "submitted": 474,
+      "rendered": 474,
+      "skippedBySignature": 521,
+      "peakOutstanding": 1,
+      "engaged": true,
+      "maxOutstandingObserved": 1
+    },
+    "responsiveness": {
+      "samples": 583,
+      "loopLagP50": 0,
+      "loopLagP95": 0.19999999995343387,
+      "loopLagMax": 3.900000000023283,
+      "verdict": "the main thread stayed responsive (p95 event-loop lag under one frame)"
+    },
+    "cancellation": {
+      "cancelledAfterFrames": 13,
+      "framesAfterCancel": 1,
+      "stopped": true
+    },
+    "crashRecovery": {
+      "crashed": true,
+      "recovered": true,
+      "deviceReacquired": true,
+      "framesAfterRecovery": 5,
+      "message": "a terminated worker was replaced and rendered 5 further frames without a page reload"
+    },
+    "cleanup": {
+      "resourcesAliveBeforeDispose": 4,
+      "resourcesCreatedTotal": 4,
+      "resourcesDisposedBeforeShutdown": 0,
+      "resourcesDoNotGrowPerFrame": true,
+      "disposedCleanly": true,
+      "deviceDestroyed": true
+    },
+    "coexistence": {
+      "previewFramesDuringExport": 217,
+      "previewEffectiveFps": 98.40823545417545,
+      "exportFramesDuringPreview": 217,
+      "uiStayedResponsive": true,
+      "maxMainThreadLagMs": 5.400000000023283
+    },
+    "totalMs": 20441.600000000093
+  },
+  "classification": "Software WebGPU: Chromium 131, Vulkan/SwiftShader. P5 hardwareAcceleration string is not reliable classification; architecture=swiftshader and launch arguments are authoritative. Timings are fixture observations, not hardware GPU performance."
+}
