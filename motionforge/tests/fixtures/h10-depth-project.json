@@ -1,0 +1,263 @@
+{
+  "kind": "motionforge.project",
+  "schemaVersion": 3,
+  "id": "b6444d59c4f746a4928477c3",
+  "createdAt": "2026-11-03T11:09:41.769Z",
+  "updatedAt": "2026-11-03T11:09:41.769Z",
+  "name": "Untitled Project",
+  "settings": {
+    "colorConfig": {
+      "inputSpace": "srgb",
+      "workingSpace": "linear",
+      "outputSpace": "srgb",
+      "viewTransform": "none",
+      "toneMapping": "none",
+      "bitDepth": 8
+    }
+  },
+  "compositions": [
+    {
+      "id": "134b0ebf383c4dd8a7752013",
+      "name": "Composition 1",
+      "settings": {
+        "width": 64,
+        "height": 64,
+        "fpsNumerator": 30,
+        "fpsDenominator": 1,
+        "durationFrames": 60,
+        "background": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "a": 1
+        }
+      },
+      "layers": [
+        {
+          "id": "id-00000101",
+          "name": "Depth scene",
+          "kind": "scene3d",
+          "visible": true,
+          "locked": false,
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotationDeg": 0,
+            "opacity": 1
+          },
+          "scene": {
+            "objects": [
+              {
+                "id": "near",
+                "name": "near",
+                "primitive": "plane",
+                "geometry": {
+                  "width": 4,
+                  "height": 4,
+                  "depth": 1,
+                  "radius": 0.5,
+                  "length": 1,
+                  "tube": 0.2,
+                  "segments": 32,
+                  "heightSegments": 16,
+                  "tubularSegments": 48,
+                  "smooth": true
+                },
+                "material": {
+                  "baseColor": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "roughness": 0.5,
+                  "metalness": 0,
+                  "emissive": [
+                    1,
+                    0,
+                    0,
+                    1
+                  ],
+                  "emissiveIntensity": 1,
+                  "baseColorTextureId": null,
+                  "normalTextureId": null,
+                  "roughnessTextureId": null,
+                  "doubleSided": false,
+                  "depthWrite": true
+                },
+                "transform": {
+                  "position": [
+                    0,
+                    0,
+                    -2
+                  ],
+                  "rotationDeg": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "scale": [
+                    1,
+                    1,
+                    1
+                  ]
+                },
+                "parentId": null,
+                "visible": true,
+                "castShadow": false,
+                "receiveShadow": false
+              },
+              {
+                "id": "far",
+                "name": "far",
+                "primitive": "plane",
+                "geometry": {
+                  "width": 8,
+                  "height": 8,
+                  "depth": 1,
+                  "radius": 0.5,
+                  "length": 1,
+                  "tube": 0.2,
+                  "segments": 32,
+                  "heightSegments": 16,
+                  "tubularSegments": 48,
+                  "smooth": true
+                },
+                "material": {
+                  "baseColor": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "roughness": 0.5,
+                  "metalness": 0,
+                  "emissive": [
+                    0,
+                    0,
+                    1,
+                    1
+                  ],
+                  "emissiveIntensity": 1,
+                  "baseColorTextureId": null,
+                  "normalTextureId": null,
+                  "roughnessTextureId": null,
+                  "doubleSided": false,
+                  "depthWrite": true
+                },
+                "transform": {
+                  "position": [
+                    0,
+                    0,
+                    -8
+                  ],
+                  "rotationDeg": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "scale": [
+                    1,
+                    1,
+                    1
+                  ]
+                },
+                "parentId": null,
+                "visible": true,
+                "castShadow": false,
+                "receiveShadow": false
+              }
+            ],
+            "lights": [],
+            "cameras": [
+              {
+                "id": "camera",
+                "name": "Camera",
+                "transform": {
+                  "position": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "rotationDeg": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "scale": [
+                    1,
+                    1,
+                    1
+                  ]
+                },
+                "camera": {
+                  "kind": "orthographic",
+                  "fovDeg": 45,
+                  "orthoHeight": 8,
+                  "near": 0.1,
+                  "far": 20,
+                  "target": [
+                    0,
+                    0,
+                    -1
+                  ]
+                }
+              }
+            ],
+            "activeCameraId": "camera",
+            "ambientColor": [
+              0,
+              0,
+              0
+            ],
+            "ambientIntensity": 0,
+            "background": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "shadowsEnabled": false
+          }
+        },
+        {
+          "id": "id-00000102",
+          "name": "Inserted green",
+          "kind": "shape",
+          "visible": true,
+          "locked": false,
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "scaleX": 1,
+            "scaleY": 1,
+            "rotationDeg": 0,
+            "opacity": 1
+          },
+          "fill": {
+            "r": 0,
+            "g": 1,
+            "b": 0,
+            "a": 1
+          },
+          "shape": {
+            "kind": "rect",
+            "x": 0,
+            "y": 0,
+            "width": 64,
+            "height": 64,
+            "cornerRadius": 0
+          },
+          "blend": "normal",
+          "depthPlacement": {
+            "targetSceneLayerId": "id-00000101",
+            "cameraDistance": 5
+          }
+        }
+      ],
+      "tracks": []
+    }
+  ]
+}
