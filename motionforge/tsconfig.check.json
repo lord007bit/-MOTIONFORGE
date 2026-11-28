@@ -1,0 +1,136 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "jsx": "react-jsx",
+    "types": [
+      "@webgpu/types",
+      "node",
+      "vitest/globals"
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "@mf/anim": [
+        "packages/engine/anim/src/index.ts"
+      ],
+      "@mf/core": [
+        "packages/foundation/core/src/index.ts"
+      ],
+      "@mf/doc": [
+        "packages/domain/doc/src/index.ts"
+      ],
+      "@mf/editor-core": [
+        "packages/engine/editor-core/src/index.ts"
+      ],
+      "@mf/eval": [
+        "packages/engine/eval/src/index.ts"
+      ],
+      "@mf/gpu": [
+        "packages/platform/gpu/src/index.ts"
+      ],
+      "@mf/graph": [
+        "packages/engine/graph/src/index.ts"
+      ],
+      "@mf/ir": [
+        "packages/foundation/ir/src/index.ts"
+      ],
+      "@mf/persistence": [
+        "packages/platform/persistence/src/index.ts"
+      ],
+      "@mf/persistence/bytes": [
+        "packages/platform/persistence/src/bytes.ts"
+      ],
+      "@mf/persistence/faults": [
+        "packages/platform/persistence/src/faults.ts"
+      ],
+      "@mf/persistence/hash": [
+        "packages/platform/persistence/src/hash.ts"
+      ],
+      "@mf/persistence/indexeddb": [
+        "packages/platform/persistence/src/indexeddb.ts"
+      ],
+      "@mf/project-store": [
+        "packages/engine/project-store/src/index.ts"
+      ],
+      "@mf/project-store/assets": [
+        "packages/engine/project-store/src/assets.ts"
+      ],
+      "@mf/project-store/fonts": [
+        "packages/engine/project-store/src/fonts.ts"
+      ],
+      "@mf/project-store/image-format": [
+        "packages/engine/project-store/src/image-format.ts"
+      ],
+      "@mf/project-store/package": [
+        "packages/engine/project-store/src/package.ts"
+      ],
+      "@mf/project-store/recovery": [
+        "packages/engine/project-store/src/recovery.ts"
+      ],
+      "@mf/project-store/zip": [
+        "packages/engine/project-store/src/zip.ts"
+      ],
+      "@mf/render": [
+        "packages/engine/render/src/index.ts"
+      ],
+      "@mf/render-ref": [
+        "packages/engine/render-ref/src/index.ts"
+      ],
+      "@mf/runtime": [
+        "packages/platform/runtime/src/index.ts"
+      ],
+      "@mf/sim": [
+        "packages/engine/sim/src/index.ts"
+      ],
+      "@mf/sim/*": [
+        "packages/engine/sim/src/*"
+      ],
+      "@mf/text": [
+        "packages/foundation/text/src/index.ts"
+      ],
+      "@mf/ui": [
+        "packages/authoring/ui/src/index.ts"
+      ],
+      "@mf/audio": [
+        "packages/engine/audio/src/index.ts"
+      ],
+      "@mf/scene3d": [
+        "packages/engine/scene3d/src/index.ts"
+      ],
+      "@mf/export": [
+        "packages/engine/export/src/index.ts"
+      ],
+      "@mf/export/webm": [
+        "packages/engine/export/src/webm.ts"
+      ],
+      "@mf/export/webm-read": [
+        "packages/engine/export/src/webm-read.ts"
+      ],
+      "@mf/export/ebml": [
+        "packages/engine/export/src/ebml.ts"
+      ],
+      "@mf/export/buffer": [
+        "packages/engine/export/src/buffer.ts"
+      ]
+    }
+  },
+  "include": [
+    "packages/**/*.ts",
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "tests/**/*.ts",
+    "tools/**/*.ts",
+    "*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "tests/e2e/**",
+    "vitest.config.ts",
+    "playwright.config.ts"
+  ]
+}

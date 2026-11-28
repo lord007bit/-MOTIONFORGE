@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+test-results/
+playwright-report/
+.DS_Store
+
+# Disposable local verification output
+.arena-run/
+tmp/
+
+# Non-deliverable local verification scratch
+.arena/
