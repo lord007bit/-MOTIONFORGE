@@ -1,0 +1,15 @@
+import { chromium } from '@playwright/test';
+const b = await chromium.launch({ args: ['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-vulkan=swiftshader','--use-angle=swiftshader','--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
+p.on('console', (m) => console.log('CONSOLE', m.type(), m.text().slice(0,300)));
+p.on('pageerror', (e) => console.log('PAGEERROR', e.message.slice(0,300)));
+await p.goto('http://127.0.0.1:4173/');
+await p.getByRole('button', { name: 'Create a project' }).first().click();
+await p.waitForFunction(() => Boolean(window.__mfDocument), null, { timeout: 60000 });
+await p.waitForTimeout(4000);
+console.log('caption', await p.getByTestId('viewport-caption').innerText());
+await p.getByTestId('create-3d-layer').click();
+await p.waitForTimeout(8000);
+console.log('caption2', await p.getByTestId('viewport-caption').innerText());
+console.log('skip', await p.getByTestId('viewport-skipped-layers').count());
+await b.close();
