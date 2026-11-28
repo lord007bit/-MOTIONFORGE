@@ -1,0 +1,1359 @@
+import { placeDepthLayers } from './depth-placement.js';
+/**
+ * Stage 4 evaluation: hierarchy, shapes, masks, effects, nesting, colour.
+ *
+ * `evaluateFrame` remains the only entry point and the only thing that knows how
+ * a document becomes an IR. Stage 4 added capability, not a second pathway: the
+ * solids-only path it had in Stage 3 is the `kind === 'solid'` branch of the same
+ * traversal, unchanged in output.
+ *
+ * ## Determinism
+ *
+ * No clock, no randomness, no iteration over a `Map` where order could depend on
+ * insertion history that itself depends on edit order in a way the document does
+ * not record. Layers are walked in array order; parents are looked up in an index
+ * built from that same array. Two evaluations of one frame are byte-identical,
+ * and `evaluateFrame` is callable in any order without changing any result.
+ */
+import type { Composition, EmitterSettings, Layer, ProjectDocument, SimulationSettings } from '@mf/doc';
+import { buildSnapshot, simulateParticles } from '@mf/sim';
+import { animateCluster } from './kinetic.js';
+import { cachedGlyphOutline, layoutText, loadedFont } from '@mf/text';
+import { effectTrackKey, indexTracks, isEffectTrackPath, narrowDocumentTracks, resolveTransform, sampleTrack, type Track } from '@mf/anim';
+import {
+  COMPOSITION_LIMITS,
+  IDENTITY_MAT3,
+  IR_LIMITS,
+  RENDER_IR_VERSION,
+  composeTransforms,
+  frameSignature,
+  linearFromSrgb,
+  mat3FromTRS,
+  multiplyMat3,
+  srgbToLinear,
+  type BlendMode,
+  type EvaluatedFrame,
+  type GroupNode,
+  type ImageNode,
+  type IrEffect,
+  type IrMask,
+  type IrShapeGeometry,
+  type Mat3,
+  type SceneNode,
+  type ShapeNode,
+  type SolidNode,
+  type TextCluster,
+  type TextNode,
+  type ParticleNode,
+  type ParticleTrail,
+  type EvaluationMode,
+  type Scene3DRender,
+  particleBudget,
+} from '@mf/ir';
+import { buildScene3DNode } from './scene3d.js';
+
+const DEG_TO_RAD = Math.PI / 180;
+
+/**
+ * Decoded pixels for one asset, keyed by asset id.
+ *
+ * ## Why the evaluator takes pixels rather than fetching them
+ *
+ * `evaluateFrame` must stay synchronous and pure: it is called from the preview
+ * loop, from tests, and from the reference renderer's fixtures, and a fetch inside
+ * it would make the same frame evaluate differently depending on what had finished
+ * loading. So the caller decodes once, off the hot path, and passes a map.
+ *
+ * When a pixel source is supplied but an asset is missing from it, the layer is
+ * **reported as skipped** with the asset named — never silently dropped and never
+ * drawn as a solid, which would be a plausible-looking lie about the project's
+ * contents. When no pixel source is supplied at all, image layers are skipped with
+ * a reason that says so; that is the headless/test case, and it is distinct from
+ * "the file is gone".
+ */
+export interface ImagePixel {
+  readonly width: number;
+  readonly height: number;
+  /** Straight-alpha, sRGB-encoded RGBA8, row-major. */
+  readonly data: Uint8ClampedArray;
+}
+
+export type ImagePixelSource = ReadonlyMap<string, ImagePixel>;
+
+export interface EvaluateOptions {
+  readonly compositionId?: string;
+  readonly imagePixels?: ImagePixelSource;
+  /**
+   * 3D layer id → its rendered pixels for this frame.
+   *
+   * Supplied by the caller for the same reason `imagePixels` is: rendering a 3D scene needs a
+   * device, and a device inside the evaluator would make a frame's output depend on whether a
+   * GPU was available and on what the previous frame left in a cache. Evaluation stays a pure
+   * function of `(document, frame)`; whoever holds the device renders first and passes the
+   * result in.
+   *
+   * Absent means "3D layers cannot be rendered here" — the headless and CPU-reference case —
+   * and the layer is reported through `skipped`, never drawn as a black rectangle.
+   */
+  readonly scene3dRenders?: ReadonlyMap<string, Scene3DRender>;
+  /**
+   * Graph id → the sentence explaining why that graph produced no image.
+   *
+   * Supplied by whoever ran the graph, because only they know whether it failed to
+   * compile, had no output chosen, or simply rendered nothing.
+   */
+  readonly graphReasons?: ReadonlyMap<string, string>;
+  /**
+   * Font id → why it is unavailable.
+   *
+   * The caller loads fonts (an async operation) and passes the failures in, so the
+   * evaluator itself stays synchronous and deterministic — the property every test in
+   * this layer relies on.
+   */
+  readonly textUnavailable?: ReadonlyMap<string, string>;
+  /**
+   * How much of each particle batch to draw (Stage 8).
+   *
+   * A **render-time** input, defaulted to `preview`. It never changes what the simulation
+   * computes — only the `budget` on the emitted `ParticleNode` — so a frame evaluated in
+   * `draft` and the same frame evaluated in `final` describe identical particle positions.
+   * See `@mf/ir`'s `evaluation-mode.ts` for why this is not a document field.
+   */
+  readonly evaluationMode?: EvaluationMode;
+  /**
+   * Audio-driven property values for this frame (Stage 9), keyed `layerId::property`.
+   *
+   * ## Why this arrives as numbers rather than as bindings
+   *
+   * The evaluator must never depend on an `AudioContext`, an analysis, or a decoded buffer — it
+   * is synchronous and pure, and that is what makes every frame reproducible. So the caller
+   * resolves bindings to numbers *before* evaluation, and hands them in exactly as it hands in
+   * `imagePixels` and `textUnavailable`.
+   *
+   * ## Why the shape is this shape
+   *
+   * The keys are precisely the keys `@mf/anim`'s `indexTracks` produces, and the values are in
+   * the property's own units. They are merged into the **same track map** the resolver already
+   * reads, which is the whole of the "no second animation mechanism" requirement: there is one
+   * resolution order, one sampler, and one place a property's value comes from. A binding is an
+   * animated source, full stop.
+   */
+  readonly bindingValues?: ReadonlyMap<string, number>;
+}
+
+export interface EvaluateOk {
+  readonly ok: true;
+  readonly frame: EvaluatedFrame;
+  readonly signature: string;
+  /**
+   * Layers that were deliberately not rendered, with a reason.
+   *
+   * Part of the success value rather than a failure: a project containing one
+   * unsupported layer still evaluates, and the caller can show "this layer renders
+   * nothing because …". Silently dropping it would be the dishonesty the brief
+   * forbids; failing the whole frame would be worse for the author.
+   */
+  readonly skipped: readonly { readonly layerId: string; readonly reason: string }[];
+}
+
+export interface EvaluateFailure {
+  readonly ok: false;
+  readonly reason:
+    | 'no-composition'
+    | 'not-finite'
+    | 'too-many-nodes'
+    | 'oversize'
+    | 'unsupported-layer'
+    | 'missing-composition'
+    | 'composition-cycle'
+    | 'nesting-too-deep'
+    | 'invalid-colour-config';
+  readonly detail: string;
+}
+
+export type EvaluateOutcome = EvaluateOk | EvaluateFailure;
+
+/** A layer resolved into composition space, ready to become a scene node. */
+interface Resolved {
+  readonly layer: Layer;
+  /** Own transform composed with every ancestor group transform. */
+  readonly transform: ReturnType<typeof mat3FromTRS>;
+  /** Product of this layer's opacity and every ancestor group's opacity. */
+  readonly opacity: number;
+  /**
+   * This layer's **own** opacity, before inheritance.
+   *
+   * Containers need this rather than the product: a group composites its children
+   * once and applies its own opacity to that result, while each child was already
+   * rendered at the inherited product. Using the product on the container would
+   * square the inheritance for every level below it. Leaves use `opacity`.
+   */
+  readonly ownOpacity: number;
+  readonly hidden: boolean;
+}
+
+/**
+ * Build the parent → children index for one composition.
+ *
+ * Flat storage with `parentId` links means children must be gathered before they
+ * can be walked. Insertion order is the document order of `composition.layers`,
+ * which is what makes sibling paint order stable across edits and reloads.
+ */
+function indexHierarchy(composition: Composition): {
+  readonly roots: readonly Layer[];
+  readonly childrenOf: ReadonlyMap<string, readonly Layer[]>;
+} {
+  const childrenOf = new Map<string, Layer[]>();
+  const roots: Layer[] = [];
+  const groupIds = new Set(composition.layers.filter((l) => l.kind === 'group').map((l) => l.id as string));
+
+  for (const layer of composition.layers) {
+    const parent = layer.parentId;
+    // A parentId pointing at a non-group or a missing layer would be a validation
+    // error; treating it as a root here keeps evaluation total even for a document
+    // that bypassed validation, and the result is visibly wrong rather than
+    // infinite.
+    if (parent && groupIds.has(parent as string)) {
+      const list = childrenOf.get(parent as string);
+      if (list) list.push(layer);
+      else childrenOf.set(parent as string, [layer]);
+    } else {
+      roots.push(layer);
+    }
+  }
+  return { roots, childrenOf };
+}
+
+/** Resolve a layer's inherited transform and opacity by walking up to the root. */
+function resolveLayer(
+  layer: Layer,
+  byId: ReadonlyMap<string, Layer>,
+  frame: number,
+  tracks: ReadonlyMap<string, Track>,
+): Resolved {
+  const chain: Layer[] = [layer];
+  let cursor: Layer | undefined = layer;
+  const guard = new Set<string>([layer.id as string]);
+  while (cursor?.parentId) {
+    const parent = byId.get(cursor.parentId as string);
+    if (!parent || guard.has(parent.id as string)) break; // cycle: validation's job, bounded here
+    guard.add(parent.id as string);
+    chain.unshift(parent);
+    cursor = parent;
+  }
+
+  let transform = mat3FromTRS(0, 0, 1, 1, 0);
+  let opacity = 1;
+  let ownOpacity = 1;
+  let hidden = false;
+  for (let i = 0; i < chain.length; i += 1) {
+    const node = chain[i]!;
+    const t = resolveTransform(node.id as string, node.transform, tracks, frame);
+    transform = multiplyMat3(transform, mat3FromTRS(t.x, t.y, t.scaleX, t.scaleY, t.rotationDeg * DEG_TO_RAD));
+    opacity *= t.opacity;
+    if (i === chain.length - 1) ownOpacity = t.opacity;
+    if (!node.visible) hidden = true;
+  }
+  return { layer, transform, opacity, ownOpacity, hidden };
+}
+
+/** Convert document geometry to IR geometry. Structural copy, no reinterpretation. */
+const toIrGeometry = (g: Layer['shape']): IrShapeGeometry => g as IrShapeGeometry;
+
+/**
+ * Resolve a layer's masks.
+ *
+ * Returns an empty array for no masks, which the renderer treats as "fully
+ * visible" — the identity that keeps an unmasked layer byte-identical to its
+ * Stage 3 rendering.
+ */
+function resolveMasks(layer: Layer): readonly IrMask[] {
+  if (!layer.masks || layer.masks.length === 0) return [];
+  return layer.masks.map((m) => ({
+    id: m.id,
+    mode: m.mode,
+    inverted: m.inverted,
+    feather: m.feather,
+    geometry: toIrGeometry(m.geometry),
+  }));
+}
+
+/**
+ * Resolve a layer's effect stack, with animated parameters applied.
+ *
+ * Effect parameters are keyed as `effect.<effectId>.<param>` in the same track
+ * list as transforms. They are resolved here rather than in the renderer so an
+ * animated effect is indistinguishable from a static one downstream, and so the
+ * renderer never needs an animation dependency.
+ */
+/**
+ * Build the IR node for a text layer.
+ *
+ * ## The expensive part is shaping; nothing else is
+ *
+ * Layout is recomputed from the document every frame rather than cached. That sounds
+ * wasteful and is not: shaping a headline is tens of microseconds, and the glyph
+ * **outlines** — the actual cost — are cached inside `@mf/text` by (font, glyph), so the
+ * second frame onwards only re-walks contours that already exist. Caching the layout as
+ * well would need an invalidation key covering the text, font, size, spacing, width and
+ * fallbacks; getting that wrong produces text that is one keystroke stale, which is a far
+ * worse failure than re-running a fast pure function.
+ *
+ * ## Failure is reported, never silent
+ *
+ * Every early return carries a reason string that reaches the UI. A text layer that
+ * renders nothing is the single most confusing state an authoring tool can have —
+ * "where did my title go?" — so there is no path here that returns `null` without a
+ * sentence explaining it.
+ */
+/** Trail sample count and spacing. Fixed, because a trail's density is part of its look. */
+const TRAIL_SAMPLES = 8;
+
+/**
+ * Build a particle node for one layer at one frame.
+ *
+ * ## Where the simulation is run
+ *
+ * Here — inside evaluation — because that is the only place that knows the frame. The result
+ * is a **snapshot**: finished positions and appearances. Nothing downstream learns that a
+ * simulation happened, which is what lets the GPU path replace the CPU one without the
+ * renderer noticing.
+ *
+ * ## Trails without a second simulation
+ *
+ * A trail is the particle's history. Re-running the simulation for each of eight trailing
+ * times would multiply the cost by eight, and storing history across frames would make the
+ * result depend on which frames were asked for — the one thing this architecture forbids. So
+ * the trail is reconstructed by evaluating the *same* frames the emitter passed through
+ * (`frame - k·spacing`), from the same seed, using the same pure path. It costs eight times
+ * one evaluation, is exactly reproducible, and asks for nothing out of order that the
+ * simulator cannot answer.
+ */
+function buildParticleNode(
+  layer: Layer,
+  resolved: { readonly transform: Mat3; readonly opacity: number },
+  context: ParticleBuildContext,
+): { readonly node: ParticleNode | null; readonly reason: string } {
+  const content = layer.particle;
+  if (!content) return { node: null, reason: 'This particle layer has no emitter, so it cannot simulate anything.' };
+
+  const { emitter, simulation } = content;
+  if (emitter.capacity <= 0) {
+    return { node: null, reason: 'The emitter capacity is zero, so it will never produce a particle.' };
+  }
+
+  const budget = particleBudget(context.mode, emitter.capacity);
+  const result = simulateParticles({
+    emitter,
+    simulation,
+    frame: context.frame,
+    fpsNumerator: context.fpsNumerator,
+    fpsDenominator: context.fpsDenominator,
+  });
+  const snapshot = buildSnapshot(result.state, emitter, 0, { maxInstances: emitter.capacity });
+  if (snapshot.count === 0) {
+    /**
+     * An emitter before its first particle is **not** an error — it is a layer that has not
+     * started yet. Reporting it as skipped would put a warning in the inspector for the first
+     * frame of every burst emitter in the project, which trains the author to ignore warnings.
+     */
+    return { node: null, reason: '' };
+  }
+
+  const trails = emitter.trails ? buildTrails(emitter, simulation, snapshot, context) : null;
+
+  const node: ParticleNode = {
+    kind: 'particle',
+    id: layer.id as string,
+    transform: resolved.transform,
+    opacity: resolved.opacity,
+    masks: resolveMasks(layer),
+    effects: resolveEffects(layer, context.frame, context.tracks),
+    blend: BLEND_OF(layer),
+    count: snapshot.count,
+    x: snapshot.x,
+    y: snapshot.y,
+    size: snapshot.size,
+    rotation: snapshot.rotation,
+    opacityPerInstance: snapshot.opacity,
+    r: snapshot.r,
+    g: snapshot.g,
+    b: snapshot.b,
+    instanceIds: snapshot.ids,
+    budget,
+    trails,
+    bounds: snapshotBounds(snapshot),
+  };
+  return { node, reason: '' };
+}
+
+export interface ParticleBuildContext {
+  readonly frame: number;
+  readonly fpsNumerator: number;
+  readonly fpsDenominator: number;
+  readonly mode: EvaluationMode;
+  readonly tracks: ReadonlyMap<string, Track>;
+}
+
+/** Tight box around the live particles, for hit-testing and diagnostics. */
+function snapshotBounds(snapshot: {
+  readonly count: number;
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly size: Float32Array;
+}): { x: number; y: number; width: number; height: number } {
+  if (snapshot.count === 0) return { x: 0, y: 0, width: 0, height: 0 };
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < snapshot.count; i += 1) {
+    const half = (snapshot.size[i] ?? 0) / 2;
+    const x = snapshot.x[i] ?? 0;
+    const y = snapshot.y[i] ?? 0;
+    minX = Math.min(minX, x - half);
+    minY = Math.min(minY, y - half);
+    maxX = Math.max(maxX, x + half);
+    maxY = Math.max(maxY, y + half);
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/**
+ * A particle's trail, reconstructed from earlier evaluations of the same pure simulation.
+ *
+ * Deliberately **not** a history buffer: a buffer would need cross-frame state, which makes a
+ * frame's result depend on the frames asked for before it. Evaluating `frame − k·spacing`
+ * costs more and is answerable in any order.
+ */
+function buildTrails(
+  emitter: EmitterSettings,
+  simulation: SimulationSettings,
+  heads: { readonly count: number; readonly ids: Int32Array; readonly x: Float32Array; readonly y: Float32Array },
+  context: ParticleBuildContext,
+): ParticleTrail | null {
+  const count = heads.count;
+  const frame = context.frame;
+  const { fpsNumerator, fpsDenominator } = context;
+  const length = Math.max(2, Math.min(TRAIL_SAMPLES, Math.floor(emitter.trails?.length ?? TRAIL_SAMPLES)));
+  const spacing = Math.max(1, Math.floor(emitter.trails?.spacingFrames ?? 2));
+
+  const xs = new Float32Array(length * count);
+  const ys = new Float32Array(length * count);
+  const fade = new Float32Array(length);
+
+  // Newest sample last, so `fade` rises toward the head and the renderer can draw oldest-first.
+  for (let sample = 0; sample < length; sample += 1) {
+    const ageBack = length - 1 - sample;
+    const at = Math.max(0, frame - ageBack * spacing);
+    const past = simulateParticles({
+      emitter,
+      simulation,
+      frame: at,
+      fpsNumerator,
+      fpsDenominator,
+    });
+    const snap = buildSnapshot(past.state, emitter, 0, { maxInstances: emitter.capacity });
+    /**
+     * Pair by **identity**, not by index.
+     *
+     * A particle that died between samples shifts every later particle's index in the dense
+     * snapshot. Copying index-for-index would draw every trail through its neighbour's
+     * positions — a smear across the emitter rather than a tail behind each particle.
+     */
+    const indexById = new Map<number, number>();
+    for (let i = 0; i < snap.count; i += 1) indexById.set(snap.ids[i]!, i);
+    for (let i = 0; i < count; i += 1) {
+      const id = heads.ids[i]!;
+      const idx = indexById.get(id);
+      if (idx === undefined) {
+        // The particle did not exist yet at this sample: hold its head position so the trail
+        // starts at the particle rather than at the origin.
+        xs[i * length + sample] = heads.x[i]!;
+        ys[i * length + sample] = heads.y[i]!;
+      } else {
+        xs[i * length + sample] = snap.x[idx]!;
+        ys[i * length + sample] = snap.y[idx]!;
+      }
+    }
+    fade[sample] = (sample + 1) / length;
+  }
+
+  return { length, x: xs, y: ys, fade };
+}
+
+function buildTextNode(
+  layer: Layer,
+  resolved: { transform: Mat3; opacity: number },
+  ctx: {
+    readonly frame: number;
+    readonly tracks: ReadonlyMap<string, Track>;
+    /** Font id → why it is not available, so a missing font is named rather than blank. */
+    readonly textUnavailable?: ReadonlyMap<string, string>;
+  },
+): { node: TextNode | null; reason: string } {
+  const content = layer.text;
+  if (!content) return { node: null, reason: 'This text layer has no content.' };
+  if (content.text.trim().length === 0) return { node: null, reason: 'This text layer is empty; type something to see it.' };
+
+  const fontProblem = ctx.textUnavailable?.get(content.fontId);
+  if (fontProblem !== undefined) return { node: null, reason: fontProblem };
+
+  /**
+   * Layout in **pixels**, not ems.
+   *
+   * `fontSize` is the em size, so multiplying the layout's em coordinates by it puts
+   * clusters in composition pixels directly. Doing the multiplication once here means the
+   * IR never carries an em anywhere, and a renderer cannot forget the conversion.
+   */
+  const layout = layoutText(content.text, {
+    fontSize: content.fontSize,
+    /**
+     * `null` wraps only at explicit newlines. A text layer has no box yet, so inventing a
+     * wrap width would silently break lines the author wrote as one.
+     */
+    maxWidth: null,
+    lineHeight: content.lineHeight,
+    align: content.align,
+    fontId: content.fontId,
+    fallbackFontIds: content.fallbackFontIds ?? [],
+    letterSpacing: (content.letterSpacing ?? 0) * content.fontSize,
+    wordSpacing: (content.wordSpacing ?? 0) * content.fontSize,
+  });
+
+  if (layout.clusters.length === 0) {
+    return { node: null, reason: 'The text shaped to no glyphs; check the font covers these characters.' };
+  }
+
+  const color = decodeColor(content.color, 'srgb-linear');
+  const kinetic = content.kinetic;
+  const count = layout.clusters.length;
+  const clusters: TextCluster[] = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const cluster = layout.clusters[i]!;
+    const anim = animateCluster(kinetic, i, count, ctx.frame, content.fontSize);
+    if (anim.opacity <= 0) continue;
+    const font = loadedFont(cluster.fontId);
+    if (!font) continue;
+
+    /**
+     * Cluster origin in pixels, with the kinetic offset applied in ems — so a "rise"
+     * moves a cluster the same visual distance whether the type is 20 px or 200 px.
+     */
+    const originX = (cluster.x + anim.offsetX) * content.fontSize;
+    const originY = (cluster.y + anim.offsetY) * content.fontSize;
+
+    const contours: { x: number; y: number }[][] = [];
+    for (const glyph of cluster.glyphs) {
+      const outline = cachedGlyphOutline(font, glyph.glyphId);
+      for (const contour of outline.contours) {
+        contours.push(
+          contour.points.map((point) => ({
+            /**
+             * Scale about the cluster's own origin, not the block's: scaling around the
+             * block would slide a cluster sideways as it grows, which reads as a
+             * different effect ("zoom") than the one requested ("pop in place").
+             */
+            x: originX + (glyph.offsetX + point.x * anim.scale) * content.fontSize,
+            /**
+             * **Plus** `point.y`, not minus.
+             *
+             * `@mf/text` emits outlines in a y-**down** space: a capital T has its baseline
+             * at `y = 0` and its cap height at `y = −0.71`, and cluster origins arrive with
+             * positive `y` going down the page — the same convention the rest of the IR
+             * uses. Negating the point here flipped every glyph upside down while leaving
+             * the layout in place, so text as familiar as "HarfBuzz" rendered as mirrored
+             * nonsense at exactly the right position: a bug that reads like a font problem
+             * and is one sign. Caught by looking at an evidence screenshot.
+             */
+            y: originY + (glyph.offsetY + point.y * anim.scale) * content.fontSize,
+          })),
+        );
+      }
+    }
+    if (contours.length === 0) continue;
+    clusters.push({ index: cluster.index, text: cluster.text, contours, color, opacity: anim.opacity });
+  }
+
+  if (clusters.length === 0) {
+    return { node: null, reason: 'Every character is hidden at this frame by the kinetic animation.' };
+  }
+
+  return {
+    node: {
+      kind: 'text',
+      id: layer.id as string,
+      clusters,
+      transform: resolved.transform,
+      opacity: resolved.opacity,
+      masks: resolveMasks(layer),
+      effects: resolveEffects(layer, ctx.frame, ctx.tracks),
+      blend: BLEND_OF(layer),
+      bounds: textBounds(clusters),
+    },
+    reason: '',
+  };
+}
+
+/** Bounding box of every cluster, in node-local pixels. */
+const textBounds = (clusters: readonly TextCluster[]): { x: number; y: number; width: number; height: number } => {
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const cluster of clusters) {
+    for (const contour of cluster.contours) {
+      for (const point of contour) {
+        if (point.x < minX) minX = point.x;
+        if (point.y < minY) minY = point.y;
+        if (point.x > maxX) maxX = point.x;
+        if (point.y > maxY) maxY = point.y;
+      }
+    }
+  }
+  if (!Number.isFinite(minX)) return { x: 0, y: 0, width: 0, height: 0 };
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+};
+
+function resolveEffects(layer: Layer, frame: number, tracks: ReadonlyMap<string, Track>): readonly IrEffect[] {
+  if (!layer.effects || layer.effects.length === 0) return [];
+  return layer.effects.map((effect) => {
+    const params: Record<string, number> = {};
+    for (const [key, value] of Object.entries(effect.params)) {
+      // Every track in this build is numeric (the anim model has one keyframe
+      // shape), so an effect-parameter track is resolved by the same sampler.
+      const track = tracks.get(effectTrackKey(layer.id as string, effect.id, key));
+      params[key] = track ? resolveNumberTrack(track, frame, value) : value;
+    }
+    return {
+      id: effect.id,
+      type: effect.type,
+      enabled: effect.enabled,
+      opacity: effect.opacity,
+      params,
+      ...(effect.color ? { color: linearFromSrgb(effect.color.r, effect.color.g, effect.color.b, effect.color.a) } : {}),
+    };
+  });
+}
+
+/**
+ * Resolve one effect-parameter track at a frame.
+ *
+ * Uses `sampleTrack` — the same sampler `resolveTransform` uses — so an effect
+ * parameter and a transform property interpolate by identical arithmetic. The
+ * fallback is the authored static value, never 0: a frame with no key must not
+ * silently zero a parameter the author set.
+ */
+function resolveNumberTrack(track: Track, frame: number, fallback: number): number {
+  const v = sampleTrack(track, frame);
+  return v !== null && Number.isFinite(v) ? v : fallback;
+}
+
+/**
+ * Blend mode of a layer, defaulting to `normal`.
+ *
+ * The document's union and the IR's union are structurally identical, but they are
+ * separate declarations on purpose (rendering must not depend on the document
+ * package). This is the one place a value crosses between them, so it is a named
+ * function rather than an inline cast repeated at five call sites.
+ */
+const BLEND_OF = (layer: Layer): BlendMode => layer.blend ?? 'normal';
+
+/** Deterministic per-layer colour, preserved from Stage 3 so old projects look the same. */
+function layerFallbackColor(index: number): ReturnType<typeof linearFromSrgb> {
+  const hue = ((index * 47) % 360) / 360;
+  const f = (n: number): number => {
+    const k = (n + hue * 12) % 12;
+    const a = 0.45 * Math.min(0.5, 0.5);
+    return 0.5 - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)));
+  };
+  return linearFromSrgb(f(0), f(8), f(4), 1);
+}
+
+/** Colour authored in the document's input space, decoded to linear. */
+function decodeColor(c: { r: number; g: number; b: number; a: number }, inputSpace: string): ReturnType<typeof linearFromSrgb> {
+  // `linearFromSrgb` is the sRGB decode; other registered spaces decode through
+  // the same registry the renderer uses, so there is one definition of each.
+  if (inputSpace === 'srgb' || inputSpace === 'rec709') return linearFromSrgb(c.r, c.g, c.b, c.a);
+  return { r: c.r, g: c.g, b: c.b, a: c.a };
+}
+
+interface EvalContext {
+  readonly doc: ProjectDocument;
+  readonly frame: number;
+  readonly byComposition: ReadonlyMap<string, Composition>;
+  readonly tracksByComposition: ReadonlyMap<string, ReadonlyMap<string, Track>>;
+  readonly inputSpace: string;
+  /** Composition ids currently being evaluated, outermost first. Cycle guard. */
+  readonly stack: readonly string[];
+  readonly skipped: { layerId: string; reason: string }[];
+  readonly nodeCount: { value: number };
+  readonly imagePixels: ImagePixelSource | null;
+  readonly scene3dRenders: ReadonlyMap<string, Scene3DRender> | null;
+  /** Layer id → why its graph produced nothing, so the skip reason can say so. */
+  readonly graphReasons: ReadonlyMap<string, string>;
+  /**
+   * Font id → why it could not be loaded.
+   *
+   * A project can reference a font this build does not ship — that is a normal state, not
+   * an error, and the layer must say so. Passing the reasons in keeps the evaluator
+   * synchronous: fonts are resolved by the caller before evaluation, which is also what
+   * makes a frame's result a pure function of its inputs.
+   */
+  readonly textUnavailable: ReadonlyMap<string, string> | undefined;
+  /**
+   * Draw budget tier (Stage 8). Threaded through evaluation rather than read from a store so
+   * that a frame's result stays a pure function of its inputs — including how much of a
+   * particle batch the caller wanted drawn.
+   */
+  readonly evaluationMode: EvaluationMode;
+  /** Audio-driven values, merged into the track map before resolution. */
+  readonly bindingValues: ReadonlyMap<string, number>;
+  /**
+   * Frame rate of the composition being evaluated.
+   *
+   * On the context rather than read from `composition.settings` at the call site because the
+   * particle path needs it three levels down (integration, trails, snapshot bounds) and passing
+   * the composition through all of them would widen every signature.
+   */
+  readonly fpsNumerator: number;
+  readonly fpsDenominator: number;
+  /** Frame dimensions, needed to place a full-frame graph output. */
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * Evaluate one composition's layers into scene nodes.
+ *
+ * Returns `null` only for a hard failure that must abort the whole frame (a
+ * missing composition, a cycle, depth overflow). Per-layer problems are recorded
+ * in `skipped` and the frame still renders.
+ */
+type CompositionResult =
+  | { readonly ok: true; readonly nodes: readonly SceneNode[] }
+  | { readonly ok: false; readonly failure: EvaluateFailure };
+
+function evaluateComposition(composition: Composition, ctx: EvalContext, depth: number): CompositionResult {
+  if (depth > COMPOSITION_LIMITS.maxNestingDepth) {
+    return {
+      ok: false,
+      failure: {
+        ok: false,
+        reason: 'nesting-too-deep',
+        detail: `Nested compositions exceed the ${String(COMPOSITION_LIMITS.maxNestingDepth)}-level limit (${[...ctx.stack, composition.id as string].join(' → ')}).`,
+      },
+    };
+  }
+
+  const { roots, childrenOf } = indexHierarchy(composition);
+  const byId = new Map<string, Layer>();
+  for (const layer of composition.layers) byId.set(layer.id as string, layer);
+  const tracks = ctx.tracksByComposition.get(composition.id as string) ?? new Map<string, Track>();
+
+  /**
+   * Build one layer, or report a hard failure.
+   *
+   * `BuildOutcome` distinguishes "this layer renders nothing" (null) from "the
+   * whole frame cannot be evaluated" (a failure). Collapsing the two — which an
+   * earlier version did by casting the failure to `null` — turned a detected cycle
+   * into a missing layer and then a `TypeError` three frames later.
+   */
+  type BuildOutcome = { readonly ok: true; readonly node: SceneNode | null } | { readonly ok: false; readonly failure: EvaluateFailure };
+
+  const build = (layer: Layer): BuildOutcome => {
+    const resolved = resolveLayer(layer, byId, ctx.frame, tracks);
+    if (resolved.hidden) return { ok: true, node: null };
+
+    ctx.nodeCount.value += 1;
+    if (ctx.nodeCount.value > IR_LIMITS.maxNodes) return { ok: true, node: null };
+
+    if (layer.kind === 'particle') {
+      const built = buildParticleNode(layer, resolved, {
+        frame: ctx.frame,
+        fpsNumerator: ctx.fpsNumerator,
+        fpsDenominator: ctx.fpsDenominator,
+        mode: ctx.evaluationMode,
+        tracks,
+      });
+      if (built.node === null) {
+        ctx.skipped.push({ layerId: layer.id as string, reason: built.reason });
+        return { ok: true, node: null };
+      }
+      return { ok: true, node: built.node };
+    }
+
+    /**
+     * A 3D layer (Stage 10).
+     *
+     * Placed before the generic path because a 3D layer has no `shape`, `fill` or pixels of its
+     * own: its content is the scene, and its *appearance* in the 2D composite comes from the
+     * rendered result. Everything 2D about it — transform, opacity, masks, effects, blend — is
+     * already resolved into `resolved` above and is passed straight through, which is what lets
+     * a 3D layer be animated, masked and blended like any other layer.
+     */
+    if (layer.kind === 'scene3d') {
+      const scene = (layer as { scene?: Parameters<typeof buildScene3DNode>[0]['scene'] }).scene;
+      if (!scene) {
+        ctx.skipped.push({ layerId: layer.id as string, reason: '3D layer has no scene' });
+        return { ok: true, node: null };
+      }
+      const built = buildScene3DNode({
+        scene,
+        frame: ctx.frame,
+        /**
+         * A flat list is what the 3D resolver wants, and the composition's indexed tracks are
+         * already scoped to this layer's composition — so flattening here keeps the resolver
+         * from needing to know how tracks are indexed.
+         */
+        tracks: [...tracks.values()],
+        layerId: layer.id as string,
+        transform: resolved.transform,
+        opacity: resolved.opacity,
+        blend: BLEND_OF(layer),
+        masks: resolveMasks(layer),
+        effects: resolveEffects(layer, ctx.frame, tracks),
+        width: composition.settings.width,
+        height: composition.settings.height,
+        images: ctx.imagePixels ?? undefined,
+        renders: ctx.scene3dRenders ?? undefined,
+      });
+      if (built.node === null) {
+        ctx.skipped.push({ layerId: layer.id as string, reason: built.reason });
+        return { ok: true, node: null };
+      }
+      /**
+       * A 3D node whose pixels are still missing is **kept** and **reported**.
+       *
+       * Kept, because the node is the layer: the panel reads its object/light/camera counts,
+       * hit-testing needs its transform, and the graph editor inspects it. Returning `null` here
+       * would turn a rendering gap into a document gap and broke twelve tests that quite
+       * correctly wanted to see the resolved scene.
+       *
+       * Reported, because `rendered === null` means this layer will contribute no pixels, and
+       * before this the evaluator said nothing at all about it. The consequence was measured:
+       * a composition containing one 3D layer exported to a PNG with **one colour** — 2 073 600 px
+       * of background — and the job reported `Done`, because `skipped` was empty and the export
+       * verifier only learns about omissions through that channel.
+       *
+       * This is the honest middle: the layer exists, it is included in the frame's node list, and
+       * every consumer that reports omissions is told it drew nothing and why.
+       */
+      if (built.node.rendered === null) {
+        ctx.skipped.push({
+          layerId: layer.id as string,
+          reason:
+            'the 3D scene has no rendered pixels for this frame — the renderer that produces them ' +
+            'is not connected to this path, so this layer contributes nothing',
+        });
+      }
+      return { ok: true, node: built.node };
+    }
+
+    if (layer.kind === 'text') {
+      const built = buildTextNode(layer, resolved, { frame: ctx.frame, tracks, ...(ctx.textUnavailable === undefined ? {} : { textUnavailable: ctx.textUnavailable }) });
+      if (built.node === null) {
+        ctx.skipped.push({ layerId: layer.id as string, reason: built.reason });
+        return { ok: true, node: null };
+      }
+      return { ok: true, node: built.node };
+    }
+
+    /**
+     * A layer whose pixels come from a **graph** instead of an asset.
+     *
+     * Expressed as an image node on purpose: everything below this point — the layer's
+     * transform, opacity, masks, effects, blend — must apply to a graph's output exactly
+     * as it applies to a photo, and reusing the image path is what guarantees that
+     * rather than describing an intention. The pixels arrive through the same
+     * `imagePixels` channel, published by `evaluateGraphPixels` under `graph:<id>`.
+     */
+    const graphId = (layer as { graphId?: string }).graphId;
+    // `text` layers returned above, so every layer reaching here can carry a graph.
+    if (typeof graphId === 'string') {
+      const pixels = ctx.imagePixels?.get(`graph:${graphId}`);
+      if (!pixels) {
+        /**
+         * Silence here would be the worst outcome: a layer that suddenly draws nothing,
+         * with the graph editor one panel away looking perfectly healthy. The caller
+         * knows *why* (it compiled the graph) but the evaluator is where the hole
+         * appears, so the reason travels with it.
+         */
+        ctx.skipped.push({
+          layerId: layer.id as string,
+          reason: ctx.graphReasons.get(graphId) ?? "This layer uses a graph that produced no image for this frame.",
+        });
+        return { ok: true, node: null };
+      }
+      const node: ImageNode = {
+        kind: 'image',
+        id: layer.id as string,
+        assetId: `graph:${graphId}`,
+        width: pixels.width,
+        height: pixels.height,
+        pixels: pixels.data,
+        /**
+         * A graph's output is composited **full-frame**. Its targets are graph
+         * resolution and its sources are full-frame, so placing it at a smaller rect
+         * would letterbox a solid colour instead of showing it.
+         */
+        rect: { x: 0, y: 0, width: ctx.width, height: ctx.height },
+        /**
+         * **Identity**, not the layer's transform.
+         *
+         * The graph already produces a complete image at composition resolution, so
+         * applying the layer's translate/scale/rotate would offset a full-frame picture
+         * by whatever position the layer happened to have — the output lands 120 px
+         * right and 100 px down and looks like a rendering bug. Everything the layer
+         * contributes that is *not* placement still applies below: opacity, masks,
+         * effects and blend.
+         */
+        transform: IDENTITY_MAT3,
+        opacity: resolved.opacity,
+        masks: resolveMasks(layer),
+        effects: resolveEffects(layer, ctx.frame, tracks),
+        blend: BLEND_OF(layer),
+        colourSpace: 'srgb',
+      };
+      return { ok: true, node };
+    }
+
+    if (layer.kind === 'image') {
+      const assetId = layer.assetId;
+      if (!assetId) {
+        // Validation rejects this, so reaching it means a document bypassed
+        // validation. Reporting beats drawing a placeholder that looks authored.
+        ctx.skipped.push({ layerId: layer.id as string, reason: 'Image layer has no asset reference.' });
+        return { ok: true, node: null };
+      }
+      const declared = ctx.doc.assets?.find((asset) => asset.id === assetId);
+      if (!declared) {
+        ctx.skipped.push({
+          layerId: layer.id as string,
+          reason: `Image layer references asset "${assetId}", which is not in the project's assets manifest.`,
+        });
+        return { ok: true, node: null };
+      }
+      if (!ctx.imagePixels) {
+        ctx.skipped.push({
+          layerId: layer.id as string,
+          reason: `Image "${declared.name}" was not decoded for this evaluation (no pixel source supplied).`,
+        });
+        return { ok: true, node: null };
+      }
+      const pixels = ctx.imagePixels.get(assetId);
+      if (!pixels) {
+        ctx.skipped.push({
+          layerId: layer.id as string,
+          reason: `Image "${declared.name}" is missing from storage — re-import the file to restore this layer.`,
+        });
+        return { ok: true, node: null };
+      }
+      const width = layer.imageWidth ?? declared.width;
+      const height = layer.imageHeight ?? declared.height;
+      const node: ImageNode = {
+        kind: 'image',
+        id: layer.id as string,
+        assetId,
+        width: pixels.width,
+        height: pixels.height,
+        pixels: pixels.data,
+        // The layer places the image at its origin with its own size. Centring it
+        // on the transform the author set would make the position control disagree
+        // with where the image appears, and the transform is the thing the gizmo
+        // drags.
+        rect: { x: 0, y: 0, width, height },
+        transform: resolved.transform,
+        opacity: resolved.opacity,
+        masks: resolveMasks(layer),
+        effects: resolveEffects(layer, ctx.frame, tracks),
+        blend: BLEND_OF(layer),
+        colourSpace: declared.colourSpace,
+      };
+      return { ok: true, node };
+    }
+
+    if (layer.kind === 'solid') {
+      // Stage 3 behaviour, unchanged: a 100×100 `solid-rect` whose colour is a
+      // deterministic hue from document position, so existing projects, baselines
+      // and the Stage 2 compiler path all keep their exact meaning. Masks, effects
+      // and blend are additive fields on the same node kind.
+      return {
+        ok: true,
+        node: {
+          kind: 'solid-rect',
+          id: layer.id as string,
+          rect: { x: 0, y: 0, width: 100, height: 100 },
+          transform: resolved.transform,
+          paint: { kind: 'solid', color: layerFallbackColor(composition.layers.indexOf(layer)) },
+          opacity: resolved.opacity,
+          masks: resolveMasks(layer),
+          effects: resolveEffects(layer, ctx.frame, tracks),
+          blend: BLEND_OF(layer),
+        } satisfies SolidNode,
+      };
+    }
+
+    if (layer.kind === 'shape') {
+      if (!layer.shape) {
+        ctx.skipped.push({ layerId: layer.id as string, reason: 'Shape layer has no geometry.' });
+        return { ok: true, node: null };
+      }
+      const fill = layer.fill ? decodeColor(layer.fill, ctx.inputSpace) : null;
+      const stroke = layer.stroke
+        ? { color: decodeColor(layer.stroke.color, ctx.inputSpace), width: layer.stroke.width }
+        : null;
+      if (!fill && (!stroke || stroke.width <= 0)) {
+        ctx.skipped.push({ layerId: layer.id as string, reason: 'Shape layer has neither a fill nor a stroke.' });
+        return { ok: true, node: null };
+      }
+      const node: ShapeNode = {
+        kind: 'shape',
+        id: layer.id as string,
+        geometry: toIrGeometry(layer.shape),
+        transform: resolved.transform,
+        fill,
+        stroke,
+        opacity: resolved.opacity,
+        masks: resolveMasks(layer),
+        effects: resolveEffects(layer, ctx.frame, tracks),
+        blend: BLEND_OF(layer),
+      };
+      return { ok: true, node };
+    }
+
+    if (layer.kind === 'group') {
+      const children: SceneNode[] = [];
+      for (const child of childrenOf.get(layer.id as string) ?? []) {
+        const built = build(child);
+        if (!built.ok) return built;
+        if (built.node) children.push(built.node);
+      }
+      const node: GroupNode = {
+        kind: 'group',
+        id: layer.id as string,
+        // The group's own transform only. Children already carry the accumulated
+        // chain, which is what makes a nested group's result identical whether it
+        // is flattened or composited through an intermediate target.
+        transform: resolved.transform,
+        opacity: resolved.ownOpacity,
+        blend: BLEND_OF(layer),
+        masks: resolveMasks(layer),
+        effects: resolveEffects(layer, ctx.frame, tracks),
+        children,
+      };
+      return { ok: true, node };
+    }
+
+    // composition-ref
+    const targetId = layer.compositionId as string | undefined;
+    if (!targetId) {
+      ctx.skipped.push({ layerId: layer.id as string, reason: 'Composition reference has no target.' });
+      return { ok: true, node: null };
+    }
+    if (ctx.stack.includes(targetId)) {
+      // Validation rejects this, so reaching it means a document bypassed
+      // validation. Refusing here is what makes unbounded recursion impossible
+      // rather than merely unlikely.
+      return {
+        ok: false,
+        failure: {
+          ok: false,
+          reason: 'composition-cycle',
+          detail: `Composition reference cycle at evaluation: ${[...ctx.stack, targetId].join(' → ')}.`,
+        },
+      };
+    }
+    const target = ctx.byComposition.get(targetId);
+    if (!target) {
+      ctx.skipped.push({
+        layerId: layer.id as string,
+        reason: `Referenced composition "${targetId}" does not exist.`,
+      });
+      return { ok: true, node: null };
+    }
+
+    // Timing: map the parent's frame into the nested composition's own fps. The
+    // mapping is applied to the frame the *child* evaluates, so a 30 fps nested
+    // composition inside a 60 fps parent advances one frame every two parent
+    // frames instead of sampling a time the child cannot represent.
+    const nestedFrame = mapFrame(composition, target, ctx.frame);
+    const nested = evaluateComposition(
+      target,
+      { ...ctx, frame: nestedFrame, stack: [...ctx.stack, targetId] },
+      depth + 1,
+    );
+    if (!nested.ok) return nested;
+
+    // Placement: the nested result is authored at the target's pixel size and
+    // scaled to the reference layer's display size, then transformed. Doing the
+    // scale here (not in the renderer) keeps the IR free of a "reference scale".
+    const scaleX = (layer.refWidth ?? target.settings.width) / target.settings.width;
+    const scaleY = (layer.refHeight ?? target.settings.height) / target.settings.height;
+    const placement = multiplyMat3(
+      resolved.transform,
+      mat3FromTRS(0, 0, scaleX, scaleY, 0),
+    );
+
+    return {
+      ok: true,
+      node: {
+      kind: 'composition-ref',
+      id: layer.id as string,
+      compositionId: targetId,
+      transform: placement,
+      opacity: resolved.ownOpacity,
+      blend: BLEND_OF(layer),
+      masks: resolveMasks(layer),
+      effects: resolveEffects(layer, ctx.frame, tracks),
+      children: nested.nodes,
+      width: target.settings.width,
+      height: target.settings.height,
+      },
+    };
+  };
+
+  const nodes: SceneNode[] = [];
+  for (const root of roots) {
+    const built = build(root);
+    if (!built.ok) return built;
+    if (built.node) nodes.push(built.node);
+  }
+  return { ok: true, nodes: placeDepthLayers(composition, nodes, ctx.skipped) };
+}
+
+/** Map a parent frame into a nested composition's timeline, exactly. */
+export function mapFrame(parent: Composition, child: Composition, frame: number): number {
+  const parentFps = parent.settings.fpsNumerator / parent.settings.fpsDenominator;
+  const childFps = child.settings.fpsNumerator / child.settings.fpsDenominator;
+  if (parentFps === childFps) return frame;
+  const seconds = frame / parentFps;
+  // Integer target frames: sub-frame placement would make a nested composition
+  // depend on a time the document cannot express, and two renderers sampling at
+  // different sub-frame offsets would disagree.
+  return Math.round(seconds * childFps);
+}
+
+/**
+ * Evaluate one frame of a composition.
+ *
+ * @param doc            canonical project document (never mutated)
+ * @param frame          explicit frame index; must be an integer >= 0
+ * @param compositionId  optional selector, defaults to the first composition
+ */
+/** Shared empty map, so the common no-audio path allocates nothing. */
+const EMPTY_BINDING_VALUES: ReadonlyMap<string, number> = new Map();
+
+/**
+ * Merge audio-driven values into a track list as constant tracks.
+ *
+ * ## Why a constant track instead of a new resolution branch
+ *
+ * The alternative — teaching `resolveTransform` about a second kind of input — would create the
+ * second animation mechanism the brief forbids: two sources, two orders, two places a value can
+ * come from. Emitting a two-key track that interpolates to a constant value means the resolver's
+ * existing `animated` branch produces the binding's number, and every consumer downstream
+ * (Inspector readout, keyframe indicators, the renderer) sees an ordinary animated property.
+ *
+ * ## Precedence
+ *
+ * `BINDING_OVER_KEYFRAME`: a binding replaces any track already driving the same property. That
+ * is a documented decision, not an accident — a binding is a live rule over the whole timeline,
+ * and a keyframe authored before it would otherwise silently mask it, making the binding look
+ * broken. The reverse (keyframes win) leaves an author hunting for keys they don't remember.
+ *
+ * `frame + 1` as the second key is enough: the interpolator holds the last value past the end,
+ * so two keys describe a constant for all time.
+ */
+function withBindingValues(
+  tracks: readonly Track[],
+  values: ReadonlyMap<string, number> | undefined,
+  frame: number,
+): Track[] {
+  if (!values || values.size === 0) return tracks as Track[];
+  const overridden = new Set<string>();
+  for (const key of values.keys()) {
+    const [layerId, property] = splitBindingKey(key);
+    if (layerId !== null && property !== null) overridden.add(`${layerId}::${property}`);
+  }
+  const kept = tracks.filter((t) => !overridden.has(`${t.layerId}::${t.property}`));
+  for (const [key, value] of values) {
+    const [layerId, property] = splitBindingKey(key);
+    if (layerId === null || property === null || !Number.isFinite(value)) continue;
+    kept.push({
+      layerId,
+      property: property as Track['property'],
+      keys: [
+        { frame: 0, value, interpolation: 'linear' },
+        { frame: frame + 1, value, interpolation: 'linear' },
+      ],
+    });
+  }
+  return kept;
+}
+
+/** Split `layerId::property`. Layer ids may contain `::`, so the split is at the **last** one. */
+function splitBindingKey(key: string): [string | null, string | null] {
+  const index = key.lastIndexOf('::');
+  if (index <= 0) return [null, null];
+  return [key.slice(0, index), key.slice(index + 2)];
+}
+
+export function evaluateFrame(
+  doc: ProjectDocument,
+  frame: number,
+  compositionIdOrOptions?: string | EvaluateOptions,
+): EvaluateOutcome {
+  /**
+   * Both call shapes are supported.
+   *
+   * Every Stage 1–4 caller passes a composition id string, and every one of them
+   * keeps working; the options object is additive. Changing the signature outright
+   * would have meant touching a hundred call sites and every fixture to gain a
+   * parameter most of them do not use.
+   */
+  const options: EvaluateOptions =
+    typeof compositionIdOrOptions === 'string'
+      ? { compositionId: compositionIdOrOptions }
+      : compositionIdOrOptions ?? {};
+  const composition = options.compositionId
+    ? doc.compositions.find((c) => (c.id as string) === options.compositionId)
+    : doc.compositions[0];
+
+  if (!composition) {
+    return { ok: false, reason: 'no-composition', detail: 'The project contains no composition to evaluate.' };
+  }
+  if (!Number.isInteger(frame) || frame < 0) {
+    return { ok: false, reason: 'not-finite', detail: `Frame must be a non-negative integer, received ${String(frame)}.` };
+  }
+
+  const s = composition.settings;
+  if (s.width > IR_LIMITS.maxDimension || s.height > IR_LIMITS.maxDimension) {
+    return {
+      ok: false,
+      reason: 'oversize',
+      detail: `Composition ${String(s.width)}×${String(s.height)} exceeds the ${String(IR_LIMITS.maxDimension)}px limit.`,
+    };
+  }
+  if (composition.layers.length > IR_LIMITS.maxNodes) {
+    return {
+      ok: false,
+      reason: 'too-many-nodes',
+      detail: `${String(composition.layers.length)} layers exceeds the ${String(IR_LIMITS.maxNodes)}-node limit.`,
+    };
+  }
+
+  const colorConfig = doc.settings?.colorConfig;
+  if (!colorConfig) {
+    // Every document that reached here went through validation or migration, so
+    // this is a programming error rather than user input. Reporting it as a typed
+    // failure keeps the caller's contract uniform.
+    return { ok: false, reason: 'invalid-colour-config', detail: 'Project has no colour configuration; re-open the project to migrate it.' };
+  }
+
+  const byComposition = new Map<string, Composition>();
+  const tracksByComposition = new Map<string, ReadonlyMap<string, Track>>();
+  for (const comp of doc.compositions) {
+    byComposition.set(comp.id as string, comp);
+    /**
+     * Two families of track reach the resolver.
+     *
+     * `narrowDocumentTracks` is the single narrowing point for *transform*
+     * properties — it accepts the closed union and reports anything else as
+     * rejected. Effect parameters are a recognised open-ended family
+     * (`effect.<id>.<param>`), so they are narrowed separately and explicitly
+     * rather than by loosening that function: a track naming a genuinely unknown
+     * property must still be reported, not quietly admitted.
+     */
+    const plain = narrowDocumentTracks(comp.tracks ?? []);
+    const effectTracks: Track[] = [];
+    for (const raw of comp.tracks ?? []) {
+      if (isEffectTrackPath(raw.property)) {
+        effectTracks.push({
+          layerId: raw.layerId,
+          property: raw.property as Track['property'],
+          keys: raw.keys as Track['keys'],
+        });
+      }
+    }
+    /**
+     * Audio binding values join the track map here, before the resolver ever sees it.
+     *
+     * A binding is represented as a two-key track (`frame → value` at the current frame and at
+     * the next), which interpolates to exactly that constant value. Doing it this way rather
+     * than adding a parameter to `resolveTransform` means the resolver keeps one input and one
+     * resolution order, and a property driven by audio is indistinguishable from one driven by
+     * keyframes at every downstream stage — which is the property the brief asks for.
+     */
+    const withBindings = withBindingValues([...plain.tracks, ...effectTracks], options.bindingValues, frame);
+    tracksByComposition.set(comp.id as string, indexTracks(withBindings));
+  }
+
+  const ctx: EvalContext = {
+    doc,
+    frame,
+    byComposition,
+    tracksByComposition,
+    inputSpace: colorConfig.inputSpace,
+    stack: [composition.id as string],
+    skipped: [],
+    nodeCount: { value: 0 },
+    imagePixels: options.imagePixels ?? null,
+    scene3dRenders: options.scene3dRenders ?? null,
+    graphReasons: options.graphReasons ?? new Map(),
+    textUnavailable: options.textUnavailable,
+    /**
+     * `preview` when unspecified.
+     *
+     * The default has to be the tier the editor shows, not the cheapest one: a test that does
+     * not think about quality should see what the author sees, and an export passes `final`
+     * explicitly.
+     */
+    evaluationMode: options.evaluationMode ?? 'preview',
+    bindingValues: options.bindingValues ?? EMPTY_BINDING_VALUES,
+    fpsNumerator: composition.settings.fpsNumerator,
+    fpsDenominator: composition.settings.fpsDenominator,
+    width: composition.settings.width,
+    height: composition.settings.height,
+  };
+
+  const result = evaluateComposition(composition, ctx, 0);
+  if (!result.ok) return result.failure;
+
+  const fps = s.fpsNumerator / s.fpsDenominator;
+  const tree = result.nodes;
+
+  // The flat `nodes` array is the Stage 2 projection of the tree. It exists so
+  // every Stage 2/3 consumer and baseline keeps working, and the two are asserted
+  // to agree in the tests rather than trusted to.
+  const evaluated: EvaluatedFrame = {
+    irVersion: RENDER_IR_VERSION,
+    frame,
+    timeSeconds: frame / fps,
+    width: s.width,
+    height: s.height,
+    background: linearFromSrgb(s.background.r, s.background.g, s.background.b, s.background.a),
+    nodes: tree,
+    tree: tree as readonly SceneNode[],
+    color: { workingSpace: colorConfig.workingSpace, outputSpace: colorConfig.outputSpace },
+  };
+
+  return { ok: true, frame: evaluated, signature: frameSignature(evaluated), skipped: ctx.skipped };
+}
+
+/** Convenience for callers that only need the IR, or null when evaluation fails. */
+export const tryEvaluate = (doc: ProjectDocument, frame: number, options?: EvaluateOptions): EvaluatedFrame | null => {
+  const r = evaluateFrame(doc, frame, options);
+  return r.ok ? r.frame : null;
+};
+
+/**
+ * Re-exported so the colour decode used for authored values is visible to tests.
+ * A layer colour is authored in the project's input space; this is the only
+ * direction that matters here.
+ */
+export const decodeAuthoredColor = (r: number, g: number, b: number, a: number, space: string): { r: number; g: number; b: number; a: number } =>
+  space === 'linear' ? { r, g, b, a } : { r: srgbToLinear(r), g: srgbToLinear(g), b: srgbToLinear(b), a };
+
+export { composeTransforms };
