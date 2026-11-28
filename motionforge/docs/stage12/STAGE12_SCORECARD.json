@@ -1,0 +1,631 @@
+{
+  "method": "55 unique current A/S/R rows; prototypes, decisions and prerequisites excluded; partial=0.5; evidence A/B/C/D=1/.7/.35/.1. Visual formula retained, contrast term explicitly not full accessibility.",
+  "source_sha256": "0fdc180a80a85aa5b472f0ba7a858d00ed88ba13b134a226ec269484b5ba732f",
+  "counts": {
+    "complete": 44,
+    "absent": 3,
+    "partial": 8
+  },
+  "grades": {
+    "B": 39,
+    "—": 3,
+    "A": 11,
+    "C": 2
+  },
+  "ui_denominator": 39,
+  "ui_reachable": 34,
+  "open_confirmed_high": [],
+  "functional_terms": {
+    "requirements": 21.818181818181817,
+    "evidence": 17.727272727272727,
+    "reachability": 17.435897435897434,
+    "defect_density": 15,
+    "silent_failure_freedom": 15.0
+  },
+  "functional_total": 86.98135198135198,
+  "visual_terms": {
+    "rendered_output": 24.0,
+    "composition": 25,
+    "colour": 20,
+    "degradation": 15,
+    "contrast": 10.0
+  },
+  "visual_total": 94.0,
+  "visual_rows": {
+    "layer_kinds": [
+      {
+        "id": "solid/shape",
+        "pixel_verified": true,
+        "evidence": "stage3-final.spec.ts, export.spec.ts"
+      },
+      {
+        "id": "text",
+        "pixel_verified": true,
+        "evidence": "text-layer.spec.ts"
+      },
+      {
+        "id": "particle",
+        "pixel_verified": true,
+        "evidence": "particle-layer.spec.ts"
+      },
+      {
+        "id": "scene3d",
+        "pixel_verified": true,
+        "evidence": "depth-placement.spec.ts, export-3d.spec.ts"
+      },
+      {
+        "id": "image",
+        "pixel_verified": false,
+        "evidence": "Conservative: existing product import/status test is not a decoded-pixel assertion"
+      }
+    ],
+    "composition_families": [
+      {
+        "id": "blend",
+        "verified": true,
+        "evidence": "depth-authored.spec.ts, reference-comparison.spec.ts"
+      },
+      {
+        "id": "mask",
+        "verified": true,
+        "evidence": "reference-comparison.spec.ts"
+      },
+      {
+        "id": "image",
+        "verified": true,
+        "evidence": "image-render.test.ts"
+      },
+      {
+        "id": "text",
+        "verified": true,
+        "evidence": "text-render.test.ts, text-layer.spec.ts"
+      },
+      {
+        "id": "scene3d",
+        "verified": true,
+        "evidence": "depth-placement.spec.ts, H10_COMPLETION.md supported scope only"
+      }
+    ],
+    "colour": {
+      "mutation_checked": true,
+      "evidence": "H10 isolation mutation and H9 linear-light coverage/oracle tests"
+    },
+    "degradation": {
+      "verified": true,
+      "evidence": "gpu-unavailable.spec.ts, viewport3d-draw.spec.ts, export-skipped-layers.test.ts; Stage 2 mutation evidence"
+    },
+    "contrast": [
+      {
+        "theme": "dark",
+        "failures": 0
+      },
+      {
+        "theme": "light",
+        "failures": 0
+      }
+    ]
+  },
+  "defect_rows": [
+    {
+      "id": "S-6",
+      "severity": "High",
+      "status": "owner-delegated-deferred",
+      "silent_omission": false,
+      "evidence": "ADR-0010"
+    },
+    {
+      "id": "S12-A11Y",
+      "severity": "validation-gap",
+      "status": "open",
+      "silent_omission": false,
+      "evidence": "ACCESSIBILITY_REVIEW.md"
+    },
+    {
+      "id": "S12-V1",
+      "severity": "unresolved-cause",
+      "status": "owner-deferred-monitor",
+      "silent_omission": false,
+      "evidence": "ADR-0012; owner accepts monitored risk, cause unknown, not fixed"
+    }
+  ],
+  "rows": [
+    {
+      "id": "A-1",
+      "requirement": "**Compose**: assemble a composition from layers",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| A-1 | **Compose**: assemble a composition from layers | §1.2 | `packages/engine/editor-core/src/commands/*`, `apps/.../features/workspace/LayersPanel.tsx` | Add/remove/reorder/group layers, rename, lock, hide | `tests/unit/commands.test.ts`, `tests/e2e/layers.spec.ts` | 120-control inventory | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "A-2",
+      "requirement": "**Animate**: keyframe properties over time",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "No modifier/expression stage above the sampler — see A-2n.",
+      "ledger_row": "| A-2 | **Animate**: keyframe properties over time | §1.2 | `packages/foundation/anim/src/sampler.ts`, `engine/editor-core` key commands | Keyframe a property, scrub, see interpolation | `tests/unit/anim.test.ts`, `tests/e2e/timeline.spec.ts` | — | B | `complete` | — | — | No modifier/expression stage above the sampler — see A-2n. |"
+    },
+    {
+      "id": "A-2n",
+      "requirement": "*(sub-requirement)* property pipeline includes a modifier stage",
+      "status": "absent",
+      "grade": "—",
+      "ui_reachable": false,
+      "notes": "Tracked as **P-4**. No modifier stack, no expression evaluation. OQ-7 unresolved. Not a Stage 12 blocker because no Stage 12 work depends on it; it **is** a gap against the brief's own pipeline description.",
+      "ledger_row": "| A-2n | *(sub-requirement)* property pipeline includes a modifier stage | Brief §B | **none** | None | none | — | — | `absent` | **Med** | — | Tracked as **P-4**. No modifier stack, no expression evaluation. OQ-7 unresolved. Not a Stage 12 blocker because no Stage 12 work depends on it; it **is** a gap against the brief's own pipeline description. |"
+    },
+    {
+      "id": "A-3",
+      "requirement": "**Preview**: see the result before export",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "Draws 2D and supported 3D composition content; A-3n and H-10 evidence cover the integration.",
+      "ledger_row": "| A-3 | **Preview**: see the result before export | §1.2 | `renderer/PreviewLoop.ts`, `workers/render.worker.ts`, `workspace/Viewport.tsx` | Playback, scrub, live preview | `tests/e2e/app.spec.ts`, `tests/gpu/render.spec.ts` | Frame-by-frame inspection | B | `complete` | — | — | Draws 2D and supported 3D composition content; A-3n and H-10 evidence cover the integration. |"
+    },
+    {
+      "id": "A-3n",
+      "requirement": "*(sub-requirement)* preview draws every layer kind it accepts",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "notes": "**Fixed in Correction Stage 2.** `render3d` is wired: a 3-D layer composites into the 2-D preview, and the spec asserts pixels rather than a notice. The Stage 1 notice is gone because the omission is gone.",
+      "ledger_row": "| A-3n | *(sub-requirement)* preview draws every layer kind it accepts | Brief §B | `PreviewLoop.present` | Supported 2-D and 3-D layers composited | `tests/e2e/viewport-composition-3d.spec.ts` (asserts composited pixels) | — | **A** | `complete` | **High** | — | **Fixed in Correction Stage 2.** `render3d` is wired: a 3-D layer composites into the 2-D preview, and the spec asserts pixels rather than a notice. The Stage 1 notice is gone because the omission is gone. |"
+    },
+    {
+      "id": "A-4",
+      "requirement": "**Export**: produce a file",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "notes": "3-D now reaches the file: 1 colour → 4 colours, mutation-checked.",
+      "ledger_row": "| A-4 | **Export**: produce a file | §1.2 | `engine/export/src/*`, `app/useExport.ts` | PNG still, PNG sequence, WebM video with audio | `tests/gpu/export.spec.ts`, `tests/e2e/export.spec.ts`, `tests/e2e/export-3d.spec.ts` | Downloaded files inspected | **A** | `complete` | — | — | 3-D now reaches the file: 1 colour → 4 colours, mutation-checked. |"
+    },
+    {
+      "id": "A-5",
+      "requirement": "**Save/reload**: persist work",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "Recovery restore/decline are tested in persistence.spec.ts; broader recovery policy remains separately tracked by OQ-13.",
+      "ledger_row": "| A-5 | **Save/reload**: persist work | §1.2 | `platform/persistence/src/*`, `app/store.ts` | Autosave, manual save, `.mfproj` import/export | `tests/integration/indexeddb.test.ts`, `tests/e2e/persistence.spec.ts` | — | B | `complete` | — | — | Recovery restore/decline are tested in persistence.spec.ts; broader recovery policy remains separately tracked by OQ-13. |"
+    },
+    {
+      "id": "S-1",
+      "requirement": "Projects & compositions, multiple per project",
+      "status": "partial",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "No composition creation/switch/rename/delete authoring workflow was found in the app. Implement the composition commands and selection/navigation UI, then save/reopen tests.",
+      "ledger_row": "| S-1 | Projects & compositions, multiple per project | `domain/doc/src/schema.ts`, `engine/project-store` | Create a project with its primary composition; multi-composition schema support | `repository.test.ts`, `app.spec.ts` | B | `partial` | **Med** | — | No composition creation/switch/rename/delete authoring workflow was found in the app. Implement the composition commands and selection/navigation UI, then save/reopen tests. |"
+    },
+    {
+      "id": "S-2",
+      "requirement": "Layer model with transform, opacity, blend, masks",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-2 | Layer model with transform, opacity, blend, masks | `foundation/ir/src/scene.ts`, `render/src/compile.ts` | All four reachable in Inspector | `compile.test.ts` (mask/blend cases) | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-3",
+      "requirement": "Shape layers (rect, ellipse, polygon)",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-3 | Shape layers (rect, ellipse, polygon) | `eval/src/evaluate.ts` shape branch | Toolbar + inspector | `shapes.test.ts`, `workflow.spec.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-4",
+      "requirement": "Text layers with font loading & fallback",
+      "status": "partial",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "Missing-font rendering is an explicit omission, not a drawn fallback face. Implement an explicit deterministic fallback-font policy to complete that portion. Font **licensing/embedding** is S-4a.",
+      "ledger_row": "| S-4 | Text layers with font loading & fallback | `eval` text branch, `platform/fonts` | Type text, pick bundled/imported font; missing font is named | `text-layer.spec.ts`, `fonts.test.ts` | B | `partial` | — | — | Missing-font rendering is an explicit omission, not a drawn fallback face. Implement an explicit deterministic fallback-font policy to complete that portion. Font **licensing/embedding** is S-4a. |"
+    },
+    {
+      "id": "S-4a",
+      "requirement": "Font licensing/embedding metadata in exports",
+      "status": "partial",
+      "grade": "C",
+      "ui_reachable": false,
+      "notes": "Licence is recorded and exported; there is no in-app view of it and no block on exporting a non-embeddable face.",
+      "ledger_row": "| S-4a | Font licensing/embedding metadata in exports | `project-store` font entries (`licence`, `embedding`, `bytes`) | Package lists font licence and whether embedded | `package.test.ts` | C | `partial` | **Low** | — | Licence is recorded and exported; there is no in-app view of it and no block on exporting a non-embeddable face. |"
+    },
+    {
+      "id": "S-5",
+      "requirement": "Image layers, decoded off-thread",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-5 | Image layers, decoded off-thread | `app/useDecodedImages.ts`, `imageCache` | Import, place, transform | `images.test.ts`, `persistence.spec.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-6",
+      "requirement": "Video layers",
+      "status": "absent",
+      "grade": "—",
+      "ui_reachable": false,
+      "notes": "ADR-0010: owner delegated scope selection; video-layer authoring deferred for this release. ADR-0011 reopens video implementation **after Stage 12**; it is still absent, not fixed. **A `kind: 'video'` schema value is not a video layer.** Do not claim this.",
+      "ledger_row": "| S-6 | Video layers | **none** — `kind: 'video'` exists in schema only | None | none | — | `absent` | **High** | future scope | ADR-0010: owner delegated scope selection; video-layer authoring deferred for this release. ADR-0011 reopens video implementation **after Stage 12**; it is still absent, not fixed. **A `kind: 'video'` schema value is not a video layer.** Do not claim this. |"
+    },
+    {
+      "id": "S-7",
+      "requirement": "Audio import, waveform, playback",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "notes": "**Fixed in Correction Stage 2** (decision: `mix`). Playback was single-source — `activeClip()` returned the first covering clip. `audio-playback.ts` now calls the export mixdown, so overlapping clips sum with the same gains and muting the export uses. Held by `audio-preview-export-parity.test.ts`. Previously: Playback is **single-source**: `activeClip()` returns the first covering clip and one `createBufferSource` is created (`audio-playback.ts:254`). Overlapping clips play one at a time. Export **does** mix all of them (`mixdown`). Preview and export disagree — defect **C-5**.",
+      "ledger_row": "| S-7 | Audio import, waveform, playback | `packages/engine/audio/src/*`, `workspace/AudioPanel.tsx` | Import audio, see waveform, hear it during playback | `audio.test.ts`, `audio-layer.spec.ts` | A | `complete` | **High** | — | **Fixed in Correction Stage 2** (decision: `mix`). Playback was single-source — `activeClip()` returned the first covering clip. `audio-playback.ts` now calls the export mixdown, so overlapping clips sum with the same gains and muting the export uses. Held by `audio-preview-export-parity.test.ts`. Previously: Playback is **single-source**: `activeClip()` returns the first covering clip and one `createBufferSource` is created (`audio-playback.ts:254`). Overlapping clips play one at a time. Export **does** mix all of them (`mixdown`). Preview and export disagree — defect **C-5**. |"
+    },
+    {
+      "id": "S-8",
+      "requirement": "Audio-driven property binding",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "notes": "H-7/H-8 fixed: full supported audio duration and settings-specific clip bindings; audio-layer.spec.ts, audio-binding tests and mutation evidence in the defect-register Stage 3 amendments. Beat detection is separately tracked by S-8a.",
+      "ledger_row": "| S-8 | Audio-driven property binding | `eval` `bindingValues` channel | Map an audio band to a property | `audio-binding.test.ts` | A | `complete` | — | — | H-7/H-8 fixed: full supported audio duration and settings-specific clip bindings; audio-layer.spec.ts, audio-binding tests and mutation evidence in the defect-register Stage 3 amendments. Beat detection is separately tracked by S-8a. |"
+    },
+    {
+      "id": "S-8a",
+      "requirement": "Beat detection",
+      "status": "absent",
+      "grade": "—",
+      "ui_reachable": false,
+      "notes": "Never claimed in-product.",
+      "ledger_row": "| S-8a | Beat detection | none | None | none | — | `absent` | Low | — | Never claimed in-product. |"
+    },
+    {
+      "id": "S-9",
+      "requirement": "Keyframes & interpolation (linear, bezier, hold)",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-9 | Keyframes & interpolation (linear, bezier, hold) | `foundation/anim/src/sampler.ts` | Pick easing per key | `anim.test.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-10",
+      "requirement": "Undo/redo across every command",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "notes": "Project-scoped history, explicit undoable demo replacement, and late-gesture protection: document-history-scope.test.tsx, stage3-final.spec.ts and audio-layer.spec.ts; disabling scope reset fails tests.",
+      "ledger_row": "| S-10 | Undo/redo across every command | `engine/editor-core` history | Ctrl+Z/Y, menu | `history.test.ts`, `workflow.spec.ts` | A | `complete` | — | — | Project-scoped history, explicit undoable demo replacement, and late-gesture protection: document-history-scope.test.tsx, stage3-final.spec.ts and audio-layer.spec.ts; disabling scope reset fails tests. |"
+    },
+    {
+      "id": "S-11",
+      "requirement": "Inspector reflecting all bindable properties",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-11 | Inspector reflecting all bindable properties | `workspace/InspectorPanel.tsx` | Edit any selected layer property | `stage4-inspector.spec.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-12",
+      "requirement": "Timeline with tracks, key markers, scrub",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-12 | Timeline with tracks, key markers, scrub | `workspace/TimelinePanel.tsx` | Scrub, move keys, trim | `timeline.spec.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-13",
+      "requirement": "Playback at composition rate",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-13 | Playback at composition rate | `app/usePlayback.ts` | Play/pause/loop, FPS display | `playback.test.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-14",
+      "requirement": "Particle system",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "**Do not call it GPU-accelerated.** The production path is CPU. The GPU compute kernel is a tested *prototype*, not a capability.",
+      "ledger_row": "| S-14 | Particle system | `packages/engine/sim/src/*`, `eval` particle branch | Add particle layer, tune parameters | `sim` tests, `repro-particles.mjs` (256 colours) | B | `complete` | — | — | **Do not call it GPU-accelerated.** The production path is CPU. The GPU compute kernel is a tested *prototype*, not a capability. |"
+    },
+    {
+      "id": "S-15",
+      "requirement": "Node graph as a pixel source",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-15 | Node graph as a pixel source | `packages/engine/graph/src/*`, `features/graph/*` | Build a graph, attach to a layer | `node-graph.spec.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-16",
+      "requirement": "Effects pipeline",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "All six catalogue effects have GPU paths, including directional-blur and drop-shadow (H-13); reference-comparison.spec.ts and the full GPU suite. No unsupported effect is presented as available.",
+      "ledger_row": "| S-16 | Effects pipeline | `platform/gpu/src/executor.ts` effect ops | Apply effects from a list | `effects.test.ts`, `stage4Commands.ts:103` | B | `complete` | — | — | All six catalogue effects have GPU paths, including directional-blur and drop-shadow (H-13); reference-comparison.spec.ts and the full GPU suite. No unsupported effect is presented as available. |"
+    },
+    {
+      "id": "S-17",
+      "requirement": "Masks",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-17 | Masks | `render/src/compile.ts` mask passes | Draw/add a mask to a layer | `mask.test.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-18",
+      "requirement": "Blend modes",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-18 | Blend modes | `compile.ts` blend op | Pick a blend mode | `blend.test.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-19",
+      "requirement": "Colour authoring (picker, sRGB↔linear)",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-19 | Colour authoring (picker, sRGB↔linear) | `workspace` colour fields, `foundation/core` colour math | Pick colours anywhere | `colour.test.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-20",
+      "requirement": "Procedural systems",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-20 | Procedural systems | `engine/graph` nodes | Build procedural content in the graph | `node-graph.spec.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-21",
+      "requirement": "3-D universe",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "notes": "Export: fixed and mutation-verified. 3-D panel: fixed and drawn. 2-D preview compositing is wired; H-10 adds explicitly scoped depth insertion.",
+      "ledger_row": "| S-21 | 3-D universe | `packages/engine/scene3d/src/*`, `platform/scene3d-runtime.ts` | Create 3-D layer, edit objects/lights/cameras, see it in the 3-D panel | `scene3d-golden.spec.ts` (9 tests), `viewport3d-draw.spec.ts`, `export-3d.spec.ts` | **A** | `complete` | — | — | Export: fixed and mutation-verified. 3-D panel: fixed and drawn. 2-D preview compositing is wired; H-10 adds explicitly scoped depth insertion. |"
+    },
+    {
+      "id": "S-22",
+      "requirement": "3-D animation via the one sampler",
+      "status": "partial",
+      "grade": "B",
+      "ui_reachable": false,
+      "notes": "Sampler integration is tested; a complete user-facing 3D keyframe-authoring workflow has not been verified. Add property key controls and round-trip browser tests.",
+      "ledger_row": "| S-22 | 3-D animation via the one sampler | `eval/src/scene3d.ts` `resolveProperty` → `sampleTrack` | Evaluate authored 3D animation tracks; static object transform editing in UI | `scene3d-eval.test.ts` | B | `partial` | **Med** | — | Sampler integration is tested; a complete user-facing 3D keyframe-authoring workflow has not been verified. Add property key controls and round-trip browser tests. |"
+    },
+    {
+      "id": "S-23",
+      "requirement": "Export: still, sequence, video",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-23 | Export: still, sequence, video | `engine/export` | Three export kinds | `export.spec.ts`, `export-tiled.spec.ts` | **A** | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-24",
+      "requirement": "Export verification (the file is checked)",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "Verifier reads `skipped` for sequence/video; still path added this correction.",
+      "ledger_row": "| S-24 | Export verification (the file is checked) | `engine/verify/src/*` | Export report states verification | `verify` tests + gate | B | `complete` | — | — | Verifier reads `skipped` for sequence/video; still path added this correction. |"
+    },
+    {
+      "id": "S-25",
+      "requirement": "Layer effects/masks/blend apply to 3-D layers",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "—",
+      "ledger_row": "| S-25 | Layer effects/masks/blend apply to 3-D layers | `eval` passes resolved transform/masks/effects to `buildScene3DNode` | Mask and blend a 3-D layer | `scene3d-composite.test.ts` | B | `complete` | — | — | — |"
+    },
+    {
+      "id": "S-26",
+      "requirement": "Resource budgets & degradation",
+      "status": "partial",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "96 MiB image cache; 64 MiB colour+depth 3D target budget; sample-count-aware 2D target accounting, scratch-size eviction and explicit trimming. A universal budget for every staging/shadow/all-device allocation is NOT claimed; retain partial.",
+      "ledger_row": "| S-26 | Resource budgets & degradation | `imageCache` 96 MB, particle budgets, `evaluationMode` | Draft mode while scrubbing | `gpu-resources.test.ts` | B | `partial` | Low | — | 96 MiB image cache; 64 MiB colour+depth 3D target budget; sample-count-aware 2D target accounting, scratch-size eviction and explicit trimming. A universal budget for every staging/shadow/all-device allocation is NOT claimed; retain partial. |"
+    },
+    {
+      "id": "S-27",
+      "requirement": "Browser support statement",
+      "status": "partial",
+      "grade": "C",
+      "ui_reachable": true,
+      "notes": "Only Chromium is tested. ADR-0010 explicitly approves Chromium-only desktop support; Firefox/WebKit/mobile and physical GPU performance remain unverified. ADR-0009 resolves Flag F: WebGPU required, no rendering fallback. Chromium 131 software-WebGPU is freshly tested in Stage 12; other browsers and hardware performance remain unverified.",
+      "ledger_row": "| S-27 | Browser support statement | `platform/capabilities.ts` | Boot-time capability notice | `app.spec.ts` | C | `partial` | **Med** | — | Only Chromium is tested. ADR-0010 explicitly approves Chromium-only desktop support; Firefox/WebKit/mobile and physical GPU performance remain unverified. ADR-0009 resolves Flag F: WebGPU required, no rendering fallback. Chromium 131 software-WebGPU is freshly tested in Stage 12; other browsers and hardware performance remain unverified. |"
+    },
+    {
+      "id": "S-28",
+      "requirement": "Mobile/responsive",
+      "status": "partial",
+      "grade": "B",
+      "ui_reachable": true,
+      "notes": "layout-contracts.spec.ts and correction-evidence.spec.ts test desktop/narrow workspaces and drawers. Below 960px remains a constrained desktop-first experience, not a fully designed mobile product.",
+      "ledger_row": "| S-28 | Mobile/responsive | `workspace/*.css` media queries | Layout reflows | none | B | `partial` | **Low** | — | layout-contracts.spec.ts and correction-evidence.spec.ts test desktop/narrow workspaces and drawers. Below 960px remains a constrained desktop-first experience, not a fully designed mobile product. |"
+    },
+    {
+      "id": "S-29",
+      "requirement": "Antialiasing policy",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "notes": "H-9: validated four-sample 2D raster targets, canonical sample masks, analytic curved-fill/mask coverage and linear-light resolve. Native geometry probe and real UI/PNG tests mutation-checked. Existing 3D scene texture rasterisation is not upgraded by this compositor fix.",
+      "ledger_row": "| S-29 | Antialiasing policy | `threeRenderer.ts` `antialias: false`, documented | — | documented in ADR-0005 | A | `complete` | — | — | H-9: validated four-sample 2D raster targets, canonical sample masks, analytic curved-fill/mask coverage and linear-light resolve. Native geometry probe and real UI/PNG tests mutation-checked. Existing 3D scene texture rasterisation is not upgraded by this compositor fix. |"
+    },
+    {
+      "id": "S-30",
+      "requirement": "Fallback semantics (what happens when a capability is missing)",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": true,
+      "notes": "This correction closed the last hole: a 3-D layer that cannot be drawn is now named in the export report and in the viewport caption.",
+      "ledger_row": "| S-30 | Fallback semantics (what happens when a capability is missing) | `capabilities.ts`, `degradedReasons`, skip channels | Notices, skip reports | `gpu-unavailable.spec.ts`, `viewport3d-draw.spec.ts` | **A** | `complete` | — | — | This correction closed the last hole: a 3-D layer that cannot be drawn is now named in the export report and in the viewport caption. |"
+    },
+    {
+      "id": "R-1",
+      "requirement": "No wall-clock frame derivation",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "A tick without a changed frame asks for nothing.",
+      "ledger_row": "| R-1 | No wall-clock frame derivation | `PreviewLoop.present(doc, frame, …)`; frame is an argument | `determinism.test.ts` | B | `complete` | A tick without a changed frame asks for nothing. |"
+    },
+    {
+      "id": "R-2",
+      "requirement": "Deterministic evaluation",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "—",
+      "ledger_row": "| R-2 | Deterministic evaluation | `evaluateFrame(doc, frame)` pure | `scene3d-golden.spec.ts` \"identical pixels\" | B | `complete` | — |"
+    },
+    {
+      "id": "R-3",
+      "requirement": "One GPU device owner",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "Two devices by design: the worker's, and 3-D's. Stage 12 AST boundary guard scans app and package source for direct requestAdapter/requestDevice outside @mf/gpu; a forbidden app acquisition mutation fails.",
+      "ledger_row": "| R-3 | One GPU device owner | `workers/render.worker.ts:132` for the preview/export; `scene3d-runtime.ts:130` for 3-D | `boundaries.test.ts`, `release-boundaries.test.ts` (packages and app) | B | `complete` | Two devices by design: the worker's, and 3-D's. Stage 12 AST boundary guard scans app and package source for direct requestAdapter/requestDevice outside @mf/gpu; a forbidden app acquisition mutation fails. |"
+    },
+    {
+      "id": "R-4",
+      "requirement": "No `eval` / `new Function`",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "—",
+      "ledger_row": "| R-4 | No `eval` / `new Function` | verified by grep + lint | repo-wide | B | `complete` | — |"
+    },
+    {
+      "id": "R-5",
+      "requirement": "Strict TypeScript, no `any` escapes in production paths",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "—",
+      "ledger_row": "| R-5 | Strict TypeScript, no `any` escapes in production paths | `tsconfig.check.json` | `tsc --noEmit` clean | B | `complete` | — |"
+    },
+    {
+      "id": "R-6",
+      "requirement": "Tests must not be weakened to pass",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "Four tests were *strengthened* during this correction; none weakened.",
+      "ledger_row": "| R-6 | Tests must not be weakened to pass | process | this document | B | `complete` | Four tests were *strengthened* during this correction; none weakened. |"
+    },
+    {
+      "id": "R-7",
+      "requirement": "Every subsystem has a boundary test",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "App GPU ownership and test-renderer imports now covered with a mutation-tested AST guard; import layer checks cover all production packages/apps.",
+      "ledger_row": "| R-7 | Every subsystem has a boundary test | `tests/integration/boundaries.test.ts`, `release-boundaries.test.ts`, dependency-cruiser | AST app/package ownership guard plus full import-graph rules | B | `complete` | App GPU ownership and test-renderer imports now covered with a mutation-tested AST guard; import layer checks cover all production packages/apps. |"
+    },
+    {
+      "id": "R-8",
+      "requirement": "Errors are reported, never swallowed",
+      "status": "complete",
+      "grade": "A",
+      "ui_reachable": null,
+      "notes": "**Fixed in Correction Stage 2.** `stats.imageIssues` now reaches the export job report through the worker protocol; a dropped image layer fails the job instead of being reported as success.",
+      "ledger_row": "| R-8 | Errors are reported, never swallowed | `skipped` channels, `degradedReasons` | new tests | **A** | `complete` | **Fixed in Correction Stage 2.** `stats.imageIssues` now reaches the export job report through the worker protocol; a dropped image layer fails the job instead of being reported as success. |"
+    },
+    {
+      "id": "R-9",
+      "requirement": "Document is the single source of truth",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "—",
+      "ledger_row": "| R-9 | Document is the single source of truth | `ProjectDocument`, derived view state | `doc.test.ts` | B | `complete` | — |"
+    },
+    {
+      "id": "R-10",
+      "requirement": "No duplicate scene state in a viewport",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "—",
+      "ledger_row": "| R-10 | No duplicate scene state in a viewport | `Viewport3D` holds only orbit | `scene3d-layer.spec.ts` | B | `complete` | — |"
+    },
+    {
+      "id": "R-11",
+      "requirement": "Every export is verified",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "—",
+      "ledger_row": "| R-11 | Every export is verified | `engine/verify` | `verify.test.ts` | B | `complete` | — |"
+    },
+    {
+      "id": "R-12",
+      "requirement": "Offline / local-only, no cloud",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "—",
+      "ledger_row": "| R-12 | Offline / local-only, no cloud | repo-wide: no network calls | grep | B | `complete` | — |"
+    },
+    {
+      "id": "R-13",
+      "requirement": "Persistence is versioned and migratable",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "—",
+      "ledger_row": "| R-13 | Persistence is versioned and migratable | `doc` `schemaVersion`, migrations | `migrations.test.ts` | B | `complete` | — |"
+    },
+    {
+      "id": "R-14",
+      "requirement": "Accessibility baseline (keyboard, labels, contrast)",
+      "status": "partial",
+      "grade": "A",
+      "ui_reachable": null,
+      "notes": "**Baseline contrast defects fixed in Correction Stage 2** (H-3). Tokens retuned in both themes: worst pair 5.46:1 dark (surface-4) and 4.91:1 light. A live-DOM sweep of 111 text styles reports **0** failures in both themes, with a `checked > 80` guard so an empty sweep cannot pass. The ruler tick structure was also fixed — the label had been a child of the 1 px element that painted the hairline behind it. Several keyboard workflows are verified; complete curve/timing alternatives and all applicable accessibility checks remain unverified. Stage 12 adds pinned axe-core scans across seven states in both themes, fixes targets/structure/menu-warning contrast, and keyboard graph traversal/connections. Continuation adds numeric curve/tangent editing and grouped moves; corrected absolute tangent movement; measured curve/port/wire/seam contrast; real menu focus and viewport placement; spacing/focus checks at 1600, 640 and 320 CSS pixels. Remaining gesture/state verification keeps this row partial. Baseline checks do not alone constitute full WCAG certification. Previously 25 dark / 10 light failures, worst 3.57:1 / 3.69:1.",
+      "ledger_row": "| R-14 | Accessibility baseline (keyboard, labels, contrast) | components | contrast measurements | **A** | `partial` | **Baseline contrast defects fixed in Correction Stage 2** (H-3). Tokens retuned in both themes: worst pair 5.46:1 dark (surface-4) and 4.91:1 light. A live-DOM sweep of 111 text styles reports **0** failures in both themes, with a `checked > 80` guard so an empty sweep cannot pass. The ruler tick structure was also fixed — the label had been a child of the 1 px element that painted the hairline behind it. Several keyboard workflows are verified; complete curve/timing alternatives and all applicable accessibility checks remain unverified. Stage 12 adds pinned axe-core scans across seven states in both themes, fixes targets/structure/menu-warning contrast, and keyboard graph traversal/connections. Continuation adds numeric curve/tangent editing and grouped moves; corrected absolute tangent movement; measured curve/port/wire/seam contrast; real menu focus and viewport placement; spacing/focus checks at 1600, 640 and 320 CSS pixels. Remaining gesture/state verification keeps this row partial. Baseline checks do not alone constitute full WCAG certification. Previously 25 dark / 10 light failures, worst 3.57:1 / 3.69:1. |"
+    },
+    {
+      "id": "R-15",
+      "requirement": "Performance claims are measured, never asserted",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "**SwiftShader numbers are not hardware numbers.** They are recorded as software-renderer figures.",
+      "ledger_row": "| R-15 | Performance claims are measured, never asserted | `gpu-fixtures/p5-throughput.ts` | P5 report | B | `complete` | **SwiftShader numbers are not hardware numbers.** They are recorded as software-renderer figures. |"
+    },
+    {
+      "id": "R-16",
+      "requirement": "No mock data or simulated success in shipped paths",
+      "status": "complete",
+      "grade": "B",
+      "ui_reachable": null,
+      "notes": "The one place a \"fake\" exists is in a *test double* (`export-skipped-layers.test.ts`), which is correct.",
+      "ledger_row": "| R-16 | No mock data or simulated success in shipped paths | repo-wide | grep, manual read | B | `complete` | The one place a \"fake\" exists is in a *test double* (`export-skipped-layers.test.ts`), which is correct. |"
+    }
+  ],
+  "status": "Fresh bounded implementer audit; NOT release acceptance",
+  "stage12_acceptance": false,
+  "stage13_started": false
+}

@@ -1,0 +1,77 @@
+{
+  "verified_gates": [
+    1,
+    2,
+    3,
+    4,
+    6,
+    7,
+    8,
+    9
+  ],
+  "partial_gates": [
+    5
+  ],
+  "pending_gates": [],
+  "verified_count": 8,
+  "remaining_count": 1,
+  "effort_percentage": null,
+  "complete": false,
+  "stage13_started": false,
+  "gates": [
+    {
+      "id": 1,
+      "status": "verified",
+      "requirement": "WebGPU-only supported path and explicit unavailable state",
+      "evidence": "Real Chromium ready/unavailable tests; no rendering fallback."
+    },
+    {
+      "id": 2,
+      "status": "verified",
+      "requirement": "Independent oracle and production boundary",
+      "evidence": "AST guards cover app and packages; injected app GPU acquisition mutant killed; production build excludes test renderers."
+    },
+    {
+      "id": 3,
+      "status": "verified",
+      "requirement": "Lifecycle to environment capability",
+      "evidence": "Device/worker tests, actual browser destruction/recreation; controlled race tests are not physical driver resets."
+    },
+    {
+      "id": 4,
+      "status": "verified",
+      "requirement": "No critical rendering/data/export regression",
+      "evidence": "Fresh complete regression clean; historical isolated timeout explicitly accepted as monitored risk by owner, ADR-0012, not fixed."
+    },
+    {
+      "id": 5,
+      "status": "partial",
+      "requirement": "Applicable accessibility and responsiveness",
+      "evidence": "Substantial new fixes and measured spacing/focus/non-text checks pass. Remaining gesture-alternative and state coverage must be completed; not full AA certification."
+    },
+    {
+      "id": 6,
+      "status": "verified",
+      "requirement": "Separate fresh scores at least 85",
+      "evidence": "Row-derived functional 86.98135198; visual 94.00. Neither score overrides remaining gates."
+    },
+    {
+      "id": 7,
+      "status": "verified",
+      "requirement": "Required automated checks",
+      "evidence": "1492 unit/integration tests in 91 files; 182 application tests in exact final batches; 85 actual GPU passes plus 6 expected experiment failures; types, boundaries, build and production audit pass."
+    },
+    {
+      "id": 8,
+      "status": "verified",
+      "requirement": "Accurate current ledger and documentation",
+      "evidence": "Current reports, conservative row downgrades, generated scores, frozen historical Stage 3 snapshot and evidence manifests. Historical documents remain explicitly historical."
+    },
+    {
+      "id": 9,
+      "status": "verified",
+      "requirement": "Final zero unresolved P0/P1 determination",
+      "evidence": "All currently demonstrated Stage 12 P0/P1 defects fixed with evidence or explicitly decision-deferred. Accessibility coverage remains a separate open gate, not a claim of undiscovered-defect freedom."
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+--- owner-original
++++ decision-reconciled
+@@ -1,7 +1,7 @@
+ # MOTIONFORGE — UPDATED STAGE 12 IMPLEMENTATION PROMPT
+-## Production Hardening, WebGL2 Completion & Release Readiness
++## Production Hardening, WebGPU-Only Release & Release Readiness
+ 
+-Execute **Stage 12 only**, using the latest approved architecture, requirements ledger, Correction Stage 1 report, Correction Stage 2 report, Correction Stage 2 report, ADRs, defect register and current repository state as authoritative inputs.
++Execute **Stage 12 only**, using the latest approved architecture, requirements ledger, Correction Stage 1 report, Correction Stage 2 report, Correction Stage 3 report, ADRs, defect register and current repository state as authoritative inputs.
+ 
+ The correction stages have already addressed requirements alignment and UI/UX reconstruction. Do not repeat that work unnecessarily. Verify their results and focus on the remaining Stage 12 responsibilities.
+ 
+@@ -13,30 +13,30 @@
+ - Reconcile the requirements ledger, ADRs and owner decisions with the actual implementation.
+ - Preserve the owner's existing approvals:
+   - **Flag E:** E-a, one authoritative selection slice with derived per-surface views.
+-  - **Flag F:** `render-ref` is a full-fidelity test oracle independent of `@mf/gpu`; `render-soft` is test-only and must not ship as a production fallback.
+-- Production rendering tiers are WebGPU and WebGL2, with capability-based selection and explicitly disclosed limitations.
++  - **Flag F:** `render-ref` is a test oracle for its declared supported subset, independent of `@mf/gpu`; unsupported operations must be reported. `render-soft` is test-only and must not ship as a production fallback.
++- Production rendering requires WebGPU for this release, with capability validation and explicitly disclosed limitations. No WebGL2 or CPU rendering fallback ships, as approved by the owner (ADR-0009).
+ - Do not reopen already-approved decisions. Identify only genuinely unresolved decisions that block Stage 12.
+ 
+ If a prerequisite is missing or a material owner decision remains unresolved, report the exact blocker rather than silently choosing an interpretation.
+ 
+-### 2. WebGL2 production backend
++### 2. WebGPU-only production capability gating
+ 
+-Complete and integrate the WebGL2 backend as a genuine production rendering path.
++Harden and verify the existing WebGPU production path and its unavailable-capability behaviour. Do not implement a second rendering backend.
+ 
+-- Implement capability detection and backend selection.
+-- Establish explicit feature-parity and feature-degradation rules between WebGPU and WebGL2.
++- Implement capability detection and an explicit WebGPU-required gate.
++- Establish explicit supported-feature and degradation rules for WebGPU; identify WebGL2 and CPU rendering fallback as not shipped.
+ - Ensure unsupported operations are reported clearly rather than silently ignored or rendered incorrectly.
+ - Verify rendering of the supported compositor operations, effects, masks, blend modes and scene outputs.
+-- Test backend switching, resource ownership, disposal, context loss and recovery.
++- Test ready/unavailable/lost/recovered capability transitions, resource ownership, disposal and device recovery without backend switching.
+ - Keep `render-ref` independent and `render-soft` test-only.
+ 
+-Do not claim full feature parity unless verified through tests and evidence.
++Do not claim support for an operation or capability unless verified through tests and evidence.
+ 
+ ### 3. Rendering reliability and performance
+ 
+ Harden the complete rendering lifecycle:
+ 
+-- WebGPU device-loss handling and WebGL2 context-loss handling.
++- WebGPU device-loss and render-worker failure handling; WebGL2 context loss is not applicable to this release.
+ - Resource recreation, cleanup and recovery without stale GPU resources.
+ - Memory and resource budgets, including large projects and high-resolution frames.
+ - Render scheduling, cancellation and error propagation.
+@@ -70,7 +70,7 @@
+ - Audio playback, analysis and supported audio-reactive behaviour.
+ - 3D scene creation and 3D-to-2D composition.
+ - Export formats and workflows supported by the approved capability matrix.
+-- WebGPU and WebGL2 backend paths.
++- WebGPU ready and unavailable-capability paths; verify that no rendering fallback is selected.
+ - Error handling, resource cleanup and recovery.
+ 
+ Use the requirements traceability ledger to verify that previously corrected defects have not returned. Do not mark unimplemented or unsupported requirements complete.
+@@ -94,9 +94,9 @@
+ 
+ Stage 12 is complete only when:
+ 
+-1. WebGPU and WebGL2 production paths are integrated and verified within their declared capabilities.
++1. The WebGPU-only production path and explicit unavailable-capability behaviour are integrated and verified within their declared capabilities; no production rendering fallback ships.
+ 2. `render-ref` remains an independent test oracle; `render-soft` is not shipped.
+-3. Device/context loss and resource lifecycle behaviour are tested to the extent supported by the environment.
++3. Device/worker loss and resource lifecycle behaviour are tested to the extent supported by the environment.
+ 4. No known critical rendering, data-integrity or export regression remains.
+ 5. Applicable accessibility and responsive checks pass.
+ 6. Functional quality and visual quality are scored separately, with evidence, and each reaches **at least 85/100**.
+@@ -119,8 +119,8 @@
+ 
+ Provide:
+ 1. Stage 12 implementation report.
+-2. WebGPU/WebGL2 capability and parity matrix.
+-3. Device/context recovery and resource-lifecycle evidence.
++2. WebGPU-only capability and supported/unsupported-feature matrix.
++3. WebGPU device/worker recovery and resource-lifecycle evidence.
+ 4. Performance and memory report with environment details.
+ 5. Accessibility and responsive verification report.
+ 6. Full regression results.

@@ -1,0 +1,82 @@
+{
+  "baseline": "b0213b5",
+  "reports": [
+    {
+      "stage": 1,
+      "path": "docs/stage-reports/STAGE_1_REPORT.md",
+      "legacy": "docs/STAGE1_REPORT.md",
+      "original_sha256": "7e04131c365f86cc0598665ac2449efb29e75e89cf237275032b81d897bff60f"
+    },
+    {
+      "stage": 2,
+      "path": "docs/stage-reports/STAGE_2_CLOSURE_REPORT.md",
+      "legacy": "docs/STAGE2_CLOSURE_REPORT.md",
+      "original_sha256": "7b2371edb619a2fc32a0643f6cfee1fd49d49a8a2460d89c8be4a753d44ddc20"
+    },
+    {
+      "stage": 2,
+      "path": "docs/stage-reports/STAGE_2_REMEDIATION_REPORT.md",
+      "legacy": "docs/STAGE2_REMEDIATION_REPORT.md",
+      "original_sha256": "a2126b3927297087b510da5a60c560e1a3c368c6b5da25e565d696c39e8f6760"
+    },
+    {
+      "stage": 2,
+      "path": "docs/stage-reports/STAGE_2_REPORT.md",
+      "legacy": "docs/STAGE2_REPORT.md",
+      "original_sha256": "c5043ba0a81cd9771813a9dad2e763142c0359706f81b07e8d4d1be817f5dae3"
+    },
+    {
+      "stage": 3,
+      "path": "docs/stage-reports/STAGE_3_REPORT.md",
+      "legacy": "docs/STAGE3_REPORT.md",
+      "original_sha256": "05e31c3aaaec6fb0f0026614e446de13ae4746be845c0d7cf56ba67019f4beb5"
+    },
+    {
+      "stage": 4,
+      "path": "docs/stage-reports/STAGE_4_REPORT.md",
+      "legacy": "docs/STAGE4_REPORT.md",
+      "original_sha256": "5fa05f69ecf5ce446ec60e6152c22008b90c2ee96ebb7395f9192cdb2736318b"
+    },
+    {
+      "stage": 5,
+      "path": "docs/stage-reports/STAGE_5_REPORT.md",
+      "legacy": "docs/STAGE5_REPORT.md",
+      "original_sha256": "1ebb6f0044cc09cd8768455243bf61271abc35d2b9e251e91aa82374df712702"
+    },
+    {
+      "stage": 6,
+      "path": "docs/stage-reports/STAGE_6_REPORT.md",
+      "legacy": "docs/STAGE6_REPORT.md",
+      "original_sha256": "6bc3b2abc60b33b178fedb26d58674887fca04affb7c16c26efade1129d54c27"
+    },
+    {
+      "stage": 7,
+      "path": "docs/stage-reports/STAGE_7_REPORT.md",
+      "legacy": "docs/STAGE7_REPORT.md",
+      "original_sha256": "742fe2022cff1497e2c0fd72a4dd8203051e439c47ff41e2d9eed7b244f83a19"
+    },
+    {
+      "stage": 8,
+      "path": "docs/stage-reports/STAGE_8_SIMULATION.md"
+    },
+    {
+      "stage": 9,
+      "path": "docs/stage-reports/STAGE_9_AUDIO.md"
+    },
+    {
+      "stage": 10,
+      "path": "docs/stage-reports/STAGE_10_3D_UNIVERSE.md"
+    },
+    {
+      "stage": 11,
+      "path": "docs/stage-reports/STAGE_11_EXPORT_ENGINE.md"
+    }
+  ],
+  "supplements": [
+    {
+      "path": "docs/stage-reports/RETROSPECTIVE.md",
+      "legacy": "docs/STAGE_REPORTS_RETROSPECTIVE.md",
+      "original_sha256": "02c03ffe6ca7f001608d85c9b37e28235b3ec004ea84c265252a00d42d673099"
+    }
+  ]
+}

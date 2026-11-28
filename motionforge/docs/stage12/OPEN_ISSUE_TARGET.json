@@ -1,0 +1,40 @@
+{
+  "baseline_commit": "b0213b5",
+  "owner_choice": "20% of unique outstanding issues; historical fixes do not count",
+  "ids": [
+    "S12-A11Y",
+    "S12-REFLOW",
+    "S12-V1",
+    "S12-INTERRUPTION",
+    "HIST-PARTICLE-FLAKE",
+    "S-1",
+    "S-4",
+    "S-4a",
+    "S-6",
+    "A-2n",
+    "S-8a",
+    "S-22",
+    "S-26",
+    "M-12",
+    "S-27",
+    "S-28",
+    "G-6",
+    "P-9",
+    "M-11",
+    "M-14",
+    "M-16",
+    "L-3",
+    "L-4",
+    "L-8"
+  ],
+  "count": 24,
+  "required_new_verified_closures": 5,
+  "confirmed_closed": [
+    "L-3",
+    "L-4",
+    "L-8"
+  ],
+  "notes": "19 rows in the baseline open-work table. Split five non-alias pairs (S-26/M-12, S-27/S-28, G-6/P-9, M-14/M-16, L-3/L-4). M-8 aliases S-4; OQ-9 aliases S-4a. Newly discovered defects are tracked separately, not added to the denominator and not substituted for whole baseline-issue closure.",
+  "closed_fraction": 0.125,
+  "target_met": false
+}
