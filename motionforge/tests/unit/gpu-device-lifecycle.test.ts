@@ -1,0 +1,16 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+const mocks=vi.hoisted(()=>({inspect:vi.fn(),probe:vi.fn()}));
+vi.mock('../../packages/platform/gpu/src/capabilities.js',()=>({inspectCapabilities:mocks.inspect,UNAVAILABLE:{available:false,unavailableReason:'not ready'}}));
+vi.mock('../../packages/platform/gpu/src/antialiasing.js',()=>({probeAntialiasing:mocks.probe}));
+import { createGpuDevice, type GpuDevice } from '@mf/gpu';
+function deferred<T>() { let resolve!:(v:T)=>void; const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve}; }
+const owners:GpuDevice[]=[];
+function native() { const lost=deferred<GPUDeviceLostInfo>();return {device:{lost:lost.promise,destroy:vi.fn()} as unknown as GPUDevice,lost}; }
+function setup() { const first=native(), second=native(); const requestDevice=vi.fn().mockResolvedValueOnce(first.device).mockResolvedValue(second.device);const outcome={ok:true,capabilities:{available:true},adapter:{requestDevice}};mocks.inspect.mockResolvedValue(outcome);mocks.probe.mockResolvedValue(null);const owner=createGpuDevice();owners.push(owner);return {owner,first,second,requestDevice,outcome}; }
+beforeEach(()=>{vi.clearAllMocks();});afterEach(()=>{for(const owner of owners.splice(0)) owner.destroy();});
+it('concurrent initialisation shares one native request',async()=>{const {owner,requestDevice}=setup();const results=await Promise.all([owner.initialise(),owner.initialise()]);expect(results.every(r=>r.available)).toBe(true);expect(requestDevice).toHaveBeenCalledTimes(1);});
+it('destroy during pending request cannot resurrect or leak a device',async()=>{const {owner,first,requestDevice}=setup();const pending=deferred<GPUDevice>();requestDevice.mockReset().mockReturnValue(pending.promise);const init=owner.initialise();await Promise.resolve();owner.destroy();pending.resolve(first.device);expect((await init).available).toBe(false);expect(owner.state).toBe('destroyed');expect(owner.native).toBeNull();expect(first.device.destroy).toHaveBeenCalledTimes(1);});
+it('a destroyed owner cannot be initialised again',async()=>{const {owner,requestDevice}=setup();owner.destroy();expect((await owner.initialise()).available).toBe(false);expect(requestDevice).not.toHaveBeenCalled();expect(owner.state).toBe('destroyed');});
+it('concurrent recovery shares one attempt rather than exhausting its budget',async()=>{const {owner,requestDevice}=setup();await owner.initialise();owner.simulateDeviceFault();expect(await Promise.all([owner.recover(),owner.recover()])).toEqual([true,true]);expect(requestDevice).toHaveBeenCalledTimes(2);});
+it('a throwing capability probe destroys its candidate device',async()=>{const {owner,first}=setup();mocks.probe.mockRejectedValueOnce(new Error('probe exception'));expect((await owner.initialise()).available).toBe(false);expect(first.device.destroy).toHaveBeenCalledTimes(1);expect(owner.native).toBeNull();});
+it('late loss from a replaced device cannot mark its replacement lost',async()=>{const {owner,first,second}=setup();await owner.initialise();owner.simulateDeviceFault();await owner.recover();first.lost.resolve({reason:'unknown',message:'late old-device callback'} as GPUDeviceLostInfo);await Promise.resolve();expect(owner.state).toBe('ready');expect(owner.native).toBe(second.device);});
