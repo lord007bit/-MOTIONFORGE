@@ -1,0 +1,75 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { IconButton } from './IconButton.js';
+
+export interface DialogProps {
+  readonly open: boolean;
+  readonly title: string;
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+  readonly footer?: ReactNode;
+}
+
+/**
+ * Modal dialog: focus is moved in on open and restored on close, Escape
+ * closes, and the backdrop is a real button-free scrim so the dialog itself
+ * keeps focus. Full focus-trap libraries are not needed for a single modal.
+ */
+export function Dialog({ open, title, onClose, children, footer }: DialogProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const restoreRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    restoreRef.current = document.activeElement as HTMLElement | null;
+    const node = dialogRef.current;
+    const focusable = node?.querySelector<HTMLElement>(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    );
+    (focusable ?? node)?.focus();
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
+      if (event.key !== 'Tab' || !node) return;
+      const items = [...node.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), select, textarea, [tabindex]:not([tabindex="-1"])',
+      )];
+      const first = items[0];
+      const last = items.at(-1);
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      restoreRef.current?.focus();
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div className="mf-dialog-backdrop">
+      <div
+        className="mf-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mf-dialog-title"
+        ref={dialogRef}
+        tabIndex={-1}
+      >
+        <header className="mf-dialog-header">
+          <h2 className="mf-dialog-title" id="mf-dialog-title">{title}</h2>
+          <IconButton label="Close dialog" onClick={onClose}>
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+              <path d="M2 2l10 10M12 2L2 12" stroke="currentColor" strokeWidth="1.5" fill="none" />
+            </svg>
+          </IconButton>
+        </header>
+        <div className="mf-dialog-body">{children}</div>
+        {footer && <footer className="mf-dialog-footer">{footer}</footer>}
+      </div>
+    </div>
+  );
+}
