@@ -60,7 +60,7 @@ BUG-02 was removed. The only `test.fail` left in the journeys is GAP-01 (layer d
 | Typecheck (`tsc -p tsconfig.check.json`) | clean |
 | `lint:layers` | 0 violations (271 modules, 522 dependencies) |
 | Unit and integration (Node 20.20.2) | **1622/1622** (107 files) |
-| E2E (Chromium 131, SwiftShader) | **196 passed, 1 failed, 19 skipped** (216, 14.6 min, final code). The failure is `remediation-recording` (local ffmpeg; passes in CI). The 3 extra skips are the R2 capture specs, which run only with `MF_CAPTURE_EVIDENCE=1`. CI result: see the stage report message |
+| E2E (Chromium 131, SwiftShader) | **196 passed, 1 failed, 19 skipped** (216, 14.6 min, final code). The failure is `remediation-recording` (local ffmpeg; passes in CI). The 3 extra skips are the R2 capture specs, which run only with `MF_CAPTURE_EVIDENCE=1`. **CI (run 46504975733, a093c9d): 197 passed, 0 failed, 19 skipped; GPU 92/92; verify job green** |
 | GPU suite (`test:gpu`) | **92/92** (R1: 91; +1 texture invalidation) |
 | `check-links` | 19 files, 0 broken |
 | Perf profile | 7/7, see below |
