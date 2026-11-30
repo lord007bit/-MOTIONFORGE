@@ -6,7 +6,9 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   workers: 1,
-  reporter: [['list']],
+  // In CI the `github` reporter also turns each failure into a check annotation, which can be read
+  // through the API even when the job log can't be downloaded.
+  reporter: process.env['CI'] ? [['list'], ['github']] : [['list']],
   timeout: 30_000,
   expect: { timeout: 7_000 },
   use: {
