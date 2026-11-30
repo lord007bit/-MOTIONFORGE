@@ -2,7 +2,7 @@
 #
 # - Every push and pull request: frozen install, typecheck, unit + integration tests,
 #   dependency-layer lint, production build.
-# - Pushes to main, nightly, and manual runs: additionally the Playwright e2e suite and the
+# - Pushes to main, nightly, manual runs, and pushes with "[ci browser]" in the commit message: additionally the Playwright e2e suite and the
 #   GPU suite. GitHub-hosted runners have no GPU, so WebGPU runs on SwiftShader (a CPU
 #   rasteriser); results are correctness evidence, not hardware performance (D7).
 #
@@ -61,7 +61,12 @@ jobs:
 
   browser:
     name: E2E and GPU (SwiftShader)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    # Also on any push whose head commit message contains "[ci browser]", so a working branch can
+    # get a full browser run before it reaches main (workflow_dispatch only works once the workflow
+    # is on the default branch).
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[ci browser]')))
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 90
