@@ -316,7 +316,13 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
        * half of that strictness.
        */
       const evaluateOptions = {
-        ...(allPixels.size > 0 ? { imagePixels: allPixels, graphReasons: graphResult.skipped } : {}),
+        ...(allPixels.size > 0 ? { imagePixels: allPixels } : {}),
+        /**
+         * Forwarded whether or not any pixels exist (BUG-09). The common failing case — the only
+         * graph in the project cannot run — is exactly the case with no pixels, and gating the
+         * reasons on pixels replaced the specific explanation with a generic one.
+         */
+        ...(graphResult.skipped.size > 0 ? { graphReasons: graphResult.skipped } : {}),
         ...(textUnavailable === undefined ? {} : { textUnavailable }),
         /**
          * **Draft quality while the loop is running, preview when it is idle.**

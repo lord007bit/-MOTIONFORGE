@@ -81,7 +81,7 @@ The weaknesses fall into three groups:
 | Product root | `motionforge/` (pnpm@9.15.9 via corepack, Node 20 per `.nvmrc`). The repository root holds historical documents and clutter. |
 | App | `motionforge/apps/motionforge/src` (about 23k lines). `App.tsx` is 2,001 lines. Render worker: `workers/render.worker.ts`. Preview: `renderer/PreviewLoop.ts`. |
 | Packages | foundation: `core`, `ir`, `text` · domain: `doc` · platform: `persistence`, `gpu`, `runtime` · engine: `anim`, `audio`, `editor-core`, `eval`, `export`, `graph`, `project-store`, `render`, `render-ref`, `scene3d`, `sim` · authoring: `ui` |
-| Pipeline | Document (schema v3 with migrations) → `@mf/eval` per-frame IR → `@mf/render/compile.ts` render plan → worker → `@mf/gpu` executor. 3D is rendered by `three/webgpu`, read back, and composited as an image. Export uses the same compile/worker path and an in-house WebM/EBML muxer. |
+| Pipeline | Document (schema v3 with migrations; v4 since R2, ADR-0014) → `@mf/eval` per-frame IR → `@mf/render/compile.ts` render plan → worker → `@mf/gpu` executor. 3D is rendered by `three/webgpu`, read back, and composited as an image. Export uses the same compile/worker path and an in-house WebM/EBML muxer. |
 | Layering | Enforced by `tools/dependency-cruiser.cjs` and `tests/integration/*boundaries*.test.ts` |
 | Tests | 82 unit, 10 integration, 38 e2e, 15 GPU, plus golden, perf and evidence suites, all under `motionforge/tests`. GPU suites run on SwiftShader. **There is no CI.** |
 | Stack | React 18.3.1, Vite 6.3.5, TS 5.7.2, Vitest 2.1.8, Playwright 1.49.1, three ^0.187. Everything is exact-pinned except three and @types/three. |
@@ -104,19 +104,25 @@ The weaknesses fall into three groups:
 
 | ID | Sev | Finding | Status | Evidence | Stage |
 |---|---|---|---|---|---|
-| BUG-01 | Critical | Graph layers are skipped in every export. The export passes only decoded image pixels; the evaluator then reports "graph produced no image". | Confirmed | `App.tsx:182`; `app/export-runtime.ts:141–166` (`prepare` only supplies `scene3dRenders`); `eval/src/evaluate.ts:872–885` | R2 |
-| BUG-02 | High | Viewport hit-testing, hover and transform handles only consider `solid-rect` nodes. Shape, text, image, particle, graph and 3D layers can't be clicked or dragged. | Confirmed | `features/viewport/hitTest.ts:127–152`; `features/workspace/Viewport.tsx:305–424`; `tests/e2e/selection.spec.ts` uses solids only | R2 |
-| BUG-03 | High | Texture cache key is `assetId:contentHash`. The hash reads 1 byte in 32, i.e. only the red byte of every 8th pixel. Graph/image changes that only touch other bytes reuse a **stale texture**. | Suspected (high confidence) | `render/src/compile.ts:335–345`; `gpu/src/executor.ts:594,673,914`; `render/src/plan.ts` comment wrongly says SHA-256 | R2 |
-| BUG-04 | Medium | Nodes beyond `IR_LIMITS.maxNodes` are dropped without a skip reason. | Confirmed | `eval/src/evaluate.ts` | R2 |
-| BUG-05 | Low–Med | Effect tracks are pushed twice during evaluation. | Confirmed (impact unmeasured) | `eval/src/evaluate.ts` | R2 |
-| BUG-06 | High | Timeline has no horizontal scroll. `setTimelineScroll` is never dispatched and overflow is hidden, so zooming in hides later frames. | Confirmed | `features/timeline/TimelineEditor.tsx` | R2 |
-| BUG-07 | Medium | Timeline `visibleFrames` goes stale on resize. | Confirmed | `TimelineEditor.tsx` | R2 |
-| BUG-08 | Low | Shortcut labels render as "⌘⇧+Z" (non-global replace in `formatChord`). | Confirmed | `commands/registry.ts` | R2 |
-| BUG-09 | Low–Med | Graph skip reasons are dropped when no graph produced pixels. | Suspected | `renderer/PreviewLoop.ts` (`graphReasons` only passed when `allPixels.size > 0`) | R2 |
-| BUG-10 | Medium | Bezier handles unclamped (`setHandle`); `moveKeys` silently refuses collisions; dragging a key moves only that key's track. | Confirmed | `commands/animCommands.ts`, `TimelineEditor.tsx` | R2 (integrity) / R4 (multi-track) |
+| BUG-01 | Critical | Graph layers are skipped in every export. The export passes only decoded image pixels; the evaluator then reports "graph produced no image". | Confirmed → **fixed in R2** (`unit/export-graph-layers`, e2e J3 PNG/WebM; see `R2_RESULTS.md`) | `App.tsx:182`; `app/export-runtime.ts:141–166` (`prepare` only supplies `scene3dRenders`); `eval/src/evaluate.ts:872–885` | R2 |
+| BUG-02 | High | Viewport hit-testing, hover and transform handles only consider `solid-rect` nodes. Shape, text, image, particle, graph and 3D layers can't be clicked or dragged. | Confirmed → **fixed in R2** (`unit/viewport-hit-test-kinds`, e2e J1; see `R2_RESULTS.md`) | `features/viewport/hitTest.ts:127–152`; `features/workspace/Viewport.tsx:305–424`; `tests/e2e/selection.spec.ts` uses solids only | R2 |
+| BUG-03 | High | Texture cache key is `assetId:contentHash`. The hash reads 1 byte in 32, i.e. only the red byte of every 8th pixel. Graph/image changes that only touch other bytes reuse a **stale texture**. | Suspected (high confidence) → **fixed in R2** (`unit/texture-cache-key`, `gpu/texture-invalidation`; see `R2_RESULTS.md`) | `render/src/compile.ts:335–345`; `gpu/src/executor.ts:594,673,914`; `render/src/plan.ts` comment wrongly says SHA-256 | R2 |
+| BUG-04 | Medium | Nodes beyond `IR_LIMITS.maxNodes` are dropped without a skip reason. | Confirmed → **fixed in R2** (`unit/evaluator-drop-paths`; see `R2_RESULTS.md`) | `eval/src/evaluate.ts` | R2 |
+| BUG-05 | Low–Med | Effect tracks are pushed twice during evaluation. | Confirmed (impact unmeasured) → **fixed in R2** (`unit/evaluator-drop-paths`; see `R2_RESULTS.md`) | `eval/src/evaluate.ts` | R2 |
+| BUG-06 | High | Timeline has no horizontal scroll. `setTimelineScroll` is never dispatched and overflow is hidden, so zooming in hides later frames. | Confirmed → **fixed in R2** (`unit/timeline-viewport`, e2e J8; see `R2_RESULTS.md`) | `features/timeline/TimelineEditor.tsx` | R2 |
+| BUG-07 | Medium | Timeline `visibleFrames` goes stale on resize. | Confirmed → **fixed in R2** (`unit/timeline-viewport`, e2e J8; see `R2_RESULTS.md`) | `TimelineEditor.tsx` | R2 |
+| BUG-08 | Low | Shortcut labels render as "⌘⇧+Z" (non-global replace in `formatChord`). | Confirmed → **fixed in R2** (`unit/format-chord`; see `R2_RESULTS.md`) | `commands/registry.ts` | R2 |
+| BUG-09 | Low–Med | Graph skip reasons are dropped when no graph produced pixels. | Suspected → **fixed in R2** (`integration/preview-loop`; see `R2_RESULTS.md`) | `renderer/PreviewLoop.ts` (`graphReasons` only passed when `allPixels.size > 0`) | R2 |
+| BUG-10 | Medium | Bezier handles unclamped (`setHandle`); `moveKeys` silently refuses collisions; dragging a key moves only that key's track. | Confirmed → **partly fixed in R2** (refused key moves; `unit/keyframe-integrity`). Multi-track drag remains for R4 | `commands/animCommands.ts`, `TimelineEditor.tsx` | R2 (integrity) / R4 (multi-track) |
 | BUG-11 | Medium | Solid layers are a fixed 100×100 rectangle coloured by **layer index**, so reordering would recolour them. | Confirmed | `eval/src/evaluate.ts:985–989` | R3 |
 | BUG-12 | Low | Composition-ref time mapping uses float fps (possible drift at 29.97). | Suspected | `eval` `mapFrame` | R3 |
 | BUG-13 | Low | 32-bit FNV `frameSignature` is used to skip renders; a collision would leave a stale preview frame. | Suspected (low probability) | `ir/src/scene.ts` | R5 (perf work) |
+| BUG-14 | Medium | Evaluator skip reasons never reached the export queue: `createDocumentFrameSource.renderFrame` read `skipped` from the `EvaluatedFrame`, which has no such field, so a dropped layer finished as plain `Done`. *(Found in R2.)* | Confirmed, **fixed in R2** | `export/src/frame-source.ts`; `tests/unit/export-graph-layers.test.ts` | R2 |
+| BUG-15 | High | The CPU graph executor drew `source.gradient` as a flat end colour and `source.noise` as flat white, because `rasterDraw` ignores draw geometry and ids. Graphs run only on the CPU, so preview, node thumbnails and export all showed it. *(Found by the R2 J3 parity test.)* | Confirmed, **fixed in R2** | `graph/src/execute.ts`; `tests/unit/graph-procedural-sources.test.ts` | R2 |
+| BUG-16 | Medium | A viewport drag decided which properties to key from **every** layer's tracks, so dragging a static layer wrote keyframes whenever any other layer was animated. *(Found in R2.)* | Confirmed, **fixed in R2** | `App.tsx` `commitTransform` → `animatedPropertiesOf` (`commands/animCommands.ts`); `tests/unit/keyframe-integrity.test.ts` | R2 |
+| BUG-17 | Low | A text layer with zero-width content (`hiddenByKinetic`) was dropped with no skip reason. *(Found in R2.)* | Confirmed, **fixed in R2** | `eval/src/evaluate.ts`; `tests/unit/evaluator-drop-paths-text-3d.test.ts` | R2 |
+| BUG-18 | High | Every WebM export had shifted colours. The encoder received `RGBA` frames, which Chromium converts with BT.601, while decoders (including Chromium's `<video>` and `VideoDecoder`) read VP8/VP9 as BT.709. Pure green decoded as (0, 215, 1), and the export's own verifier rejected full-frame saturated content (mean error 13.67/255 > 12) after a 3-minute render. *(Found by the R2 J3 WebM decode-back.)* | Confirmed (measured in Chromium 131), **fixed in R2**: the export converts to BT.709 limited-range I420 itself and tags the frame | `export/src/encoders.ts`, `export/src/colour-convert.ts`; `tests/unit/video-colour-convert.test.ts`, e2e J3 WebM | R2 |
+| BUG-19 | Medium | A text layer whose font face registered after it was first evaluated drew correctly but had no selection outline, couldn't be clicked, and showed no skip reason until the playhead moved. The render effect re-ran on `fontVersion`, but the viewport's hit-test evaluation didn't. In a fresh session this affects the first text layer. *(Found by the R2 UX capture; J1 had hidden it by moving the playhead to frame 30 for every kind.)* | Confirmed, **fixed in R2**: `fontVersion` added to the hit-test evaluation's dependencies | `features/workspace/Viewport.tsx`; e2e J1 "a new text layer is outlined and clickable without moving the playhead" | R2 |
 | GAP-01 | High | No layer delete, duplicate, reorder, rename or clipboard. `setLayerLocked` is never called from the UI. No parenting UI. | Confirmed | `commands/registry.ts` (20 commands, none for layers) | R3 |
 | GAP-02 | High | No layer in/out points or trim; no 2D anchor point. | Confirmed | `doc/src/schema.ts` | R3 |
 | GAP-03 | High | Single composition only. `primaryComposition` is used 21 times and writes go to `compositions[0]`, so `composition-ref` is unusable from the UI. | Confirmed | grep of `primaryComposition` | R3 |
@@ -256,9 +262,10 @@ R8 performs only the cross-product cohesion pass.
   - round-trip tests (load → save → load equality);
   - a visual-preservation test (an old project renders identically after migration).
 - Planned bumps:
-  - **v4 in R3**: in/out, anchor, solid properties, compositions UI fields.
-  - **v5 in R4**: typed tracks, markers, work area.
-  - **v6 in R6**: model assets and objects, texture bindings.
+  - **v4 in R2** (taken; ADR-0014): graph-layer placement. R2.2 found that a graph layer's transform did not apply, and R2.3 needs it to.
+  - **v5 in R3**: in/out, anchor, solid properties, compositions UI fields.
+  - **v6 in R4**: typed tracks, markers, work area.
+  - **v7 in R6**: model assets and objects, texture bindings.
   - R5 and R7 should need no bump; if one is required, it's the stage's single bump.
 
 ### 6.5 GPU and performance policy
@@ -398,7 +405,7 @@ Each stage ends with a **completion checkpoint**:
 |---|---|
 | R3.1 | **Incremental extraction from `App.tsx`**: move layer actions into `commands/layerCommands.ts` and introduce an active-composition context. Behaviour-preserving PR first, verified by the full suite and screenshot baselines. Remove the orphaned JSDoc. |
 | R3.2 | **Layer operations** through the command bus (one undo entry each): delete, duplicate, reorder (drag and keyboard shortcuts), rename (inline), lock/unlock (wire `setLayerLocked`), show/hide, copy/paste within a project. Multi-select in the Layers panel. |
-| R3.3 | **Schema v4** (one bump, §6.4): layer `inPoint`/`outPoint`; 2D `anchor`; solid `{ color, width, height }`. The migration bakes the current index colour and 100×100 size into existing solids (C14). The evaluator respects in/out (a layer outside its range is not drawn and not simulated). |
+| R3.3 | **Schema v5** (one bump, §6.4; v4 was taken by R2, ADR-0014): layer `inPoint`/`outPoint`; 2D `anchor`; solid `{ color, width, height }`. The migration bakes the current index colour and 100×100 size into existing solids (C14). The evaluator respects in/out (a layer outside its range is not drawn and not simulated). |
 | R3.4 | **Parenting UI** (pick-whip or dropdown) for the existing `parentId`, with cycle prevention and transform-preserving reparent. |
 | R3.5 | **Composition management**: create, rename, duplicate, delete, settings (size, fps as a rational, duration, background). Replace the 21 `primaryComposition` uses with the active composition. |
 | R3.6 | **Precomps**: "Precompose selected layers", placing a composition as a `composition-ref` layer, double-click to enter, breadcrumb navigation, a cycle guard. Fix `mapFrame` to rational time (BUG-12). |
@@ -413,7 +420,7 @@ Each stage ends with a **completion checkpoint**:
 
 **Acceptance criteria**
 - Every layer operation is undoable as one entry, survives save/reload, and is reachable by mouse and keyboard.
-- v1, v2 and v3 fixture projects migrate to v4 and render pixel-identically to their pre-migration golden frames.
+- v1–v4 fixture projects (`tests/fixtures/schema/`) migrate to v5 and render pixel-identically to their pre-migration golden frames.
 - A layer with in/out points is absent outside its range in preview and export.
 - A user can precompose layers, animate inside the precomp, nest it in another composition, and export the outer composition with correct timing (including a 29.97 fps nesting case).
 - Reparenting preserves world transform; cycles are rejected with a message.
@@ -438,7 +445,7 @@ Each stage ends with a **completion checkpoint**:
 |---|---|
 | R4.1 | **Property registry**: one source describing every animatable property (path, type, label, range, unit, default). Timeline rows, inspector stopwatches and evaluator sampling read from it. |
 | R4.2 | **Stopwatch / add-key** on every animatable property, from the inspector and the timeline. Timeline rows for all properties, grouped in twirl-downs; option to show only animated properties. |
-| R4.3 | **Typed tracks** (schema v5): colour (interpolated in linear light, matching the renderer's colour handling) and vec2 tracks in `@mf/anim`. Enable animation of solid/shape/text colour, text size, mask parametric geometry and feather (C17), and effect colour parameters. |
+| R4.3 | **Typed tracks** (schema v6): colour (interpolated in linear light, matching the renderer's colour handling) and vec2 tracks in `@mf/anim`. Enable animation of solid/shape/text colour, text size, mask parametric geometry and feather (C17), and effect colour parameters. |
 | R4.4 | **Layer bars** with trim handles bound to R3's in/out; slip and move layers in time. |
 | R4.5 | **Transport**: work area (start/end), loop playback within it, step back and forward, go to start/end, composition markers (add, rename, jump). `useTransport` honours the range. |
 | R4.6 | **Multi-key editing**: marquee and shift selection across tracks, drag across tracks together, copy/paste keys, delete, nudge by frame, snapping to keys, markers, playhead and work area. |
@@ -453,7 +460,7 @@ Each stage ends with a **completion checkpoint**:
 - Colour animation exports with the same values as preview (golden frames at 3 frames).
 - Work area and loop are respected by playback; export can use the work area as its range.
 - Dragging multiple keys across tracks is one undo entry and preserves their relative timing.
-- v4 fixtures migrate to v5 losslessly.
+- v5 fixtures migrate to v6 losslessly.
 - Every timeline drag action has a keyboard equivalent, covered by e2e.
 
 **Testing requirements.** `anim` unit and property tests (typed interpolation, easing monotonicity); e2e J2 and J8 extended; a timeline keyboard e2e; golden frames for colour animation.
@@ -514,7 +521,7 @@ Each stage ends with a **completion checkpoint**:
 | R6.2 | **Drag gizmo** (translate, rotate, scale; local/world; snapping), one undo entry per drag. Keep the nudge buttons as the keyboard-accessible alternative. Use three's `TransformControls` from `three/addons` only if it works with the WebGPU renderer; otherwise build a small custom gizmo. |
 | R6.3 | **Texture assignment UI** binding image assets to the existing material texture IDs; preview and export parity. |
 | R6.4 | **3D key authoring** through the R4 property registry (position, rotation, scale, material opacity, light intensity, camera fov/ortho height). |
-| R6.5 | **glTF/GLB import** (schema v6): model asset kind and model scene object; `GLTFLoader` from `three/addons` (MIT, no new package). Static meshes, PBR materials and embedded textures; file size and triangle caps; validation with clear errors; bytes in the existing byte store. The model renders in both the viewport and the export renderer. Animations and skinning are postponed. |
+| R6.5 | **glTF/GLB import** (schema v7): model asset kind and model scene object; `GLTFLoader` from `three/addons` (MIT, no new package). Static meshes, PBR materials and embedded textures; file size and triangle caps; validation with clear errors; bytes in the existing byte store. The model renders in both the viewport and the export renderer. Animations and skinning are postponed. |
 | R6.6 | **On-demand 3D viewport rendering** keyed by a scene signature (M-15), measured with the harness. |
 | R6.7 | **Conditional HDRI** (only if the §4.2 gate is met): `RGBELoader` plus PMREM from `three/addons`, a single CC0 (Poly Haven) test file in fixtures. |
 
@@ -672,7 +679,11 @@ Verification for every cleanup step: typecheck, all tests, build, link check, `g
 2. **Reference scenes**: (a) 20 solids and shapes with animation; (b) 3 text layers with kinetic presets; (c) a graph-heavy layer; (d) a particle emitter at capacity; (e) a 3D scene with shadows; (f) mixed production-like composition; (g) 60 s 1080p export.
 3. **Environments**: SwiftShader (CI, labelled); at least one hardware adapter (name, driver and browser version recorded).
 4. **Metrics**: median and p95 frame time per phase; dropped preview frames; worker message bytes per frame; export frames per second; peak JS heap and GPU memory where observable.
-5. **Budgets**: set provisionally in R1 from measurements, revised by owner decision; regressions beyond the noise band block stage acceptance.
+5. **Budgets**: set in R1 from measurements and **adopted by the owner's delegation (2026-11-30)**. Details in `motionforge/docs/renovation/PROFILING.md`:
+   - 2D scrub step p95 ≤ 150 ms (SwiftShader);
+   - evaluate and compile, each p95 ≤ 16 ms;
+   - 3D and cold graph: no regression beyond the noise band;
+   - a median regression over 25 % in two consecutive runs blocks stage acceptance.
 6. **Tools**: Chrome performance panel and tracing; WebGPU Inspector (MIT; developer tool only, not shipped).
 
 ---
@@ -739,7 +750,7 @@ Verification for every cleanup step: typecheck, all tests, build, link check, `g
 
 ## 15. Decisions still requiring owner approval
 
-**Resolved 2026-11-30.** D1–D8 have been answered by the owner (D3 and D4 delegated: "do whatever is best"). Only D9 is still open.
+**Resolved 2026-11-30.** D1–D9 have all been answered by the owner (D3, D4 and D9 delegated). No decision is open.
 
 | ID | Decision | Outcome |
 |---|---|---|
@@ -751,7 +762,7 @@ Verification for every cleanup step: typecheck, all tests, build, link check, `g
 | D6 | Stage naming. | **Confirmed: R1–R8.** |
 | D7 | CI host. | **GitHub Actions with SwiftShader** (`.github/workflows/ci.yml`). No hardware-GPU runner, so hardware-gated work stays deferred. H.264 paths are tested with codec stubs. |
 | D8 | Root logs. | **13 cited logs archived** to `motionforge/docs/archive/root-history/logs/`; the rest deleted (recoverable from `5ec10bc`). |
-| D9 | When solids get their own colour and size (R3.3), existing solids either keep today's index-derived colour and 100×100 size (C14, recommended) or switch to the new defaults. | **Open.** Plain-language explainer with visuals: `motionforge/docs/renovation/D9_EXPLAINER.html`. Needed before R3. |
+| D9 | When solids get their own colour and size (R3.3), existing solids either keep today's index-derived colour and 100×100 size (C14, recommended) or switch to the new defaults. | **Delegated, then decided: A (keep).** Existing solids keep their exact colour and 100×100 size, which are baked into the document in R3.3; new solids get the new defaults. Research (After Effects Solid Settings, Resolve Fusion Background, document-migration practice) is in the explainer: `motionforge/docs/renovation/D9_EXPLAINER.html`. |
 
 ---|---|---|
 | D1 | **This file's name contains a colon.** Git on Windows (NTFS) can't check out a path containing `:`, so Windows contributors would get a failed checkout. | Approve a rename to `MotionForge - Audit and Renovation Plan.md` (or keep the colon if all contributors use Linux/macOS). |

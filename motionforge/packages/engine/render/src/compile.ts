@@ -33,7 +33,7 @@
  * a device. As a fullscreen pass over the layer's own target it is one shader with
  * a shape selector, checked by the GPU parity tests against the CPU reference.
  */
-import { applyMat3, clamp01, frameSignature, gaussianKernel } from '@mf/ir';
+import { applyMat3, clamp01, frameSignature, gaussianKernel, pixelContentKey } from '@mf/ir';
 import type {
   BlendMode,
   CompositionRefNode,
@@ -323,30 +323,12 @@ function imageQuad(node: ImageNode, w: number, h: number): number[] | null {
 }
 
 /**
- * A stable hash of an image's pixels, for upload deduplication.
- *
- * FNV-1a over a sampled grid rather than over every byte: a 4-megapixel image is
- * 16 MB, and the point of this hash is to notice that the *same* image is being
- * uploaded again, not to detect a single-bit change. Sampling 1 byte in 32 makes
- * the hash 30× cheaper and keeps a collision limited to images that differ only in
- * unsampled bytes — which, for a preview, is the right side of the trade. The
- * authoritative checksum of the file lives in the document's asset manifest.
+ * The texture-cache key of an image node: the producer's revision, or a full hash of every byte
+ * computed once per buffer (`pixelContentKey`, R2.4). It replaced a 1-in-32 byte sample that missed
+ * changes to green, blue, alpha and 7 of every 8 pixels (BUG-03).
  */
 function imageContentHash(node: ImageNode): string {
-  const data = node.pixels;
-  let h = 2166136261;
-  const stride = 32;
-  const len = data.length;
-  for (let i = 0; i < len; i += stride) {
-    h ^= data[i]!;
-    h = Math.imul(h, 16777619);
-  }
-  h ^= len;
-  h = Math.imul(h, 16777619);
-  h ^= node.width;
-  h = Math.imul(h, 16777619);
-  h ^= node.height;
-  return (h >>> 0).toString(16).padStart(8, '0');
+  return pixelContentKey(node.pixels, node.width, node.height, node.revision);
 }
 
 function finite(values: readonly number[]): boolean {

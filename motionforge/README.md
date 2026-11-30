@@ -48,18 +48,20 @@ Each row is verified against the tree. Evidence is a file or test you can open.
 | Area | Capability | Evidence |
 |---|---|---|
 | Projects | Create, rename, save, reopen, close; IndexedDB persistence with explicit in-memory degraded mode; autosave journal; crash recovery offer; second-tab write guard | `packages/engine/project-store`, `packages/platform/persistence`, `tests/e2e/persistence.spec.ts`, `tests/e2e/project-two-tabs.spec.ts` |
-| Document | Versioned schema (v3) with validation and migrations | `packages/domain/doc/src/schema.ts`, `migrate.ts` |
+| Document | Versioned schema (v4) with validation and migrations v1→v4; fixtures for every prior version | `packages/domain/doc/src/schema.ts`, `migrate.ts`, `tests/fixtures/schema/`, ADR-0014 |
 | History | Undo/redo through one command bus; drags are single undo entries | `packages/engine/editor-core`, `apps/motionforge/src/commands/useDocumentHistory.ts` |
-| Layers | Solid, shape (rect/ellipse/line/polygon/path, stroke), text, image, particle, group, 3D scene layers (`composition-ref` exists in the schema but has no authoring UI yet); a layer can take its pixels from a node graph; transform, opacity, blend modes (6), masks (add/subtract/intersect, feather, invert); audio clips on the composition | `packages/domain/doc/src/schema.ts`, `packages/engine/eval` |
-| Animation | Keyframes on transform scalars, effect parameters and 3D transforms/material/light/camera values; linear, hold, bezier, stepped interpolation; rational frame rates; curve editor | `packages/engine/anim`, `features/timeline` |
+| Layers | Solid, shape (rect/ellipse/line/polygon/path, stroke), text, image, particle, group, 3D scene layers (`composition-ref` exists in the schema but has no authoring UI yet); a layer can take its pixels from a node graph, and its transform places that output like an image (schema v4); transform, opacity, blend modes (6), masks (add/subtract/intersect, feather, invert); audio clips on the composition | `packages/domain/doc/src/schema.ts`, `packages/engine/eval` |
+| Animation | Keyframes on transform scalars, effect parameters and 3D transforms/material/light/camera values; linear, hold, bezier, stepped interpolation; rational frame rates; curve editor. Bezier handle time is clamped to its segment; a key move that would land on an existing key is refused with a notice | `packages/engine/anim`, `features/timeline`, `tests/unit/keyframe-integrity.test.ts` |
+| Viewport | Click-select, hover outline with a kind label, and move/scale/rotate handles for every visible layer kind (solid, shape, text, image, particle, graph, 3D, composition); scale and rotate pivot about the selection centre; thin targets get a few CSS pixels of pointer slack, but a direct hit always wins; one undo entry per drag | `features/viewport/hitTest.ts`, `gizmo.ts`, `tests/unit/viewport-hit-test-kinds.test.ts`, `tests/e2e/journeys.spec.ts` (J1) |
+| Timeline | Horizontal scroll (wheel/trackpad, Shift+wheel, scrollbar, keyboard), Ctrl/⌘+wheel zoom about the pointer, zoom-to-fit, playhead follow during playback, visible range follows the panel width | `features/timeline/timeline-viewport.ts`, `tests/unit/timeline-viewport.test.ts`, `tests/e2e/journeys.spec.ts` (J8) |
 | Text | Shaping, layout, outlines, kinetic presets; bundled Noto fonts | `packages/foundation/text`, `tests/e2e/text-layer.spec.ts` |
 | Effects | Gaussian blur, directional blur, brightness/contrast, hue/saturation, levels, drop shadow — all on the GPU and the CPU reference | `apps/motionforge/src/commands/stage4Commands.ts`, `packages/platform/gpu/src/pipeline.ts`, `tests/e2e/effect-parity.spec.ts` |
-| Node graph | 20 node types, per-layer graphs, culled live previews, CPU evaluation in preview | `packages/engine/graph`, `features/graph`, `tests/e2e/node-graph.spec.ts` |
+| Node graph | 20 node types, per-layer graphs, culled live previews; CPU evaluation shared by preview and export, so a graph layer exports exactly as it previews | `packages/engine/graph`, `features/graph`, `apps/motionforge/src/renderer/graph-pixels.ts`, `tests/unit/graph-export-parity.test.ts`, `tests/e2e/journeys.spec.ts` (J3) |
 | Particles | Deterministic CPU simulation: 5 emitter shapes, 6 force kinds, trails | `packages/engine/sim`, `tests/e2e/particle-layer.spec.ts` |
 | Audio | Import and decode, waveform, multi-clip preview mixing, audio-to-property bindings, mixdown into export | `packages/engine/audio`, `platform/audio-playback.ts`, `tests/e2e/audio-layer.spec.ts` |
 | 3D | Primitives (box, sphere, plane, cylinder, cone, torus, capsule), 4 light types, 2 camera types, shadows; composited in the 2D preview and in export; screen-aligned depth placement | `packages/engine/scene3d`, `features/viewport3d`, `tests/e2e/viewport-composition-3d.spec.ts`, `tests/e2e/export-3d.spec.ts`, `tests/e2e/depth-placement.spec.ts` |
-| Rendering | Worker-owned WebGPU device; deterministic render-plan compiler; on-demand preview with frame-signature skipping; device-loss recovery; honest "no adapter" state | `packages/platform/gpu`, `packages/engine/render`, `apps/motionforge/src/workers/render.worker.ts` |
-| Export | PNG/JPEG still and sequence (one download per frame); WebM (VP8/VP9/AV1, optional Opus); post-export verification; tiled export | `packages/engine/export`, `tests/e2e/export.spec.ts` |
+| Rendering | Worker-owned WebGPU device; deterministic render-plan compiler; on-demand preview with frame-signature skipping; textures cached by a content-correct key (producer revision or full-buffer hash); device-loss recovery; honest "no adapter" state | `packages/platform/gpu`, `packages/engine/render`, `apps/motionforge/src/workers/render.worker.ts` |
+| Export | PNG/JPEG still and sequence (one download per frame); WebM (VP8/VP9/AV1, optional Opus); post-export verification; tiled export. Layers that can't be drawn are named with the reason, using the same wording in the viewport banner, the export queue and the inspector | `packages/engine/export`, `tests/e2e/export.spec.ts` |
 
 ## Known limitations
 
@@ -67,9 +69,7 @@ These are confirmed in code. The plan stage that addresses each is shown.
 
 | Limitation | Practical effect | Plan |
 |---|---|---|
-| **Graph layers are skipped in export** | The export report names them as skipped; the file lacks them | R2 |
-| **Viewport click-select and transform handles work only on solid layers** | Other layers are selected from the Layers panel and edited in the inspector | R2 |
-| **Timeline cannot scroll horizontally** | When zoomed in, later frames are unreachable | R2 |
+| A key drag moves only that key's track (no multi-track drag) | — | R4 |
 | No layer delete, duplicate, reorder, rename or clipboard; no in/out points; no anchor point; solids are fixed 100×100 | — | R3 |
 | One composition only (no create/switch/precomp UI) | `composition-ref` layers can't be authored | R3 |
 | Timeline only shows properties that already have keys; colours aren't animatable; no work area, loop or markers | — | R4 |

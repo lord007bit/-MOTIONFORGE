@@ -78,7 +78,14 @@ export function attachGraph(
     outputNodeId: null,
   };
 
-  const layers = composition.layers.map((l) => (l.id === layerId ? { ...l, graphId: graph.id } : l));
+  /**
+   * The static placement is reset to identity in the same edit, so the graph output appears
+   * full-frame where the author expects it rather than offset by the host layer's position (new
+   * layers cascade from 120, 100). Opacity and any keyframes are kept: from schema v4 the transform
+   * places the output, so animating it afterwards does what it says. One undo entry restores all.
+   */
+  const placed: Layer['transform'] = { ...layer.transform, x: 0, y: 0, scaleX: 1, scaleY: 1, rotationDeg: 0 };
+  const layers = composition.layers.map((l) => (l.id === layerId ? { ...l, graphId: graph.id, transform: placed } : l));
   const compositions = document.compositions.map((c) => (c.id === composition.id ? { ...c, layers } : c));
   return { ...document, graphs: [...(document.graphs ?? []), graph], compositions };
 }

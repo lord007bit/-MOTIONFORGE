@@ -107,18 +107,37 @@ Values are **median / p95 in ms**. "Browser graph (cold)" is the one graph execu
 - **Run-to-run variation.** Two full runs on this machine an hour apart gave scrub-step medians within ±3 ms for scenes
   (a), (c) and (d). Worker round-trip p95 varied by up to 2×, because the machine is shared.
 
-## Provisional frame budgets (to be confirmed by the owner)
+## Frame budgets (adopted)
 
-These come from the R1 baseline above. Per plan §11.5, they are **regression guards for SwiftShader CI**, not product
+**Adopted 2026-11-30** (owner delegation), unchanged from the provisional values proposed in R1. These come from the R1
+baseline above. Per plan §11.5, they are **regression guards for SwiftShader CI**, not product
 targets. Hardware targets are set in R8, when a hardware adapter is measured (D7: none is available today).
 
-| Budget | Applies to | Provisional value |
+| Budget | Applies to | Value |
 |---|---|---|
 | Scrub step, 2D scenes (a)–(d) | SwiftShader | p95 ≤ **150 ms** |
 | Browser `evaluate` and browser `compile`, each, 2D scenes (a)–(d) | SwiftShader and hardware | p95 ≤ **16 ms** each (R1 worst case: compile p95 13.2 ms in scene b) |
 | Cold graph execution, scene (c) | any | No regression beyond the noise band. A target is set in R5 together with the graph time input |
 | 3D scenes (e), (f) | SwiftShader | No regression beyond the noise band. No absolute budget until a hardware adapter is measured |
 | **Noise band** | all | A median regression over **25 %**, reproduced in two runs, blocks stage acceptance (plan §11.5) |
+
+## R2 check against the budgets
+
+Same harness and machine (`corepack pnpm run perf:profile`), after all R2 changes. Scrub step median / p95 in ms:
+
+| Scene | R1 | R2 | Note |
+|---|---|---|---|
+| (a) | 49 / 70 | 55 / 81 | +12 % median, inside the noise band |
+| (b) | 60 / 145 | 35 / 68 | |
+| (c) | 18 / 34 | 14 / 34 | CPU graph median 419 → 345; cold open 545 → 406 |
+| (d) | 50 / 90 | 36 / 62 | |
+| (e) 3D | 1550 / 1620 | 870 / 958 | |
+| (f) 3D | 3731 / 3975 | 2039 / 2204 | |
+
+Worst browser `evaluate` p95 is 8.2 ms and worst `compile` p95 is 11 ms. **All budgets met.** New R2 per-frame costs
+outside the scrub path: hashing a 1080p image for the texture content key costs 5.5–6.3 ms the first time and about
+0.0015 ms after that (memoised). The BT.709 I420 export conversion costs about 10.5 ms per 1080p frame, against
+roughly 600 ms per exported frame on SwiftShader. Details: [`R2_RESULTS.md`](R2_RESULTS.md).
 
 ## Defects found while building the harness
 

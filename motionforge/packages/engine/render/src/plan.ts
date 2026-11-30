@@ -146,9 +146,9 @@ export interface ImageOp {
   readonly kind: 'image';
   readonly assetId: string;
   /**
-   * Content key for upload deduplication. NOTE: currently a *sampled* FNV-1a
-   * (`imageContentHash` in `compile.ts`), not a cryptographic hash of every byte;
-   * see BUG-03 in "MotionForge - Audit and Renovation Plan.md" (fix scheduled in R2).
+   * Content key for upload deduplication: the pixel producer's revision when it issued one,
+   * otherwise a 64-bit non-cryptographic hash of **every** byte, computed once per buffer
+   * (`pixelContentKey` in `@mf/ir`). Any change to the pixels changes the key (BUG-03, fixed in R2).
    */
   readonly contentHash: string;
   readonly width: number;

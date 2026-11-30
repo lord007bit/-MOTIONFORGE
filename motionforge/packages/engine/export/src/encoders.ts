@@ -25,6 +25,8 @@
  * bounded: a slow muxer or a slow disk slows the encoder instead of filling memory.
  */
 
+import { BT709_LIMITED, rgbaToI420Bt709 } from './colour-convert.js';
+
 export interface EncodedChunkSink {
   (chunk: {
     readonly timestampUs: number;
@@ -71,13 +73,25 @@ export interface VideoEncoderAdapter {
  * the renderer produced.
  */
 function toVideoFrame(image: { readonly width: number; readonly height: number; readonly data: Uint8ClampedArray }, timestampUs: number, durationUs: number): VideoFrame {
-  const rgba = new Uint8ClampedArray(image.data); // VideoFrame may retain the buffer
-  return new VideoFrame(rgba as unknown as AllowSharedBufferSource, {
-    format: 'RGBA',
+  /**
+   * I420 converted here with BT.709 and tagged as such, never `RGBA` (BUG-18): the browser's own
+   * RGBA conversion uses BT.601 while every decoder reads the stream as BT.709, which shifted every
+   * saturated colour in every export. See `colour-convert.ts`. The planes are a fresh buffer, so
+   * the frame may retain it.
+   */
+  const planes = rgbaToI420Bt709(image.data, image.width, image.height);
+  return new VideoFrame(planes.data as unknown as AllowSharedBufferSource, {
+    format: 'I420',
     codedWidth: image.width,
     codedHeight: image.height,
     timestamp: timestampUs,
     duration: durationUs,
+    colorSpace: { ...BT709_LIMITED },
+    layout: [
+      { offset: 0, stride: planes.width },
+      { offset: planes.width * planes.height, stride: planes.chromaWidth },
+      { offset: planes.width * planes.height + planes.chromaWidth * planes.chromaHeight, stride: planes.chromaWidth },
+    ],
   });
 }
 

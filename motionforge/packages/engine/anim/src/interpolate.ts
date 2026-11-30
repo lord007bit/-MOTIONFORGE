@@ -91,11 +91,24 @@ export function solveBezierValue(
     return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
   };
 
+  /**
+   * Handle times are clamped into the segment (R2.7, BUG-10). The bisection below needs x(t) to be
+   * monotonic, which holds exactly when both control frames lie within [x0, x3]. A handle outside
+   * it (written before `setHandle` clamped, or left behind when a neighbouring key moved) folds the
+   * curve back in time; bisection then picked an arbitrary branch, so the value jumped. Clamping
+   * time and keeping the handle's value is the convention of every curve editor that allows only
+   * single-valued animation curves.
+   */
+  const lowX = Math.min(x0, x3);
+  const highX = Math.max(x0, x3);
+  const c1 = Math.min(highX, Math.max(lowX, p1.frame));
+  const c2 = Math.min(highX, Math.max(lowX, p2.frame));
+
   let lo = 0;
   let hi = 1;
   let t = 0.5;
   for (let i = 0; i < 40; i += 1) {
-    const x = bezier(x0, p1.frame, p2.frame, x3, t);
+    const x = bezier(x0, c1, c2, x3, t);
     if (Math.abs(x - frame) < 1e-9) break;
     if (x < frame) lo = t;
     else hi = t;

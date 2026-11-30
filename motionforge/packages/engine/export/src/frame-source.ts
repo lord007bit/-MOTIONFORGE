@@ -201,6 +201,58 @@ export function createDocumentFrameSource(options: DocumentFrameSourceOptions): 
 
   let disposed = false;
 
+  type Skip = { readonly layerId: string; readonly reason: string };
+  /**
+   * Evaluate one exported frame and keep the evaluator's `skipped` list with it. When `prepare`
+   * supplies extra inputs, the skips of the **second** pass are the true ones: a layer the first
+   * pass could not draw (3D without pixels) is drawn by the second.
+   */
+  const evaluateWithSkips = async (
+    index: number,
+    signal?: AbortSignal,
+  ): Promise<{ frame: EvaluatedFrame; skipped: readonly Skip[] }> => {
+    if (disposed) throw new Error('export: frame source was disposed');
+    if (index < 0 || index >= total) {
+      throw new RangeError(`export: frame ${String(index)} is outside the exported range 0..${String(total - 1)}`);
+    }
+    if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
+
+    const compositionFrame = startFrame + index;
+    const evaluateOptions = {
+      ...options.evaluate,
+      compositionId: composition.id as string,
+    };
+    const outcome = evaluateFrameFn(document, compositionFrame, evaluateOptions);
+
+    /**
+     * A failed evaluation is surfaced, not papered over with a blank frame. An export full of
+     * black frames that "succeeded" is exactly the dishonesty the brief forbids.
+     */
+    if (!outcome.ok) {
+      throw new Error(`export: frame ${String(compositionFrame)} did not evaluate (${outcome.reason}): ${outcome.detail}`);
+    }
+
+    if (!options.prepare) return { frame: outcome.frame, skipped: reportable(outcome.skipped) };
+
+    /**
+     * Second pass, only when the caller says it has something to add.
+     *
+     * A `null` return is the common case — no 3D layer in this composition — and it must cost
+     * nothing beyond the call, so the prepared option map is checked for emptiness rather than
+     * assumed non-empty.
+     */
+    const extra = await options.prepare(outcome.frame, index);
+    if (extra === null || Object.keys(extra).length === 0) return { frame: outcome.frame, skipped: reportable(outcome.skipped) };
+
+    const prepared = evaluateFrameFn(document, compositionFrame, { ...evaluateOptions, ...extra });
+    if (!prepared.ok) {
+      throw new Error(
+        `export: frame ${String(compositionFrame)} failed to evaluate once its extra inputs were supplied (${prepared.reason}): ${prepared.detail}`,
+      );
+    }
+    return { frame: prepared.frame, skipped: reportable(prepared.skipped) };
+  };
+
   return {
     frameCount: Math.max(0, total),
     width,
@@ -208,51 +260,17 @@ export function createDocumentFrameSource(options: DocumentFrameSourceOptions): 
     fps,
 
     async evaluateFrame(index: number, signal?: AbortSignal): Promise<EvaluatedFrame> {
-      if (disposed) throw new Error('export: frame source was disposed');
-      if (index < 0 || index >= total) {
-        throw new RangeError(`export: frame ${String(index)} is outside the exported range 0..${String(total - 1)}`);
-      }
-      if (signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
-
-      const compositionFrame = startFrame + index;
-      const evaluateOptions = {
-        ...options.evaluate,
-        compositionId: composition.id as string,
-      };
-      const outcome = evaluateFrameFn(document, compositionFrame, evaluateOptions);
-
-      /**
-       * A failed evaluation is surfaced, not papered over with a blank frame. An export full of
-       * black frames that "succeeded" is exactly the dishonesty the brief forbids.
-       */
-      if (!outcome.ok) {
-        throw new Error(`export: frame ${String(compositionFrame)} did not evaluate (${outcome.reason}): ${outcome.detail}`);
-      }
-
-      if (!options.prepare) return outcome.frame;
-
-      /**
-       * Second pass, only when the caller says it has something to add.
-       *
-       * A `null` return is the common case — no 3D layer in this composition — and it must cost
-       * nothing beyond the call, so the prepared option map is checked for emptiness rather than
-       * assumed non-empty.
-       */
-      const extra = await options.prepare(outcome.frame, index);
-      if (extra === null || Object.keys(extra).length === 0) return outcome.frame;
-
-      const prepared = evaluateFrameFn(document, compositionFrame, { ...evaluateOptions, ...extra });
-      if (!prepared.ok) {
-        throw new Error(
-          `export: frame ${String(compositionFrame)} failed to evaluate once its extra inputs were supplied (${prepared.reason}): ${prepared.detail}`,
-        );
-      }
-      return prepared.frame;
+      return (await evaluateWithSkips(index, signal)).frame;
     },
 
     async renderFrame(index: number, signal?: AbortSignal): Promise<RenderedFrame> {
-      const evaluated = await this.evaluateFrame(index, signal);
-      const outcomeSkipped = (evaluated as unknown as { skipped?: readonly { layerId: string; reason: string }[] }).skipped ?? [];
+      /**
+       * `skipped` comes from the evaluation that produced the pixels. An earlier version read it
+       * off the `EvaluatedFrame`, which has no such field, so every evaluator skip reason (a missing
+       * font, a graph that produced nothing) was dropped here and the export said `Done` over a
+       * missing layer (BUG-14). The 3D omission check in the runner hid this for 3D layers only.
+       */
+      const { frame: evaluated, skipped } = await evaluateWithSkips(index, signal);
       const image = await rasterise(evaluated, { width, height });
       return {
         index,
@@ -264,7 +282,7 @@ export function createDocumentFrameSource(options: DocumentFrameSourceOptions): 
          */
         timeSeconds: index / fps,
         image,
-        skipped: outcomeSkipped,
+        skipped,
         ...(image.issues === undefined || image.issues.length === 0 ? {} : { imageIssues: image.issues }),
       };
     },
@@ -291,4 +309,14 @@ function emptySource(width: number, height: number): FrameSource {
       /* nothing to release */
     },
   };
+}
+
+/**
+ * An empty reason is the evaluator's "nothing to draw yet, and that is fine" (a particle emitter
+ * before its first particle). It is not an omission, so it is not reported as one.
+ */
+function reportable(
+  skipped: readonly { readonly layerId: string; readonly reason: string }[],
+): readonly { readonly layerId: string; readonly reason: string }[] {
+  return skipped.every((s) => s.reason.length > 0) ? skipped : skipped.filter((s) => s.reason.length > 0);
 }

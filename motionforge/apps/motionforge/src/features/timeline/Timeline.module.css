@@ -82,6 +82,18 @@
 }
 
 .zoomControls { margin-left: auto; display: flex; gap: 2px; }
+.zoomFit {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--mf-text-secondary);
+  font-size: var(--mf-font-size-xs);
+  cursor: pointer;
+}
+.zoomFit:hover { background: var(--mf-surface-3); color: var(--mf-text-primary); }
+.zoomFit:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
 .zoomButton {
   width: 24px;
   height: 24px;
@@ -151,7 +163,33 @@
 }
 
 /* --- tracks -------------------------------------------------------- */
-.tracks { overflow: hidden auto; position: absolute; inset: 24px 0 0 0; }
+.tracks { overflow: hidden auto; position: absolute; inset: 24px 0 12px 0; }
+
+/* --- horizontal scrollbar (R2.6, BUG-06) ----------------------------
+   Custom rather than native: a native overflow scroller would need a spacer as wide as the whole
+   composition (10 min at max zoom is millions of pixels), and it could not share the store's
+   fractional frame scroll. It sits under the lanes only, aligned with them. */
+.scrollbar {
+  position: absolute;
+  left: 168px;
+  right: 0;
+  bottom: 0;
+  height: 12px;
+  background: var(--mf-surface-2);
+  border-top: 1px solid var(--mf-border-subtle);
+  touch-action: none;
+}
+.scrollbar:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: -1px; }
+.scrollThumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 3px;
+  background: var(--mf-border-strong);
+  cursor: grab;
+}
+.scrollbar:hover .scrollThumb, .scrollbar:focus-visible .scrollThumb { background: var(--mf-text-tertiary); }
+.scrollThumb:active { cursor: grabbing; }
 .track { border-bottom: 1px solid var(--mf-border-subtle); }
 .trackHeader {
   display: flex;
@@ -205,6 +243,8 @@
 
 .lane {
   position: relative;
+  /* Keys scrolled before the lane's left edge must not paint over the track header. */
+  overflow-x: clip;
   margin-left: 168px;
   background:
     repeating-linear-gradient(to right, transparent 0, transparent 29px, var(--mf-border-subtle) 29px, var(--mf-border-subtle) 30px);

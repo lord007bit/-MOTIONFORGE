@@ -3,9 +3,8 @@
  *
  * A migration is a pure function from schema N to schema N+1. The runner walks
  * the chain in order and re-validates afterwards, so a broken migration is a
- * test failure rather than a corrupt document. No migration exists yet — v1 is
- * the first schema — but the chain, the runner and the guard rails are in place
- * so that adding v2 cannot become an ad-hoc `if` inside the save path.
+ * test failure rather than a corrupt document. Steps registered: v1→v2 (tracks),
+ * v2→v3 (colour config), v3→v4 (graph-layer placement, R2).
  */
 import type { DomainError } from '@mf/core';
 import { CURRENT_SCHEMA_VERSION } from './schema.js';
@@ -74,6 +73,57 @@ export const MIGRATIONS: readonly Migration[] = Object.freeze([
           },
         };
       }
+      return migrated;
+    },
+  },
+  {
+    from: 3,
+    to: 4,
+    describe: 'Graph layers: the layer transform now places the graph output; reset the previously inert transform so existing projects render identically (schema v4).',
+    migrate(input) {
+      /**
+       * Before v4 a layer with a `graphId` composited its graph output **full-frame at identity**:
+       * its transform, its parent and its transform keyframes were all ignored for its own pixels.
+       * From v4 (R2.2, BUG-02) the transform places the output exactly as it places a photo, so the
+       * layer can be moved, scaled and rotated like any other.
+       *
+       * Migrating means stating what already happened, not imposing a change on old work: every
+       * value that had no visible effect is reset so the picture is pixel-identical.
+       *
+       * - static `x`, `y`, `scaleX`, `scaleY`, `rotationDeg` → identity (`opacity` always applied
+       *   and is kept);
+       * - transform keyframe tracks other than opacity are removed (they never moved it either).
+       *
+       * `parentId` is kept: only a group can be a parent, and the group's opacity, masks and
+       * effects did apply to the graph layer, so removing it from the group would change the
+       * picture. The one case not reproduced exactly is a graph layer inside a group whose own
+       * transform is not the identity: from v4 the output follows the group, as every other child
+       * does. No UI can build that arrangement (GAP-01), so it can only come from a hand-edited file.
+       */
+      const compositions = input['compositions'];
+      const migrated: Record<string, unknown> = { ...input, schemaVersion: 4 };
+      if (!Array.isArray(compositions)) return migrated;
+      const INERT_TRACKS = new Set(['transform.x', 'transform.y', 'transform.scaleX', 'transform.scaleY', 'transform.rotationDeg']);
+      migrated['compositions'] = compositions.map((c) => {
+        if (typeof c !== 'object' || c === null) return c;
+        const comp = c as Record<string, unknown>;
+        const layers = Array.isArray(comp['layers']) ? (comp['layers'] as Record<string, unknown>[]) : [];
+        const reset = new Set<string>();
+        const nextLayers = layers.map((layer) => {
+          if (typeof layer !== 'object' || layer === null) return layer;
+          if (typeof layer['graphId'] !== 'string' || typeof layer['id'] !== 'string') return layer;
+          reset.add(layer['id']);
+          const transform = (typeof layer['transform'] === 'object' && layer['transform'] !== null ? layer['transform'] : {}) as Record<string, unknown>;
+          return { ...layer, transform: { ...transform, x: 0, y: 0, scaleX: 1, scaleY: 1, rotationDeg: 0 } };
+        });
+        if (reset.size === 0) return comp;
+        const tracks = Array.isArray(comp['tracks'])
+          ? (comp['tracks'] as Record<string, unknown>[]).filter(
+              (t) => !(reset.has(t?.['layerId'] as string) && INERT_TRACKS.has(t?.['property'] as string)),
+            )
+          : comp['tracks'];
+        return { ...comp, layers: nextLayers, ...(tracks === undefined ? {} : { tracks }) };
+      });
       return migrated;
     },
   },

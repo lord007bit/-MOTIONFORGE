@@ -174,7 +174,11 @@ test.describe('node graph editor', () => {
     // An empty graph, not a prefilled one — the diagnostics must say it renders nothing.
     expect(graph?.nodes).toHaveLength(0);
     await expect(page.getByText('This graph is empty.')).toBeVisible();
-    await expect(page.getByText('Choose which node the graph outputs', { exact: false })).toBeVisible();
+    // The same reason, in the same words, in every place that reports it (R2 skip presentation):
+    // the graph editor, the viewport banner and the inspector.
+    await expect(page.getByRole('button', { name: /Choose which node the graph outputs/ })).toBeVisible();
+    await expect(page.getByTestId('viewport-skipped-layers')).toContainText('Choose which node the graph outputs');
+    await expect(page.getByTestId('inspector-skip-reason')).toContainText('Choose which node the graph outputs');
 
     // The attachment is document data too.
     const attached = await page.evaluate(() => {

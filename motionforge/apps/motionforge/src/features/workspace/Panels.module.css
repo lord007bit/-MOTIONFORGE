@@ -806,3 +806,14 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+/* Selected layer not drawn on this frame — same warning voice as the viewport caption. */
+.skipNotice {
+  margin: var(--mf-space-1, 4px) 12px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--mf-warning);
+  background: var(--mf-warning-bg);
+  color: var(--mf-warning-text);
+  font-size: var(--mf-font-size-xs);
+  line-height: 1.4;
+}

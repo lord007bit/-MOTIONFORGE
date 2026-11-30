@@ -15,7 +15,9 @@
  *
  * Defect and gap IDs refer to `MotionForge - Audit and Renovation Plan.md` §4.
  */
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { decodePng } from './png-decode.js';
 
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'];
 test.use({ launchOptions: { args: GPU_ARGS }, viewport: { width: 1600, height: 1000 } });
@@ -62,19 +64,8 @@ test.describe('J1 · create → every layer kind → select/transform → save/r
     expect(after.compositions[0]!.layers.map((l) => l.id)).toEqual(before.compositions[0]!.layers.map((l) => l.id));
   });
 
-  test.fail('a shape layer is selected by clicking it in the viewport [BUG-02, fixed in R2]', async ({ page }) => {
-    await createProject(page);
-    await addFromMenu(page, 'Rectangle');
-    const shape = (await readDoc(page)).compositions[0]!.layers.at(-1)!;
-    const art = await page.locator('div[role="img"]').first().boundingBox();
-    if (!art) throw new Error('artboard not found');
-    // Empty corner first, so the assertion below cannot pass on the selection made by "add".
-    await page.mouse.click(art.x + 4, art.y + 4);
-    await expect.poll(() => selectedId(page)).toBeNull();
-    // The new rectangle is placed at the composition centre.
-    await page.mouse.click(art.x + art.width / 2, art.y + art.height / 2);
-    await expect.poll(() => selectedId(page), { timeout: 3_000 }).toBe(shape.id);
-  });
+  // The R1 `test.fail` for BUG-02 (a rectangle selected by a viewport click) is superseded by the
+  // per-kind tests below, which cover the rectangle and every other kind and pass since R2.3.
 
   test.fail('a layer can be deleted from the Layers panel [GAP-01, fixed in R3]', async ({ page }) => {
     await createProject(page);
@@ -85,9 +76,118 @@ test.describe('J1 · create → every layer kind → select/transform → save/r
     });
   });
 
-  test.fixme('every layer kind can be transformed with the viewport handles and the result exported [BUG-02 R2, J1 completion R3]', () => {
-    // Steps: select each kind in the viewport → drag the move handle → assert document transform and
-    // canvas pixels moved → export one PNG frame → assert the exported pixels match the preview.
+  /**
+   * BUG-02: every kind the Layers menu creates is clickable in the viewport, shows a selection
+   * outline captioned with its kind, and a press on empty canvas clears the selection. Each kind is
+   * tried alone so no other layer can be the thing that was hit.
+   */
+  for (const [item, kindLabel] of [
+    ['Solid', 'Solid'],
+    ['Rectangle', 'Shape'],
+    ['Ellipse', 'Shape'],
+    ['Text', 'Text'],
+    ['Particle system', 'Particles'],
+    ['3D scene', '3D scene'],
+  ] as const) {
+    test(`a ${item} layer is selected by clicking it in the viewport [BUG-02]`, async ({ page }) => {
+      await createProject(page);
+      await addFromMenu(page, item);
+      // A particle system has no live particles on frame 0; give it a second of emission. Every
+      // other kind stays on frame 0: moving the playhead re-evaluates, which hid BUG-19.
+      if (item === 'Particle system') await page.getByRole('spinbutton', { name: 'Current frame' }).fill('30');
+      const id = (await readDoc(page)).compositions[0]!.layers.at(-1)!.id;
+      // Select through the panel first, only to learn where the layer is drawn.
+      await layersPanel(page).getByRole('row').first().click();
+      const overlay = page.getByTestId('selection-overlay');
+      await expect(overlay).toHaveAttribute('data-kind', kindLabel);
+      const box = await overlay.locator('polygon').boundingBox();
+      const art = await page.locator('div[role="img"]').first().boundingBox();
+      if (!box || !art) throw new Error('selection outline not drawn');
+
+      // The 3D layer fills the frame, so the corner hits it; for every other kind it is empty canvas.
+      await page.mouse.click(art.x + 4, art.y + 4);
+      await expect.poll(() => selectedId(page)).toBe(item === '3D scene' ? id : null);
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect.poll(() => selectedId(page), { timeout: 3_000 }).toBe(id);
+      await expect(overlay).toBeVisible();
+    });
+  }
+
+  /**
+   * BUG-19: the first text layer in a session is evaluated before its font face registers. The
+   * renderer re-evaluated when the face arrived, but the selection evaluation did not, so the text
+   * was drawn with no outline and could not be clicked until the playhead moved. The playhead is
+   * deliberately never touched here.
+   */
+  test('a new text layer is outlined and clickable without moving the playhead [BUG-19]', async ({ page }) => {
+    await createProject(page);
+    await addFromMenu(page, 'Text');
+    const id = (await readDoc(page)).compositions[0]!.layers.at(-1)!.id;
+    await layersPanel(page).getByRole('row').first().click();
+    const overlay = page.getByTestId('selection-overlay');
+    await expect(overlay).toHaveAttribute('data-kind', 'Text');
+    const box = await overlay.locator('polygon').boundingBox();
+    const art = await page.locator('div[role="img"]').first().boundingBox();
+    if (!box || !art) throw new Error('selection outline not drawn');
+    expect(box.width).toBeGreaterThan(10);
+    await page.mouse.click(art.x + 4, art.y + 4);
+    await expect.poll(() => selectedId(page)).toBe(null);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect.poll(() => selectedId(page), { timeout: 3_000 }).toBe(id);
+    await expect(page.getByRole('spinbutton', { name: 'Current frame' })).toHaveValue('0');
+  });
+
+  test('every layer kind is selected from the keyboard, with the same outline and label [BUG-02]', async ({ page }) => {
+    await createProject(page);
+    const kinds = [
+      ['Solid', 'Solid'],
+      ['Rectangle', 'Shape'],
+      ['Text', 'Text'],
+      ['Particle system', 'Particles'],
+      ['3D scene', '3D scene'],
+    ] as const;
+    for (const [item] of kinds) await addFromMenu(page, item);
+    await page.getByRole('spinbutton', { name: 'Current frame' }).fill('30');
+    const layers = (await readDoc(page)).compositions[0]!.layers;
+    expect(layers).toHaveLength(kinds.length);
+    const overlay = page.getByTestId('selection-overlay');
+    for (const [i, [, kindLabel]] of kinds.entries()) {
+      const layer = layers[i]!;
+      const row = layersPanel(page).getByRole('row', { name: new RegExp(layer.name) }).first();
+      await row.focus();
+      await page.keyboard.press(i % 2 === 0 ? 'Enter' : ' ');
+      await expect.poll(() => selectedId(page), { message: `${layer.name} selected from the keyboard` }).toBe(layer.id);
+      await expect(overlay).toHaveAttribute('data-kind', kindLabel);
+      await expect(overlay).toHaveAttribute('data-selected', 'true');
+    }
+  });
+
+  test('dragging a shape moves it and one undo reverts the whole drag [BUG-02]', async ({ page }) => {
+    await createProject(page);
+    await addFromMenu(page, 'Ellipse');
+    await layersPanel(page).getByRole('row').first().click();
+    const before = (await page.evaluate(() => (window as unknown as { __mfDocument: { compositions: { layers: { transform: { x: number; y: number } }[] }[] } }).__mfDocument.compositions[0]!.layers.at(-1)!.transform));
+    const box = await page.getByTestId('selection-overlay').locator('polygon').boundingBox();
+    if (!box) throw new Error('selection outline not drawn');
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) await page.mouse.move(cx + i * 10, cy + i * 5);
+    await page.mouse.up();
+    const xy = () => page.evaluate(() => {
+      const t = (window as unknown as { __mfDocument: { compositions: { layers: { transform: { x: number; y: number } }[] }[] } }).__mfDocument.compositions[0]!.layers.at(-1)!.transform;
+      return { x: t.x, y: t.y };
+    });
+    await expect.poll(async () => (await xy()).x).toBeGreaterThan(before.x + 20);
+    expect((await xy()).y).toBeGreaterThan(before.y + 10);
+    await page.keyboard.press('Control+z');
+    await expect.poll(xy).toEqual({ x: before.x, y: before.y });
+  });
+
+  test.fixme('every layer kind is exported where the viewport handles put it [J1 completion R3]', () => {
+    // Steps: transform each kind with the handles → export one PNG frame → assert the exported pixels
+    // match the preview.
   });
 });
 
@@ -103,11 +203,141 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
 
 /* ------------------------------------------------------------------------------------------ J3 */
 
+/** Builds a solid → output graph whose colour is #00ff00 on a fresh Solid layer, through the UI. */
+async function buildGreenGraphLayer(page: Page): Promise<void> {
+  await createProject(page);
+  await addFromMenu(page, 'Solid');
+  await layersPanel(page).getByRole('row').first().click();
+  await page.getByRole('button', { name: 'Add node graph' }).click();
+
+  const graphCanvas = page.getByRole('application', { name: /Node graph canvas/ });
+  const addGraphNode = async (type: string, fx: number, fy: number) => {
+    const box = await graphCanvas.boundingBox();
+    if (!box) throw new Error('graph canvas has no box');
+    await page.mouse.dblclick(box.x + Math.round(box.width * fx), box.y + Math.round(box.height * fy));
+    const dialog = page.getByRole('dialog', { name: 'Add a node' });
+    await dialog.getByRole('textbox', { name: 'Search nodes' }).fill(type.split('.')[1]!);
+    await dialog.locator(`[data-node-type="${type}"]`).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await addGraphNode('source.solid', 0.3, 0.35);
+  await addGraphNode('output.result', 0.55, 0.35);
+  const out = await page.locator('[data-node-id] [data-port="out"][data-direction="out"]').first().boundingBox();
+  const into = await page.locator('[data-node-id] [data-port="in"][data-direction="in"]').first().boundingBox();
+  if (!out || !into) throw new Error('ports not laid out');
+  await page.mouse.move(out.x + out.width / 2, out.y + out.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(into.x + into.width / 2, into.y + into.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.locator('[data-node-id]').first().click({ position: { x: 60, y: 8 } });
+  await page.locator('aside[aria-label="Node inspector"]').locator('#param-color').fill('#00ff00');
+  await page.locator('[data-node-id]').nth(1).click({ position: { x: 60, y: 8 }, button: 'right' });
+  await page.getByRole('menuitem', { name: 'Use as graph output' }).click();
+}
+
 test.describe('J3 · graph layer → animate parameters → preview → export parity', () => {
-  test.fixme('graph output appears in PNG/WebM/MP4 export identical to preview [BUG-01 R2, GAP-05 R5, MP4 R7]', () => {
-    // Steps: attach a graph to a layer → edit a parameter → assert preview pixels → export PNG and
-    // WebM → assert the graph pixels are present (BUG-01: graph layers are skipped in every export)
-    // → animate a graph parameter (GAP-05) → MP4 (R7).
+  test.describe.configure({ timeout: 180_000 });
+
+  /**
+   * BUG-01 decode-back check (R2.1). A graph whose output is a loud #00ff00 solid is attached to a
+   * layer; the **preview** (a screenshot of the GPU canvas) and the **exported PNG** (decoded here)
+   * must both show it at the composition centre, and agree with each other.
+   *
+   * Tolerance: ±6 per 8-bit channel. Both paths start from the same CPU graph pixels
+   * (`renderer/graph-pixels.ts`) and composite in linear light; the preview is then scaled to the
+   * on-screen artboard and captured by a screenshot, the export is read back at full size. The
+   * measured difference is reported by the assertion message when it fails.
+   */
+  test('graph output appears in the preview and in the exported PNG, matching [BUG-01]', async ({ page }) => {
+    await buildGreenGraphLayer(page);
+
+    // Preview: the GPU canvas, captured as the user sees it.
+    const canvas = page.locator('canvas[data-render-status]').first();
+    const centreOf = (png: { width: number; height: number; pixels: Uint8Array }) => {
+      const i = (Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4;
+      return [png.pixels[i]!, png.pixels[i + 1]!, png.pixels[i + 2]!];
+    };
+    await expect.poll(async () => centreOf(decodePng(await canvas.screenshot()))[1], { timeout: 15_000 }).toBeGreaterThan(240);
+    const preview = centreOf(decodePng(await canvas.screenshot()));
+
+    // Export: a still PNG, decoded back.
+    await page.getByRole('button', { name: 'Export media' }).click();
+    const download = page.waitForEvent('download', { timeout: 150_000 });
+    await page.getByRole('button', { name: /^Still \(PNG\)$/ }).click();
+    const queue = page.getByTestId('export-queue');
+    await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
+    await expect(queue.getByTestId('export-skipped-layers'), 'the graph layer must not be reported as skipped').toHaveCount(0);
+    await queue.getByRole('button', { name: 'Save' }).first().click();
+    const exported = decodePng(new Uint8Array(readFileSync((await (await download).path())!)));
+    expect(exported.width).toBe(1920);
+    const file = centreOf(exported);
+
+    expect(file[0], `exported centre ${String(file)} is the graph colour`).toBeLessThanOrEqual(6);
+    expect(file[1]).toBeGreaterThanOrEqual(249);
+    expect(file[2]).toBeLessThanOrEqual(6);
+    for (let c = 0; c < 3; c += 1) {
+      expect(Math.abs(file[c]! - preview[c]!), `channel ${String(c)}: preview ${String(preview)} vs export ${String(file)}`).toBeLessThanOrEqual(6);
+    }
+  });
+
+  /**
+   * The same graph layer through a **WebM (VP9)** export, decoded back by the browser's own video
+   * decoder at t = 0.5 s and read from a canvas.
+   *
+   * Tolerance: ±24 per 8-bit channel against the PNG reference colour (0, 255, 0). VP9 is lossy and
+   * stores 4:2:0 limited-range YUV, so a saturated primary does not survive bit-exactly (measured:
+   * (0, 255, 11)). Before BUG-18 was fixed it decoded as (0, 215, 1) — a BT.601 conversion read as
+   * BT.709 — and the export's own verifier rejected the file; 24 fails on that, and on any wrong,
+   * missing or black layer.
+   *
+   * What J3 covers where: every CPU node category, preview path vs export frame source, exact
+   * (tolerance 0) — `tests/unit/graph-export-parity.test.ts`. GPU preview vs decoded PNG (±6) and
+   * decoded WebM (±24) — here.
+   */
+  test('graph output survives a WebM export, decoded back [BUG-01, BUG-18]', async ({ page }) => {
+    // 300 frames at 1080p through VP9 on SwiftShader: about three minutes locally.
+    test.setTimeout(480_000);
+    await buildGreenGraphLayer(page);
+    await page.getByRole('button', { name: 'Export media' }).click();
+    const download = page.waitForEvent('download', { timeout: 400_000 });
+    await page.getByRole('button', { name: /^Video — VP9$/ }).click();
+    const queue = page.getByTestId('export-queue');
+    await expect(queue.getByText('Done', { exact: false }).first()).toBeVisible({ timeout: 400_000 });
+    await expect(queue.getByTestId('export-skipped-layers'), 'the graph layer must not be reported as skipped').toHaveCount(0);
+    await queue.getByRole('button', { name: 'Save' }).first().click();
+    const bytes = readFileSync((await (await download).path())!);
+    expect(bytes.subarray(0, 4).toString('hex'), 'a WebM (EBML) file').toBe('1a45dfa3');
+
+    const centre = await page.evaluate(async (b64: string) => {
+      const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const video = document.createElement('video');
+      video.muted = true;
+      video.src = URL.createObjectURL(new Blob([raw], { type: 'video/webm' }));
+      await new Promise<void>((resolve, reject) => {
+        video.onloadeddata = () => resolve();
+        video.onerror = () => reject(new Error(`video decode failed: ${String(video.error?.message)}`));
+      });
+      video.currentTime = Math.min(0.5, video.duration / 2 || 0);
+      await new Promise<void>((resolve) => { video.onseeked = () => resolve(); });
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth;
+      c.height = video.videoHeight;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(video, 0, 0);
+      const d = ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
+      return { rgb: [d[0]!, d[1]!, d[2]!], width: c.width };
+    }, bytes.toString('base64'));
+
+    expect(centre.width).toBe(1920);
+    const reference = [0, 255, 0];
+    for (let c = 0; c < 3; c += 1) {
+      expect(Math.abs(centre.rgb[c]! - reference[c]!), `channel ${String(c)}: decoded WebM centre ${String(centre.rgb)}`).toBeLessThanOrEqual(24);
+    }
+  });
+
+  test.fixme('animated graph parameters and MP4 export parity [GAP-05 R5, MP4 R7]', () => {
+    // Steps: animate a graph parameter (GAP-05) → export MP4 (R7) → decode frames and compare
+    // with the preview at the same frames.
   });
 });
 
@@ -152,9 +382,71 @@ test.describe('J7 · crash recovery and two-tab guard', () => {
 /* ------------------------------------------------------------------------------------------ J8 */
 
 test.describe('J8 · long timeline: zoom, scroll, edit the last frame, work-area export', () => {
-  test.fixme('zoomed-in timeline scrolls to the last frame and exports the work area [BUG-06/07 R2, GAP-04 R4, R7]', () => {
-    // Steps: 3 000-frame composition → zoom the timeline in → scroll horizontally to the last frame
-    // (BUG-06: no horizontal scroll) → set a key there → set a work area (GAP-04) → export only the
-    // work area (R7) and assert the frame count.
+  /**
+   * The R2 part of J8 (BUG-06/07). The composition is the default one: no UI sets a duration yet, so
+   * "long" comes from the zoom — at the store's maximum of 200 px/frame even the default duration is
+   * tens of thousands of pixels wide. The ten-minute case is the same arithmetic and is asserted in
+   * `tests/unit/timeline-viewport.test.ts`.
+   */
+  test('at max zoom the timeline scrolls to the last frame, which can be keyed [BUG-06/07]', async ({ page }) => {
+    await createProject(page);
+    await addFromMenu(page, 'Solid');
+    await layersPanel(page).getByRole('row').first().click();
+    const timeline = page.getByTestId('timeline');
+    const doc = (await page.evaluate(() => (window as unknown as { __mfDocument: { compositions: { settings: { durationFrames: number } }[] } }).__mfDocument));
+    const last = doc.compositions[0]!.settings.durationFrames - 1;
+
+    const zoomIn = page.getByRole('button', { name: 'Zoom in timeline' });
+    for (let i = 0; i < 14; i += 1) await zoomIn.click();
+    const scrollbar = page.getByRole('scrollbar', { name: 'Scroll timeline' });
+    await expect(page.getByTestId('timeline-scroll-thumb')).toBeVisible();
+
+    // Keyboard: End on the scrollbar shows the final frame.
+    await scrollbar.focus();
+    await page.keyboard.press('End');
+    const lastTick = timeline.locator(`[data-testid="timeline-ruler"] [data-frame="${String(last)}"]`);
+    await expect(lastTick).toBeVisible();
+    const lane = await timeline.locator('[data-testid="timeline-ruler"]').boundingBox();
+    const tickBox = await lastTick.boundingBox();
+    if (!lane || !tickBox) throw new Error('ruler not laid out');
+    expect(tickBox.x).toBeLessThan(lane.x + lane.width);
+
+    // Pointer: scrub onto the last frame, then key it.
+    await page.mouse.click(tickBox.x + 2, tickBox.y + tickBox.height / 2);
+    await expect(page.getByRole('slider', { name: 'Playhead position' }).first()).toHaveAttribute('aria-valuenow', String(last));
+    await expect(page.getByTestId('timeline-playhead')).toBeVisible();
+    await page.getByRole('button', { name: new RegExp(`^Set Position X keyframe at frame ${String(last)}$`) }).click();
+    const key = timeline.getByTestId('keyframe');
+    await expect(key).toHaveCount(1);
+    await expect(key).toBeVisible();
+    expect(await key.getAttribute('data-key-id')).toMatch(new RegExp(`::${String(last)}$`));
+
+    // Wheel: shift + wheel scrolls back toward the start; Home on the ruler brings frame 0 back by
+    // playhead follow, and the scrolled-away playhead is hidden rather than pinned to an edge.
+    await page.mouse.move(lane.x + lane.width / 2, lane.y + 60);
+    await page.keyboard.down('Shift');
+    await page.mouse.wheel(0, -400);
+    await page.keyboard.up('Shift');
+    await expect(lastTick).toBeHidden();
+    await expect(page.getByTestId('timeline-playhead')).toBeHidden();
+    await timeline.getByTestId('timeline-ruler').focus();
+    await page.keyboard.press('Home');
+    await expect(timeline.locator('[data-testid="timeline-ruler"] [data-frame="0"]')).toBeVisible();
+  });
+
+  test('the visible frame range follows the panel width [BUG-07]', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 1000 });
+    await createProject(page);
+    await addFromMenu(page, 'Solid');
+    for (let i = 0; i < 8; i += 1) await page.getByRole('button', { name: 'Zoom in timeline' }).click();
+    const lastVisible = async () =>
+      Math.max(...(await page.locator('[data-testid="timeline-ruler"] [data-frame]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-frame'))))));
+    const narrow = await lastVisible();
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await expect.poll(lastVisible).toBeGreaterThan(narrow);
+  });
+
+  test.fixme('a work area on a long composition exports only its frames [GAP-04 R4, R7]', () => {
+    // Steps: set a work area (GAP-04) → export only the work area (R7) and assert the frame count.
   });
 });

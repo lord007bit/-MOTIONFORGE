@@ -158,26 +158,37 @@ describe('layers whose pixels come from a graph', () => {
     expect(leaf.rect?.height).toBe(frame.height);
   });
 
-  it('places a graph output full-frame, ignoring the layer position', () => {
+  it('places a graph output with the layer transform, full-frame at identity (R2.2)', () => {
     /**
-     * The bug this locks down: the layer's own translate was applied to the graph's
-     * output, so a full-frame image landed 120 px right and 100 px down with a strip of
-     * background along two edges. A graph already renders at composition resolution, so
-     * its placement is identity; only the layer's *non-placement* properties
-     * (opacity, masks, effects, blend) still apply.
+     * Until R2 the placement was forced to identity, which made a graph layer impossible to move,
+     * scale or rotate (BUG-02). The output is now placed by the layer's own transform, like a
+     * photo; at identity it is full-frame, which is what every graph layer looked like before.
+     * Old documents keep that look because the v3→v4 migration resets their inert transform
+     * (`tests/unit/graph-layer-migration.test.ts`).
      */
     const doc = project(true);
-    const moved = {
+    const atRest = {
       ...doc,
       compositions: doc.compositions.map((c) => ({
+        ...c,
+        layers: c.layers.map((l, i) => (i === 0 ? { ...l, transform: { ...l.transform, x: 0, y: 0, scaleX: 1, scaleY: 1, rotationDeg: 0 } } : l)),
+      })),
+    } as ProjectDocument;
+    const { pixels } = evaluateGraphPixels(atRest, new Map());
+    const rest = firstNode(atRest, pixels as never).frame.nodes[0] as { transform: { m: readonly number[] }; rect: { width: number; height: number } };
+    expect(rest.transform.m).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    expect(rest.rect).toMatchObject({ width: atRest.compositions[0]!.settings.width, height: atRest.compositions[0]!.settings.height });
+
+    const moved = {
+      ...atRest,
+      compositions: atRest.compositions.map((c) => ({
         ...c,
         layers: c.layers.map((l, i) => (i === 0 ? { ...l, transform: { ...l.transform, x: 640, y: 480 } } : l)),
       })),
     } as ProjectDocument;
-    const { pixels } = evaluateGraphPixels(moved, new Map());
-    const { frame } = firstNode(moved, pixels as never);
-    const leaf = frame.nodes[0] as { transform?: { m: readonly number[] } };
-    expect(leaf.transform?.m).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    const leaf = firstNode(moved, pixels as never).frame.nodes[0] as { transform: { m: readonly number[] } };
+    expect(leaf.transform.m[6]).toBe(640);
+    expect(leaf.transform.m[7]).toBe(480);
   });
 
   it('says why a layer produced nothing when its graph has no output', () => {

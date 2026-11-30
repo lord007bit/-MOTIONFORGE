@@ -27,13 +27,15 @@ import type { Composition, DocumentKeyframe, ProjectDocument } from '@mf/doc';
 import { sampleKeys, type Keyframe } from '@mf/anim';
 import { useCoordination, useDispatch, useCoordinationStore } from '../../app/coordination/store.js';
 import { keyId, selectedKeyIds } from '../../app/coordination/selectors.js';
-import { animCommands } from '../../commands/animCommands.js';
+import { animCommands, keyCollisionMessage, keyMoveCollisions } from '../../commands/animCommands.js';
 import styles from './Graph.module.css';
 import { KeyframeControls } from './KeyframeControls.js';
 
 export interface GraphEditorProps {
   readonly composition: Composition | null;
   readonly onCommand: (label: string, fn: (doc: ProjectDocument) => ProjectDocument) => void;
+  /** Shows a status notice — used when a key move is refused because it would land on a key. */
+  readonly onNotice?: (message: string) => void;
   /**
    * Key the selected layer's position at the playhead.
    *
@@ -69,7 +71,7 @@ interface ViewBox {
   readonly h: number;
 }
 
-export function GraphEditor({ composition, onCommand, onKeyPosition }: GraphEditorProps) {
+export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }: GraphEditorProps) {
   const dispatch = useDispatch();
   const store = useCoordinationStore();
   const selectedIds = useCoordination(selectedKeyIds);
@@ -271,6 +273,11 @@ export function GraphEditor({ composition, onCommand, onKeyPosition }: GraphEdit
         .filter((k) => k.layerId === layerId && k.property === property)
         .map((k) => k.frame);
       const frames = selectedFrames.includes(frame) ? selectedFrames : [frame];
+      const collisions = keyMoveCollisions(composition, layerId, property, frames, delta);
+      if (collisions.length > 0) {
+        onNotice?.(keyCollisionMessage(collisions));
+        return;
+      }
       onCommand(`Move ${String(frames.length)} key${frames.length === 1 ? '' : 's'}`, (doc) =>
         animCommands.moveKeys(doc, layerId, property, frames, delta),
       );

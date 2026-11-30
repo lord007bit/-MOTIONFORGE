@@ -47,17 +47,24 @@ with Correction Stage 2 resolutions). Below are the issues that matter for the r
 
 | # | Issue | Status | Seen in / evidence | Stage |
 |---|---|---|---|---|
-| UX-01 | Only solids can be clicked or dragged in the viewport. Shape, text, particle, graph and 3D layers can't be picked (BUG-02) | Confirmed: `journeys.spec.ts` J1 `test.fail` | — | R2 |
+| UX-01 | Only solids can be clicked or dragged in the viewport. Shape, text, particle, graph and 3D layers can't be picked (BUG-02) | **Fixed in R2** (BUG-02): every kind is outlined, clickable and draggable. e2e J1 | `r2-ux/r2-viewport-text-selected.jpg` | R2 |
 | UX-02 | Layer content is positioned from its top-left corner (there is no 2D anchor, GAP-02). In the sample project the card and title sit right of and below the centre, even though they are placed at the composition centre | Confirmed visually | `dark-1600x1000-layers.jpg` | R3 |
 | UX-03 | No delete, duplicate, reorder, rename, lock or parenting for layers (GAP-01) | Confirmed: `journeys.spec.ts` J1 `test.fail` | `*-layers.jpg` (row has only a visibility toggle) | R3 |
 | UX-04 | Timeline rows exist only for properties that already have keys. There is no stopwatch or add-key affordance in the timeline (GAP-04) | Confirmed in code (`TimelineEditor.tsx`) | — | R4 |
-| UX-05 | The zoomed-in timeline can't scroll horizontally (BUG-06), and the visible range goes stale on resize (BUG-07) | Confirmed in code | — | R2 |
+| UX-05 | The zoomed-in timeline can't scroll horizontally (BUG-06), and the visible range goes stale on resize (BUG-07) | **Fixed in R2**: scrollbar, Fit, Shift/Ctrl wheel, keyboard. e2e J8 | `r2-ux/r2-timeline-scrolled-to-end.jpg` | R2 |
 | UX-06 | At 1024×768 the bottom dock shows about 1½ timeline rows, because the curve graph takes most of the height. The export panel's size field is clipped | Confirmed visually | `light-1024x768-export.jpg` | R4 / R8 |
 | UX-07 | The "Sample project opened" toast covers the lower-right of the viewport until it is dismissed | Confirmed visually | `*-1600x1000-*.jpg`, `*-1024x768-*.jpg` | R8 |
-| UX-08 | Shortcut labels render with a stray "+" (for example "⌘⇧+Z"), because `formatChord` replaces only the first match (BUG-08) | Confirmed in code | — | R2 |
+| UX-08 | Shortcut labels render with a stray "+" (for example "⌘⇧+Z"), because `formatChord` replaces only the first match (BUG-08) | **Fixed in R2**: `unit/format-chord` | — | R2 |
 | UX-09 | Export is limited to WebM and one download per sequence frame. There is no MP4, ZIP, range or presets (GAP-09) | Confirmed | `*-export.jpg` | R7 |
 | UX-10 | Transport and viewport-tool icons show as small outlined boxes in these headless captures. The icons are inline SVG (`lib/icons.tsx`), so this may be a headless-rendering artefact | **Suspected**. Check in a desktop browser before changing anything | `dark-1600x1000-layers.jpg` (transport row) | R8 (verify early) |
 | UX-11 | The inspector shows "Composition" twice when nothing is selected (a target chip and a section header) | Confirmed visually | `*-layers.jpg` | R8 |
+| UX-12 | The frame field in the transport is too narrow for three digits, so frame 299 shows as "29" | Confirmed visually (found in R2) | `r2-ux/r2-timeline-scrolled-to-end.jpg` | R8 |
+
+## R2 recapture
+
+R2 recaptured the full grid with `MF_UX_STAGE=r2` into [`docs/evidence/renovation/r2-ux/`](../evidence/renovation/r2-ux/),
+next to `r1-ux/` with the same file names. Three `r2-*.jpg` captures of the states R2 fixed come from
+`tests/e2e/ux-r2.spec.ts`. Index and before/after notes: [`R2_RESULTS.md`](R2_RESULTS.md#screenshots).
 
 ## How later stages use this
 

@@ -27,6 +27,11 @@ export interface SelectionOverlayProps {
    * which is the only reason it exists.
    */
   readonly zoom: number;
+  /**
+   * What kind of layer is selected ("Text", "Graph", "3D scene"…). Shown after the name so
+   * the user can tell a graph layer from the solid it lives on, and exposed as `data-kind`.
+   */
+  readonly kind?: string | null;
 }
 
 /** Handle edge length in screen pixels. */
@@ -34,7 +39,7 @@ const HANDLE_PX = 7;
 /** Label offset above the quad's top edge, in screen pixels. */
 const LABEL_OFFSET_PX = 6;
 
-export function SelectionOverlay({ bounds, width, height, label, zoom }: SelectionOverlayProps) {
+export function SelectionOverlay({ bounds, width, height, label, zoom, kind = null }: SelectionOverlayProps) {
   if (!bounds) return null;
 
   // Convert screen-pixel chrome sizes into composition units for this zoom.
@@ -53,6 +58,7 @@ export function SelectionOverlay({ bounds, width, height, label, zoom }: Selecti
       aria-hidden="true"
       data-testid="selection-overlay"
       data-selected={label !== null}
+      data-kind={kind ?? undefined}
     >
       <polygon className={styles['selectionOutline']} points={points} />
       {bounds.corners.map((c, i) => (
@@ -77,6 +83,7 @@ export function SelectionOverlay({ bounds, width, height, label, zoom }: Selecti
           style={{ fontSize: `${String(11 / safeZoom)}px` }}
         >
           {label}
+          {kind ? <tspan className={styles['selectionKind']}>{` · ${kind}`}</tspan> : null}
         </text>
       )}
     </svg>

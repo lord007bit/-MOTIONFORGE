@@ -22,17 +22,32 @@
  */
 import {
   useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { Composition, Layer, ProjectDocument } from '@mf/doc';
 import { formatTimecode, rational } from '@mf/anim';
 import { useCoordination, useCoordinationStore, useDispatch } from '../../app/coordination/store.js';
-import { animCommands } from '../../commands/animCommands.js';
+import { animCommands, keyCollisionMessage, keyMoveCollisions } from '../../commands/animCommands.js';
 import { activeLayerId, timelineSelection } from '../../app/coordination/selectors.js';
 import { useTransport } from './useTransport.js';
+import {
+  clampScroll,
+  followPlayhead,
+  scrollbarThumb,
+  scrollForThumb,
+  tickFrames,
+  visibleFrameCount,
+  wheelAction,
+  zoomAbout,
+  zoomToFit,
+} from './timeline-viewport.js';
 import styles from './Timeline.module.css';
 
 /**
@@ -52,9 +67,13 @@ export interface TimelineEditorProps {
   readonly composition: Composition | null;
   readonly onCommand: (label: string, fn: (doc: ProjectDocument) => ProjectDocument) => void;
   readonly snapPx?: number;
+  /** Shows a status notice — used when a key move is refused because it would land on a key. */
+  readonly onNotice?: (message: string) => void;
 }
 
 const ROW_H = 24;
+/** Ruler height in CSS pixels; must match `.ruler` in Timeline.module.css. */
+const RULER_H = 24;
 const TRACK_HEADER_W = 168;
 
 /** Properties shown as sub-rows when a layer is expanded. */
@@ -67,7 +86,7 @@ const PROPERTY_LABELS: Record<string, string> = {
   'transform.opacity': 'Opacity',
 };
 
-export function TimelineEditor({ document: _document, composition, onCommand, snapPx = SNAP_PX }: TimelineEditorProps) {
+export function TimelineEditor({ document: _document, composition, onCommand, snapPx = SNAP_PX, onNotice }: TimelineEditorProps) {
   void _document;
   const dispatch = useDispatch();
   const { keyIds } = useCoordination(timelineSelection);
@@ -80,17 +99,53 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
   const store = useCoordinationStore();
 
   const bodyRef = useRef<HTMLDivElement>(null);
+  const tracksId = useId();
 
   const duration = composition?.settings.durationFrames ?? 0;
   const fps = composition
     ? rational(composition.settings.fpsNumerator, composition.settings.fpsDenominator)
     : rational(30, 1);
 
-  /** Frames currently visible, derived from zoom and scroll. */
-  const visibleFrames = useMemo(() => {
-    const width = bodyRef.current?.clientWidth ?? 800;
-    return Math.max(1, (width - TRACK_HEADER_W) / zoom);
-  }, [zoom, scroll]);
+  /**
+   * Measured lane width (BUG-07). It used to be read from `bodyRef` inside a `useMemo` keyed on zoom
+   * and scroll, so it was 800 on first render (the ref was still null) and never updated when the
+   * panel was resized. A ResizeObserver keeps it current.
+   */
+  const [laneWidth, setLaneWidth] = useState(800 - TRACK_HEADER_W);
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return undefined;
+    const measure = (): void => { setLaneWidth(Math.max(1, el.clientWidth - TRACK_HEADER_W)); };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => { observer.disconnect(); };
+  }, [composition !== null]);
+
+  /** Frames currently visible, derived from the measured lane width and zoom. */
+  const visibleFrames = visibleFrameCount(laneWidth, zoom);
+
+  // Keep the stored scroll legal when the duration, the zoom or the panel width changes.
+  useEffect(() => {
+    const legal = clampScroll(scroll, duration, laneWidth, zoom);
+    if (legal !== scroll) dispatch({ type: 'setTimelineScroll', scroll: legal });
+  }, [scroll, duration, laneWidth, zoom, dispatch]);
+
+  const setZoomAbout = useCallback(
+    (nextZoom: number, anchorLaneX: number) => {
+      dispatch({ type: 'setTimelineZoom', zoom: nextZoom });
+      // Read back the clamped zoom so the anchor maths uses the value actually stored.
+      const stored = store.getState().timelineZoom;
+      dispatch({ type: 'setTimelineScroll', scroll: zoomAbout(scroll, zoom, stored, anchorLaneX, duration, laneWidth) });
+    },
+    [dispatch, store, scroll, zoom, duration, laneWidth],
+  );
+  /** Zoom buttons anchor on the playhead when it is on screen, otherwise on the lane centre. */
+  const zoomAnchor = (): number => {
+    const x = (playhead - scroll) * zoom;
+    return x >= 0 && x <= laneWidth ? x : laneWidth / 2;
+  };
 
   const xForFrame = useCallback(
     (frame: number): number => TRACK_HEADER_W + (frame - scroll) * zoom,
@@ -145,6 +200,101 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
     },
     [duration, dispatch, frameForX],
   );
+
+  /**
+   * Playhead follow (BUG-06). Runs when the playhead moves — playback, keyboard seeks, the frame
+   * field, Go to end — but not while the pointer is scrubbing the ruler, where paging the view under
+   * the pointer would make the next pointer move land somewhere unexpected.
+   */
+  useEffect(() => {
+    if (scrubbing.current) return;
+    const state = store.getState();
+    const next = followPlayhead(state.timelineScroll, playhead, duration, laneWidth, state.timelineZoom);
+    if (next !== state.timelineScroll) dispatch({ type: 'setTimelineScroll', scroll: next });
+    // Deliberately keyed on the playhead alone: a user scroll must not snap back to it.
+  }, [playhead]);
+
+  /**
+   * Wheel and trackpad (BUG-06). Registered natively because React's `onWheel` is passive and cannot
+   * `preventDefault`, which a zoom gesture must do to stop the page zooming.
+   */
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return undefined;
+    const onWheel = (event: WheelEvent): void => {
+      const state = store.getState();
+      const rect = el.getBoundingClientRect();
+      const overRuler = event.clientY - rect.top < RULER_H;
+      const action = wheelAction(
+        event,
+        { scroll: state.timelineScroll, zoom: state.timelineZoom, durationFrames: duration, laneWidth },
+        Math.max(0, event.clientX - rect.left - TRACK_HEADER_W),
+        overRuler,
+      );
+      if (action.kind === 'none') return;
+      event.preventDefault();
+      if (action.kind === 'zoom') dispatch({ type: 'setTimelineZoom', zoom: action.zoom });
+      dispatch({ type: 'setTimelineScroll', scroll: action.scroll });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => { el.removeEventListener('wheel', onWheel); };
+  }, [store, dispatch, duration, laneWidth, composition !== null]);
+
+  // --- horizontal scrollbar -----------------------------------------------
+  const scrollbarRef = useRef<HTMLDivElement>(null);
+  const [trackWidth, setTrackWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = scrollbarRef.current;
+    if (!el) return undefined;
+    const measure = (): void => { setTrackWidth(el.clientWidth); };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => { observer.disconnect(); };
+  }, [composition !== null]);
+  const thumb = scrollbarThumb(scroll, duration, laneWidth, zoom, trackWidth);
+  const thumbDrag = useRef<{ startX: number; startLeft: number } | null>(null);
+  const onScrollbarPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (!thumb.scrollable) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    let startLeft = thumb.left;
+    if (x < thumb.left || x > thumb.left + thumb.width) {
+      // A click on the track centres the thumb there, then the same gesture keeps dragging.
+      startLeft = Math.max(0, Math.min(trackWidth - thumb.width, x - thumb.width / 2));
+      dispatch({ type: 'setTimelineScroll', scroll: scrollForThumb(startLeft, thumb.width, trackWidth, duration, laneWidth, zoom) });
+    }
+    thumbDrag.current = { startX: event.clientX, startLeft };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onScrollbarPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const drag = thumbDrag.current;
+    if (!drag) return;
+    const left = drag.startLeft + (event.clientX - drag.startX);
+    dispatch({ type: 'setTimelineScroll', scroll: scrollForThumb(left, thumb.width, trackWidth, duration, laneWidth, zoom) });
+  };
+  const onScrollbarPointerUp = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    thumbDrag.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+  const onScrollbarKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    const page = visibleFrames * 0.9;
+    const stepFrames = Math.max(1, visibleFrames * 0.1);
+    let next: number | null = null;
+    if (event.key === 'ArrowRight') next = scroll + stepFrames;
+    else if (event.key === 'ArrowLeft') next = scroll - stepFrames;
+    else if (event.key === 'PageDown') next = scroll + page;
+    else if (event.key === 'PageUp') next = scroll - page;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = Number.POSITIVE_INFINITY;
+    if (next === null) return;
+    event.preventDefault();
+    const legal = next === Number.POSITIVE_INFINITY
+      ? clampScroll(duration * 2, duration, laneWidth, zoom)
+      : clampScroll(next, duration, laneWidth, zoom);
+    dispatch({ type: 'setTimelineScroll', scroll: legal });
+  };
 
   const onRulerPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -230,6 +380,11 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
     if (delta === 0) return; // A click, not a drag: no command, no undo entry.
     const frames = [...drag.frames];
     const { layerId, property } = drag;
+    const collisions = composition ? keyMoveCollisions(composition, layerId, property, frames, delta) : [];
+    if (collisions.length > 0) {
+      onNotice?.(keyCollisionMessage(collisions));
+      return;
+    }
     onCommand(
       `Move ${String(frames.length)} key${frames.length === 1 ? '' : 's'}`,
       (doc) => animCommands.moveKeys(doc, layerId, property, frames, delta),
@@ -356,9 +511,22 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
         <div className={styles.zoomControls}>
           <button
             type="button"
+            className={styles.zoomFit}
+            aria-label="Zoom timeline to fit"
+            title="Show the whole composition"
+            onClick={() => {
+              const fit = zoomToFit(totalDuration, laneWidth);
+              dispatch({ type: 'setTimelineZoom', zoom: fit.zoom });
+              dispatch({ type: 'setTimelineScroll', scroll: fit.scroll });
+            }}
+          >
+            Fit
+          </button>
+          <button
+            type="button"
             className={styles.zoomButton}
             aria-label="Zoom out timeline"
-            onClick={() => { dispatch({ type: 'setTimelineZoom', zoom: zoom / 1.5 }); }}
+            onClick={() => { setZoomAbout(zoom / 1.5, zoomAnchor()); }}
           >
             −
           </button>
@@ -366,7 +534,7 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
             type="button"
             className={styles.zoomButton}
             aria-label="Zoom in timeline"
-            onClick={() => { dispatch({ type: 'setTimelineZoom', zoom: zoom * 1.5 }); }}
+            onClick={() => { setZoomAbout(zoom * 1.5, zoomAnchor()); }}
           >
             +
           </button>
@@ -410,12 +578,19 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
               e.preventDefault();
               dispatch({ type: 'setPlayhead', frame: totalDuration - 1, max: totalDuration - 1 });
             }
+            // Standard slider "large step": one screenful, so the keyboard alone can travel a long
+            // composition (with follow, the view pages along with the playhead).
+            if (e.key === 'PageDown' || e.key === 'PageUp') {
+              e.preventDefault();
+              const pageFrames = Math.max(1, Math.floor(visibleFrames * 0.9));
+              dispatch({ type: 'setPlayhead', frame: playhead + (e.key === 'PageDown' ? pageFrames : -pageFrames), max: totalDuration - 1 });
+            }
           }}
           data-testid="timeline-ruler"
         >
           <div className={styles.rulerCorner} />
           <div className={styles.rulerTicks}>
-            {tickFrames(visibleFrames, zoom).map((frame) => (
+            {tickFrames(scroll, visibleFrames, zoom, totalDuration).map((frame) => (
               <div
                 key={frame}
                 className={styles.tick}
@@ -444,7 +619,7 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
         </div>
 
         {/* Tracks ------------------------------------------------------ */}
-        <div className={styles.tracks} role="region" aria-label="Layer track">
+        <div className={styles.tracks} id={tracksId} role="region" aria-label="Layer track">
           {layerRows.map(({ layer }) => {
             const isExpanded = expanded.includes(layer.id);
             const isActive = layer.id === activeLayer;
@@ -541,10 +716,38 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
           })}
         </div>
 
+        {/* Horizontal scrollbar (BUG-06) -------------------------------- */}
+        <div
+          ref={scrollbarRef}
+          className={styles.scrollbar}
+          role="scrollbar"
+          tabIndex={thumb.scrollable ? 0 : -1}
+          aria-label="Scroll timeline"
+          aria-orientation="horizontal"
+          aria-controls={tracksId}
+          aria-valuemin={0}
+          aria-valuemax={Math.max(0, totalDuration - 1)}
+          aria-valuenow={Math.round(scroll)}
+          aria-valuetext={`Frames ${String(Math.round(scroll))} to ${String(Math.min(totalDuration - 1, Math.round(scroll + visibleFrames)))}`}
+          aria-disabled={!thumb.scrollable}
+          data-testid="timeline-scrollbar"
+          onPointerDown={onScrollbarPointerDown}
+          onPointerMove={onScrollbarPointerMove}
+          onPointerUp={onScrollbarPointerUp}
+          onPointerCancel={onScrollbarPointerUp}
+          onKeyDown={onScrollbarKeyDown}
+        >
+          {thumb.scrollable && (
+            <div className={styles.scrollThumb} style={{ left: thumb.left, width: thumb.width }} data-testid="timeline-scroll-thumb" />
+          )}
+        </div>
+
         {/* Playhead ---------------------------------------------------- */}
+        {/* Hidden, not clamped, when scrolled out of view: a playhead pinned to the edge would lie. */}
         <div
           className={styles.playhead}
           style={{ left: xForFrame(playhead) }}
+          hidden={playhead < scroll || playhead > scroll + visibleFrames}
           data-testid="timeline-playhead"
           data-frame={playhead}
           aria-hidden="true"
@@ -552,21 +755,4 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
       </div>
     </div>
   );
-}
-
-/**
- * Ruler ticks at a spacing that keeps labels readable at the current zoom.
- *
- * Chosen from a fixed ladder rather than a continuous formula so tick positions
- * are stable while zooming — a continuously recomputed interval makes the ruler
- * crawl.
- */
-function tickFrames(visible: number, zoom: number): number[] {
-  const ladder = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200, 3000];
-  const minPx = 60;
-  const step = ladder.find((s) => s * zoom >= minPx) ?? ladder[ladder.length - 1]!;
-  const frames: number[] = [];
-  const count = Math.ceil(visible / step) + 1;
-  for (let i = 0; i < count; i += 1) frames.push(i * step);
-  return frames;
 }

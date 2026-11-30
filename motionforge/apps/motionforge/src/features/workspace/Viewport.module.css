@@ -103,6 +103,12 @@
   stroke-width: 3px;
 }
 
+/* The kind suffix (" · Text") is secondary to the name. */
+.selectionKind {
+  fill: var(--mf-text-secondary, currentColor);
+  opacity: 0.85;
+}
+
 /* --- transform gizmo ------------------------------------------------- */
 /* Handles are drawn in composition space; their size is divided by zoom at
    render time so they stay a constant physical size. */

@@ -9,7 +9,8 @@
  *
  *   MF_CAPTURE_EVIDENCE=1 corepack pnpm exec playwright test --config playwright.config.ts ux-baseline.spec.ts
  *
- * Output: `docs/evidence/renovation/r1-ux/<theme>-<width>x<height>-<panel>.jpg`, indexed in
+ * Output: `docs/evidence/renovation/<stage>-ux/<theme>-<width>x<height>-<panel>.jpg` (`MF_UX_STAGE`,
+ * default `r1`), indexed in
  * `docs/renovation/UX_INVENTORY.md`. JPEG (quality 80) keeps the 32 images to a few megabytes.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -18,7 +19,12 @@ import { CAPTURE_EVIDENCE, evidencePath } from '../support/evidence-path.js';
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'];
 test.use({ launchOptions: { args: GPU_ARGS } });
 
-const OUT = 'docs/evidence/renovation/r1-ux';
+/**
+ * Each stage recaptures next to the R1 baseline rather than over it (UX_INVENTORY.md, "How later
+ * stages use this"): `MF_UX_STAGE=r2` writes to `r2-ux/`. The default stays `r1`.
+ */
+const STAGE = /^r[1-8]$/.test(process.env['MF_UX_STAGE'] ?? '') ? process.env['MF_UX_STAGE']! : 'r1';
+const OUT = `docs/evidence/renovation/${STAGE}-ux`;
 const WIDTHS = [
   { w: 1600, h: 1000 },
   { w: 1280, h: 800 },
