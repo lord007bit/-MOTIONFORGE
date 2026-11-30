@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { evidencePath } from '../support/evidence-path.js';
 
 /**
  * Stage 2 remediation 2E — the remediation interaction recording.
@@ -148,5 +149,5 @@ test('remediation walkthrough: open, select, sync, toggle, navigate, re-render',
   await page.waitForTimeout(1200);
 
   // Hold the final frame so the recording ends on a legible state.
-  await page.screenshot({ path: 'docs/evidence/recording-final.png' });
+  await page.screenshot({ path: evidencePath('docs/evidence/recording-final.png') });
 });

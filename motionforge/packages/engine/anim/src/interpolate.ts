@@ -67,8 +67,8 @@ export const DEFAULT_BEZIER_HANDLE_FLAT = 0.33;
  * The curve is parameterised by `t` in 0..1; because the x axis is time, finding
  * the value at a given time requires inverting x(t). That inversion is done by
  * bisection rather than Newton's method: it cannot diverge, needs no derivative,
- * and 24 iterations pin `t` far below one 1/255 quantisation step for the
- * frame spans used here.
+ * and up to 40 iterations (stopping early within 1e-9 frames) pin `t` far below
+ * one 1/255 quantisation step for the frame spans used here.
  */
 export function solveBezierValue(
   p0: Handle,

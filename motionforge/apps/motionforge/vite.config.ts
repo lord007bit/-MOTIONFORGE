@@ -14,7 +14,6 @@ export default defineConfig({
       { find: /^@mf\/core$/, replacement: pkg('foundation/core') },
       { find: /^@mf\/ir$/, replacement: pkg('foundation/ir') },
       { find: /^@mf\/text$/, replacement: pkg('foundation/text') },
-      { find: /^@mf\/text$/, replacement: pkg('foundation/text') },
       { find: /^@mf\/eval$/, replacement: pkg('engine/eval') },
       { find: /^@mf\/render$/, replacement: pkg('engine/render') },
       // The CPU reference renderer is aliased so test fixtures can import it.

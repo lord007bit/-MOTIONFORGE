@@ -17,6 +17,7 @@ import { evaluateFrame, type ImagePixel, type ImagePixelSource } from '@mf/eval'
 import type { Scene3DNode, Scene3DRender } from '@mf/ir';
 import { compileFrame, type PassDiagnostic, type RenderPlan } from '@mf/render';
 import { evaluateGraphPixels, pruneGraphCache } from './graph-pixels.js';
+import { isProfilingEnabled, profileBegin, profileSpan } from '../platform/profiling.js';
 import type { RendererClient, RendererError, RendererEvents } from './RendererClient.js';
 import type { WorkerDiagnostics, WorkerMetrics } from '@mf/runtime';
 
@@ -158,6 +159,8 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
    * "frame N is now on the canvas". Consumed on report.
    */
   const framesBySignature = new Map<string, number>();
+  /** Opt-in profiling only (R1.7): signature → end of its `worker-roundtrip` span. Empty when disabled. */
+  const roundtripBySignature = new Map<string, () => void>();
 
   /**
    * The most recent compiled frame, kept so the surface can be refilled after it is
@@ -194,6 +197,11 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
        * A miss means the record was already consumed (a duplicate `rendered` for a signature we
        * drew twice), so the previous value is kept rather than cleared.
        */
+      const endRoundtrip = roundtripBySignature.get(signature);
+      if (endRoundtrip) {
+        roundtripBySignature.delete(signature);
+        endRoundtrip();
+      }
       const frameForSignature = framesBySignature.get(signature);
       if (frameForSignature !== undefined) {
         framesBySignature.delete(signature);
@@ -293,7 +301,7 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
        * through 300 frames of an unchanged graph does zero work here beyond a map
        * lookup.
        */
-      const graphResult = evaluateGraphPixels(doc, graphPixels);
+      const graphResult = profileSpan('graph', () => evaluateGraphPixels(doc, graphPixels));
       pruneGraphCache(graphPixels, doc);
       const allPixels =
         imagePixels === undefined
@@ -344,7 +352,7 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
         evaluated: Exclude<ReturnType<typeof evaluateFrame>, { ok: false }>,
         skipped: readonly { readonly layerId: string; readonly reason: string }[] = evaluated.skipped,
       ): void => {
-        const compiled = compileFrame(evaluated.frame);
+        const compiled = profileSpan('compile', () => compileFrame(evaluated.frame));
         const compileMs = performance.now() - started;
 
       if (!compiled.ok) {
@@ -386,10 +394,11 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
        * needs to be filled again.
        */
       lastSubmission = { plan: compiled.plan, signature, frame };
+      if (isProfilingEnabled()) roundtripBySignature.set(signature, profileBegin('worker-roundtrip'));
       client.render(compiled.plan, signature);
       };
 
-      const first = evaluateFrame(doc, frame, evaluateOptions);
+      const first = profileSpan('evaluate', () => evaluateFrame(doc, frame, evaluateOptions));
       if (!first.ok) {
         publish({
           status: 'error',
@@ -407,18 +416,22 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
         return;
       }
 
+      const endRender3d = profileBegin('render3d');
       void render3d(scene3dNodes)
         .then((outcome) => {
+          endRender3d();
           if (snapshot.status === 'unavailable' || snapshot.status === 'disposed') return;
           /**
            * Re-evaluate with the rendered pixels. The evaluator is pure, so this is a second
            * evaluation of the same frame rather than an incremental patch — the only difference
            * between the two results is `scene3dRenders`.
            */
-          const second = evaluateFrame(doc, frame, {
-            ...evaluateOptions,
-            ...(outcome.renders.size > 0 ? { scene3dRenders: outcome.renders } : {}),
-          });
+          const second = profileSpan('evaluate', () =>
+            evaluateFrame(doc, frame, {
+              ...evaluateOptions,
+              ...(outcome.renders.size > 0 ? { scene3dRenders: outcome.renders } : {}),
+            }),
+          );
           if (!second.ok) {
             publish({
               status: 'error',

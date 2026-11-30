@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {writeFileSync} from 'node:fs';
+import { evidencePath } from '../support/evidence-path.js';
 test.use({launchOptions:{args:['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-vulkan=swiftshader','--use-angle=swiftshader','--no-sandbox']}});
 for(const theme of ['dark','light'])for(const [width,height] of [[1600,1000],[640,480],[320,256]])test(`text spacing and focus ${theme} ${width}x${height}`,async({page})=>{
  await page.setViewportSize({width:width!,height:height!});await page.goto('/');await page.evaluate(t=>{document.documentElement.dataset['theme']=t;},theme);
@@ -22,5 +23,5 @@ for(const theme of ['dark','light'])for(const [width,height] of [[1600,1000],[64
  const rect=await menu.boundingBox();expect(rect!.x).toBeGreaterThanOrEqual(0);expect(rect!.x+rect!.width).toBeLessThanOrEqual(width!);expect(rect!.y+rect!.height).toBeLessThanOrEqual(height!);
  await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width!);
- writeFileSync(`docs/evidence/stage12/continuation/spacing-${theme}-${width}.json`,JSON.stringify({measurements,labels,menu:rect},null,2));
+ writeFileSync(evidencePath(`docs/evidence/stage12/continuation/spacing-${theme}-${width}.json`),JSON.stringify({measurements,labels,menu:rect},null,2));
 });

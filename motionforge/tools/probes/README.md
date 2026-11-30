@@ -18,3 +18,10 @@ The durable equivalents live in `tests/`:
 `tools/capture-evidence.mjs` is the supported one: it regenerates
 `docs/evidence/stage3/` and fails loudly rather than writing a screenshot of
 something that did not happen.
+
+**Output location (renovation R1).** `anim.mjs`, `gr.mjs` and `gz.mjs` used to write their
+screenshots to an absolute path that, at the time, was the repository root — which is how
+`timeline-anim.png`, `graph-proof.png` and `gizmo-proof.png` ended up committed there (now archived
+under `docs/archive/root-history/screenshots/`). They now write to `tmp/probes/`, which is ignored.
+`ev.mjs` and the `tools/capture-*.mjs` scripts are deliberate evidence-capture tools and still write
+into `docs/evidence/**`; run them only when you mean to refresh recorded evidence.

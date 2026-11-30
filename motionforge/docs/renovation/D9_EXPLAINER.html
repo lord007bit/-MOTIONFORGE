@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision D9 — what happens to existing solid layers</title>
+<style>
+  :root { --bg:#0f1218; --panel:#171b23; --text:#e8ebf1; --muted:#9aa3b2; --line:#2a303c; --ok:#4cc38a; --warn:#e5a54b; --accent:#7aa2ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; }
+  h2 { font-size: 1.25rem; margin: 40px 0 8px; border-top:1px solid var(--line); padding-top: 24px; }
+  p.lead { color: var(--muted); margin-top: 0; }
+  .card { background: var(--panel); border:1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 16px 0; }
+  .row { display:flex; gap:16px; flex-wrap:wrap; }
+  .row > .card { flex:1 1 280px; margin: 0; }
+  .tag { display:inline-block; font-size:.78rem; font-weight:600; padding:2px 8px; border-radius:999px; margin-right:6px; }
+  .tag.ok { background:rgba(76,195,138,.15); color:var(--ok); }
+  .tag.warn { background:rgba(229,165,75,.15); color:var(--warn); }
+  .tag.info { background:rgba(122,162,255,.15); color:var(--accent); }
+  figure { margin: 0; }
+  figcaption { color: var(--muted); font-size: .9rem; margin-top: 8px; }
+  table { border-collapse: collapse; width:100%; font-size:.95rem; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight:600; }
+  code { background:#0b0e13; padding:1px 5px; border-radius:4px; font-size:.88em; }
+  .small { font-size:.88rem; color:var(--muted); }
+  svg text { font-family: system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Decision D9 — what should happen to solid layers in projects that already exist?</h1>
+<p class="lead">A one-page explainer so you can decide. No code knowledge needed. Prepared during renovation stage R1, 2026-11-30.</p>
+
+<div class="card">
+  <strong>The short version.</strong> Today a <em>solid</em> layer has no colour or size of its own: the app picks its colour from
+  <em>where the layer sits in the layer list</em>, and it is always a 100 × 100 pixel square. In stage R3 solids will finally
+  store their own colour and size. The question is what existing projects should look like the first time they are opened after that change:
+  <ul>
+    <li><span class="tag ok">Option A</span> <strong>Keep today's look.</strong> Each existing solid is given the colour and size it shows today. Nothing visibly changes.</li>
+    <li><span class="tag warn">Option B</span> <strong>Use the new defaults.</strong> Existing solids switch to the new default colour and size. Old projects look different when reopened.</li>
+  </ul>
+  The plan recommends <strong>Option A</strong> (recorded as C14 in the plan).
+</div>
+
+<h2>1 · How solids work today</h2>
+<p>Three solids, added in order. The app colours them by their position in the list: 1st = red, 2nd = yellow, 3rd = green. These are the exact colours the code produces today
+(<code>packages/engine/eval/src/evaluate.ts</code>, <code>layerFallbackColor</code>, around line 664; the 100 × 100 size is at line 987).</p>
+
+<figure class="card">
+<svg viewBox="0 0 900 230" width="100%" role="img" aria-labelledby="t1">
+  <title id="t1">Today: three solids coloured by their position in the layer list</title>
+  <!-- layer list -->
+  <rect x="10" y="10" width="250" height="210" rx="10" fill="#0b0e13" stroke="#2a303c"/>
+  <text x="26" y="38" fill="#9aa3b2" font-size="14">Layers panel</text>
+  <g font-size="15" fill="#e8ebf1">
+    <rect x="26" y="56" width="218" height="40" rx="6" fill="#1d222c"/><rect x="38" y="66" width="20" height="20" rx="4" fill="#b94646"/><text x="70" y="81">Solid 1   (position 1)</text>
+    <rect x="26" y="106" width="218" height="40" rx="6" fill="#1d222c"/><rect x="38" y="116" width="20" height="20" rx="4" fill="#b9a046"/><text x="70" y="131">Solid 2   (position 2)</text>
+    <rect x="26" y="156" width="218" height="40" rx="6" fill="#1d222c"/><rect x="38" y="166" width="20" height="20" rx="4" fill="#78b946"/><text x="70" y="181">Solid 3   (position 3)</text>
+  </g>
+  <!-- arrow -->
+  <path d="M280 115 H350" stroke="#7aa2ff" stroke-width="3" marker-end="url(#a)"/>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#7aa2ff"/></marker></defs>
+  <!-- canvas -->
+  <rect x="370" y="10" width="520" height="210" rx="10" fill="#000" stroke="#2a303c"/>
+  <text x="386" y="38" fill="#9aa3b2" font-size="14">Canvas</text>
+  <rect x="430" y="80" width="80" height="80" fill="#b94646"/>
+  <rect x="590" y="80" width="80" height="80" fill="#b9a046"/>
+  <rect x="750" y="80" width="80" height="80" fill="#78b946"/>
+  <text x="430" y="190" fill="#9aa3b2" font-size="13">always 100 × 100 px, colour = list position</text>
+</svg>
+<figcaption>There is no colour picker for a solid today, because the solid has nowhere to store a colour.</figcaption>
+</figure>
+
+<h3>The problem this causes</h3>
+<p>Move <em>Solid 3</em> to the top of the list. Nothing about Solid 3 changed — but because colour follows position, <strong>every solid changes colour</strong>.
+(Reordering isn't in the UI yet; it arrives in R3. That is exactly why this has to be fixed first.)</p>
+
+<figure class="card">
+<svg viewBox="0 0 900 200" width="100%" role="img" aria-labelledby="t2">
+  <title id="t2">Today: reordering layers would recolour them</title>
+  <defs><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#e5a54b"/></marker></defs>
+  <text x="20" y="28" fill="#9aa3b2" font-size="14">Before reordering</text>
+  <rect x="20" y="50" width="80" height="80" fill="#b94646"/><text x="20" y="152" fill="#e8ebf1" font-size="13">Solid 1</text>
+  <rect x="130" y="50" width="80" height="80" fill="#b9a046"/><text x="130" y="152" fill="#e8ebf1" font-size="13">Solid 2</text>
+  <rect x="240" y="50" width="80" height="80" fill="#78b946"/><text x="240" y="152" fill="#e8ebf1" font-size="13">Solid 3</text>
+  <path d="M360 90 H500" stroke="#e5a54b" stroke-width="3" marker-end="url(#b)"/>
+  <text x="362" y="78" fill="#e5a54b" font-size="13">drag Solid 3 to the top</text>
+  <text x="540" y="28" fill="#9aa3b2" font-size="14">After reordering (today's rule)</text>
+  <rect x="540" y="50" width="80" height="80" fill="#b94646"/><text x="540" y="152" fill="#e8ebf1" font-size="13">Solid 3 ✗</text>
+  <rect x="650" y="50" width="80" height="80" fill="#b9a046"/><text x="650" y="152" fill="#e8ebf1" font-size="13">Solid 1 ✗</text>
+  <rect x="760" y="50" width="80" height="80" fill="#78b946"/><text x="760" y="152" fill="#e8ebf1" font-size="13">Solid 2 ✗</text>
+  <text x="540" y="182" fill="#e5a54b" font-size="13">All three changed colour, though none was edited.</text>
+</svg>
+<figcaption>Logged as BUG-11 in the plan. The fix (stage R3, task R3.3) is a document-format change: every solid stores its own colour, width and height.</figcaption>
+</figure>
+
+<h2>2 · After the format change (both options)</h2>
+<p>Whichever option you pick, after R3 a solid <strong>owns</strong> its colour and size. You get a colour picker and size fields, and reordering never recolours anything.</p>
+
+<figure class="card">
+<svg viewBox="0 0 900 170" width="100%" role="img" aria-labelledby="t3">
+  <title id="t3">After the change: colour belongs to the solid, so reordering keeps colours</title>
+  <defs><marker id="c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4cc38a"/></marker></defs>
+  <rect x="20" y="40" width="80" height="80" fill="#b94646"/><text x="20" y="142" fill="#e8ebf1" font-size="13">Solid 1</text>
+  <rect x="130" y="40" width="80" height="80" fill="#b9a046"/><text x="130" y="142" fill="#e8ebf1" font-size="13">Solid 2</text>
+  <rect x="240" y="40" width="80" height="80" fill="#78b946"/><text x="240" y="142" fill="#e8ebf1" font-size="13">Solid 3</text>
+  <path d="M360 80 H500" stroke="#4cc38a" stroke-width="3" marker-end="url(#c)"/>
+  <text x="362" y="68" fill="#4cc38a" font-size="13">drag Solid 3 to the top</text>
+  <rect x="540" y="40" width="80" height="80" fill="#78b946"/><text x="540" y="142" fill="#e8ebf1" font-size="13">Solid 3 ✓</text>
+  <rect x="650" y="40" width="80" height="80" fill="#b94646"/><text x="650" y="142" fill="#e8ebf1" font-size="13">Solid 1 ✓</text>
+  <rect x="760" y="40" width="80" height="80" fill="#b9a046"/><text x="760" y="142" fill="#e8ebf1" font-size="13">Solid 2 ✓</text>
+</svg>
+<figcaption>Each solid keeps its own colour when moved.</figcaption>
+</figure>
+
+<p>The only open question is the <strong>starting values</strong> written into solids that were created <em>before</em> the change, the first time an old project is opened.</p>
+
+<h2>3 · The two options, side by side</h2>
+<div class="row">
+  <div class="card">
+    <p><span class="tag ok">Option A</span><strong>Keep today's look</strong> <span class="tag info">recommended</span></p>
+    <svg viewBox="0 0 400 190" width="100%" role="img" aria-labelledby="ta">
+      <title id="ta">Option A: an old project reopens looking exactly the same</title>
+      <rect x="0" y="0" width="400" height="190" rx="8" fill="#000"/>
+      <rect x="40" y="55" width="70" height="70" fill="#b94646"/>
+      <rect x="165" y="55" width="70" height="70" fill="#b9a046"/>
+      <rect x="290" y="55" width="70" height="70" fill="#78b946"/>
+      <text x="20" y="28" fill="#9aa3b2" font-size="14">Old project, reopened after R3</text>
+      <text x="20" y="170" fill="#4cc38a" font-size="13">Same colours, same 100 × 100 size as before</text>
+    </svg>
+    <ul>
+      <li>When an old project is opened, each solid is given the colour it shows today and a 100 × 100 size, then saved that way.</li>
+      <li>Your existing work, exported videos and reference images all stay identical.</li>
+      <li>From then on you can change any solid's colour and size freely.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <p><span class="tag warn">Option B</span><strong>Use the new defaults</strong></p>
+    <svg viewBox="0 0 400 190" width="100%" role="img" aria-labelledby="tb">
+      <title id="tb">Option B: an old project reopens with all solids changed to the new default</title>
+      <rect x="0" y="0" width="400" height="190" rx="8" fill="#000"/>
+      <rect x="20" y="40" width="360" height="110" fill="#808080" opacity=".95"/>
+      <text x="20" y="28" fill="#9aa3b2" font-size="14">Old project, reopened after R3</text>
+      <text x="30" y="100" fill="#e8ebf1" font-size="13">all three solids now e.g. grey, full-frame,</text>
+      <text x="30" y="118" fill="#e8ebf1" font-size="13">stacked on top of each other</text>
+      <text x="20" y="170" fill="#e5a54b" font-size="13">Looks different from what was saved</text>
+    </svg>
+    <ul>
+      <li>Old solids are switched to whatever default new solids get (for example one neutral colour, sized to fill the composition).</li>
+      <li>Old projects look different, and earlier exports can no longer be reproduced.</li>
+      <li>Slightly simpler format change, but you would have to recolour and resize old solids by hand.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>4 · What each option means in practice</h2>
+<div class="card">
+<table>
+  <thead><tr><th></th><th>Option A — keep today's look</th><th>Option B — new defaults</th></tr></thead>
+  <tbody>
+    <tr><td>Old projects when reopened</td><td>Look exactly the same</td><td>Solids change colour and size</td></tr>
+    <tr><td>Earlier exports reproducible</td><td>Yes</td><td>No (for projects with solids)</td></tr>
+    <tr><td>Reference images used by the test suite</td><td>Unchanged</td><td>Must be regenerated and re-reviewed</td></tr>
+    <tr><td>Colour picker and size for solids</td><td>Yes, from R3</td><td>Yes, from R3</td></tr>
+    <tr><td>Reordering recolours layers</td><td>Never again</td><td>Never again</td></tr>
+    <tr><td>Defaults for <em>new</em> solids</td><td colspan="2">Not part of this decision — decided with the R3 UI work and shown to you at R3 sign-off.</td></tr>
+    <tr><td>Extra work</td><td>Small: the upgrade step computes today's colour once per solid</td><td>Slightly less code, more manual work for anyone with old projects</td></tr>
+    <tr><td>Can be undone</td><td>Yes — every solid is still freely editable</td><td>Only by recolouring by hand</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>5 · How to answer</h2>
+<div class="card">
+  <p>Reply with <strong>“D9: A”</strong> (keep today's look — recommended) or <strong>“D9: B”</strong> (use new defaults).</p>
+  <p class="small">Nothing is changed until stage R3. The decision is recorded in <code>MotionForge - Audit and Renovation Plan.md</code> (§15, D9; change C14; task R3.3).
+  Colours in this page are the exact sRGB values the current code computes for list positions 1–3: <code>#b94646</code>, <code>#b9a046</code>, <code>#78b946</code>.
+  Option B's grey full-frame solid is an illustration of “a new default”, not a decided value.</p>
+</div>
+
+</main>
+</body>
+</html>

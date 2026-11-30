@@ -35,5 +35,5 @@ console.log('graph header:', sub.split('\n').slice(0,3).join(' | '));
 await seek(30);
 await p.waitForTimeout(400);
 console.log('X@30:', await xIn.inputValue(), 'Y@30:', await yIn.inputValue());
-await p.screenshot({ path:'/home/user/graph-proof.png' });
+await p.screenshot({ path:'tmp/probes/graph-proof.png' });
 await b.close();

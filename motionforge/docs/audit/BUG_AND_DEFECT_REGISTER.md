@@ -1,3 +1,5 @@
+> **Historical record (renovation R1, 2026-11-30).** This document is retained for traceability. Current scope, priorities and status are governed by [`MotionForge - Audit and Renovation Plan.md`](../../../MotionForge%20-%20Audit%20and%20Renovation%20Plan.md) (ADR-0013). Where they disagree, the plan wins.
+
 > **Stage 12 current status — 2026-11-04:** This document retains historical findings/decisions, not current release acceptance. Read `STAGE12_REQUIREMENTS_IMPLEMENTED_VS_REQUESTED.md` and `STAGE12_ALL_KNOWN_PROBLEMS_AND_FIXES.md` first. ADR-0009 resolves WebGPU-required/no-fallback; ADR-0010 records tested browser scope and video-layer release deferral. Stage 12 remains incomplete.
 
 > **Stage 12 update, 2026-11-04:** See `../stage12/STAGE12_IMPLEMENTATION_REPORT.md` for S12-01…S12-05 fixes, S12-V1 unresolved browser timeout, and the current evidence. Final unit/type/boundary/build verification: 1479 tests / 85 files. Full browser run: 160 passed / 1 timeout; focused rerun: 4 passed. GPU: 85 actual passes + 6 expected H12 failures. Historical figures below are not current verification.

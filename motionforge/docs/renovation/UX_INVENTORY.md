@@ -1,0 +1,65 @@
+# R1 UX inventory and screenshot baseline
+
+**Captured:** 2026-11-30, renovation stage R1 (no product behaviour changed).
+**Purpose:** the visual and structural reference that every later stage (R2–R8) is compared against.
+**Capture command** (rerun to refresh; it is a capture tool, skipped in the normal e2e run):
+
+```sh
+cd motionforge
+MF_CAPTURE_EVIDENCE=1 corepack pnpm exec playwright test --config playwright.config.ts ux-baseline.spec.ts
+```
+
+**Environment:** Playwright 1.49.1 with Chromium 131 headless on Linux, WebGPU on SwiftShader. Fonts and
+anti-aliasing differ from a desktop browser, so compare *layout and content*, not pixels.
+
+## Screenshot index
+
+All files are in [`docs/evidence/renovation/r1-ux/`](../evidence/renovation/r1-ux/). Spec:
+[`tests/e2e/ux-baseline.spec.ts`](../../tests/e2e/ux-baseline.spec.ts). 32 JPEGs, about 2.9 MB.
+
+| State | Dark | Light |
+|---|---|---|
+| First run (1600×1000) | `dark-1600x1000-first-run.jpg` | `light-1600x1000-first-run.jpg` |
+| Sample project, each rail panel, at 1600×1000 | `dark-1600x1000-{project,media,layers,appearance,export}.jpg` | `light-1600x1000-…` |
+| Same at 1280×800 | `dark-1280x800-…` | `light-1280x800-…` |
+| Same at 1024×768 | `dark-1024x768-…` | `light-1024x768-…` |
+
+The earlier Correction Stage 2 captures (`docs/evidence/correction-stage-2/`, 900–1600 px, inspector per layer kind)
+are still valid as history. The spec that makes them now writes to `test-results/` unless `MF_CAPTURE_EVIDENCE=1` is set.
+
+## Structure (as of R1)
+
+| Region | Contents | Source |
+|---|---|---|
+| Top bar | Brand; File / Edit / View / Help menus; project name and format; save state; new, open, save, theme | `features/workspace/TopBar.tsx` |
+| Tool rail | Project, Media, Layers, Appearance, Export (switches the left dock) | `features/workspace/ToolRail.tsx` |
+| Left dock | The rail's panel: Project, Media, Layers (add-layer menu, rows with visibility toggle), Appearance (theme, capability table), Export | `features/workspace/*Panel.tsx` |
+| Centre | Viewport: zoom −/+, fit, select / move / scale / rotate tools, artboard, status caption (backend, frame, compile time) | `features/workspace/Viewport.tsx` |
+| Right dock | Inspector with Selection / Project tabs; selection-aware sections for transform, shape, effects, masks, text, particles, 3D, depth placement, audio | `features/workspace/InspectorShell.tsx` and panels |
+| Bottom dock | Transport and timeline (rows only for keyed properties), with the curve graph or the node graph beneath | `features/timeline/`, `features/graph/` |
+| Status bar | Status message, dirty flag, storage, frame, zoom, theme | `features/workspace/StatusBar.tsx` |
+
+## Known UX issues at baseline
+
+Earlier audit issues: [`docs/audit/UI_UX_STRUCTURE_AND_PROBLEMS.md`](../audit/UI_UX_STRUCTURE_AND_PROBLEMS.md) (historical,
+with Correction Stage 2 resolutions). Below are the issues that matter for the renovation, each mapped to the stage that owns it.
+"Seen in" names a baseline screenshot where the issue is visible.
+
+| # | Issue | Status | Seen in / evidence | Stage |
+|---|---|---|---|---|
+| UX-01 | Only solids can be clicked or dragged in the viewport. Shape, text, particle, graph and 3D layers can't be picked (BUG-02) | Confirmed: `journeys.spec.ts` J1 `test.fail` | — | R2 |
+| UX-02 | Layer content is positioned from its top-left corner (there is no 2D anchor, GAP-02). In the sample project the card and title sit right of and below the centre, even though they are placed at the composition centre | Confirmed visually | `dark-1600x1000-layers.jpg` | R3 |
+| UX-03 | No delete, duplicate, reorder, rename, lock or parenting for layers (GAP-01) | Confirmed: `journeys.spec.ts` J1 `test.fail` | `*-layers.jpg` (row has only a visibility toggle) | R3 |
+| UX-04 | Timeline rows exist only for properties that already have keys. There is no stopwatch or add-key affordance in the timeline (GAP-04) | Confirmed in code (`TimelineEditor.tsx`) | — | R4 |
+| UX-05 | The zoomed-in timeline can't scroll horizontally (BUG-06), and the visible range goes stale on resize (BUG-07) | Confirmed in code | — | R2 |
+| UX-06 | At 1024×768 the bottom dock shows about 1½ timeline rows, because the curve graph takes most of the height. The export panel's size field is clipped | Confirmed visually | `light-1024x768-export.jpg` | R4 / R8 |
+| UX-07 | The "Sample project opened" toast covers the lower-right of the viewport until it is dismissed | Confirmed visually | `*-1600x1000-*.jpg`, `*-1024x768-*.jpg` | R8 |
+| UX-08 | Shortcut labels render with a stray "+" (for example "⌘⇧+Z"), because `formatChord` replaces only the first match (BUG-08) | Confirmed in code | — | R2 |
+| UX-09 | Export is limited to WebM and one download per sequence frame. There is no MP4, ZIP, range or presets (GAP-09) | Confirmed | `*-export.jpg` | R7 |
+| UX-10 | Transport and viewport-tool icons show as small outlined boxes in these headless captures. The icons are inline SVG (`lib/icons.tsx`), so this may be a headless-rendering artefact | **Suspected**. Check in a desktop browser before changing anything | `dark-1600x1000-layers.jpg` (transport row) | R8 (verify early) |
+| UX-11 | The inspector shows "Composition" twice when nothing is selected (a target chip and a section header) | Confirmed visually | `*-layers.jpg` | R8 |
+
+## How later stages use this
+
+- Each stage that changes UI recaptures with the command above and commits the new JPEGs next to these. The stage report then shows before/after pairs for every panel it touched.
+- An issue in this table closes only when the owning stage's report cites a test or a screenshot showing it fixed.

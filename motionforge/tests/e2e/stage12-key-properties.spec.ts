@@ -1,6 +1,7 @@
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {writeFileSync} from 'node:fs';
+import { evidencePath } from '../support/evidence-path.js';
 test.use({launchOptions:{args:['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-vulkan=swiftshader','--use-angle=swiftshader','--no-sandbox']},viewport:{width:1600,height:1000}});
 test('curve keys and tangent handles can be edited without dragging',async({page})=>{
  await page.goto('/');await page.getByRole('button',{name:'Create a project'}).first().click();
@@ -34,7 +35,7 @@ test('curve keys and tangent handles can be edited without dragging',async({page
  for(const theme of ['dark','light']) {
   await page.evaluate(t => {document.documentElement.dataset['theme']=t;},theme);
   const scan=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
-  writeFileSync(`docs/evidence/stage12/continuation/key-properties-axe-${theme}.json`,JSON.stringify(scan.violations,null,2));
+  writeFileSync(evidencePath(`docs/evidence/stage12/continuation/key-properties-axe-${theme}.json`),JSON.stringify(scan.violations,null,2));
   // SC 2.5.8 Equivalent: do not disable target-size or suppress unrelated findings.
   // Densely timed keys keep their authored positions; the same-page selector is measured
   // and its equivalent selection behaviour is exercised for every flagged key below.

@@ -2,7 +2,7 @@
 Decision, feasibility-gate and prototype rows are reported separately, not sold as shipped requirements.
 This is a reproducible implementer self-audit, not independent release sign-off.
 """
-import collections, csv, hashlib, json, pathlib, re, sys
+import math, collections, csv, hashlib, json, pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parents[1]
 path = root / 'docs/audit/STAGE3_REQUIREMENTS_SNAPSHOT.md'
 text = path.read_text()
@@ -29,7 +29,7 @@ assert set(high) == {r['id'] for r in rows if r['open_high']}
 silent=sum(r['status']=='open' and r['silent_omission']=='true' for r in defects)
 terms={
  'requirements':25*(counts['complete']+.5*counts['partial'])/len(rows),
- 'evidence':25*sum(weights[r['grade']] for r in rows)/len(rows),
+ 'evidence':25*math.fsum(weights[r['grade']] for r in rows)/len(rows),
  'reachability':20*sum(r['ui_reachable'] for r in ui)/len(ui),
  'defect_density':max(0,15-3*len(high)),
  'silent_failure_freedom':max(0,15-7.5*silent),
@@ -42,7 +42,7 @@ visual={
  'degradation':15 if visual_rows['degradation']['verified'] else 0,
  'accessibility':10*max(0,1-sum(r['failures'] for r in visual_rows['contrast'])/10),
 }
-result=dict(method='55 unique A/S/R rows; G/P/OQ/flags excluded from production scoring',source_sha256=hashlib.sha256(text.encode()).hexdigest(),counts=dict(counts),grades=dict(grades),ui_denominator=len(ui),ui_reachable=sum(r['ui_reachable'] for r in ui),open_high=high,functional_terms=terms,functional_total=sum(terms.values()),visual_terms=visual,visual_total=sum(visual.values()),rows=rows,defect_rows=defects,visual_rows=visual_rows)
+result=dict(method='55 unique A/S/R rows; G/P/OQ/flags excluded from production scoring',source_sha256=hashlib.sha256(text.encode()).hexdigest(),counts=dict(counts),grades=dict(grades),ui_denominator=len(ui),ui_reachable=sum(r['ui_reachable'] for r in ui),open_high=high,functional_terms=terms,functional_total=math.fsum(terms.values()),visual_terms=visual,visual_total=math.fsum(visual.values()),rows=rows,defect_rows=defects,visual_rows=visual_rows)
 out=root/'docs/audit/CORRECTION_STAGE_3_SCORECARD.json'
 encoded=json.dumps(result,indent=2,ensure_ascii=False)+'\n'
 if '--check' in sys.argv:

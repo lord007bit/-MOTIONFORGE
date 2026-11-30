@@ -8,6 +8,10 @@ import { bootstrap, type BootContext } from './app/bootstrap.js';
 import { APP_CONFIG } from './app/config.js';
 import { applyTheme, createThemePort, resolveInitialTheme, type ThemeName } from './platform/theme.js';
 import { ErrorBoundary } from './app/ErrorBoundary.js';
+import { initProfiling } from './platform/profiling.js';
+
+// Opt-in instrumentation (R1.7). A no-op unless `?mfprofile=1` or localStorage `mf.profile=1`.
+initProfiling();
 
 type BootState =
   | { readonly phase: 'booting' }

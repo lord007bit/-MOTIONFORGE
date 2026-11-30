@@ -1,3 +1,5 @@
+> **Historical record (renovation R1, 2026-11-30).** This document is retained for traceability. Current scope, priorities and status are governed by [`MotionForge - Audit and Renovation Plan.md`](../../../MotionForge%20-%20Audit%20and%20Renovation%20Plan.md) (ADR-0013). Where they disagree, the plan wins.
+
 # Stage 12 accessibility review — tested scope and limits
 
 This is an implementer accessibility review, not an independent WCAG certification. It combines real Chromium axe scans, keyboard-driven browser scenarios, contrast/geometry measurements, and source review. No simulated screen reader or physical assistive-technology session is claimed.

@@ -145,7 +145,11 @@ export interface MaskOp {
 export interface ImageOp {
   readonly kind: 'image';
   readonly assetId: string;
-  /** SHA-256 of the pixels, so an unchanged image is not re-uploaded. */
+  /**
+   * Content key for upload deduplication. NOTE: currently a *sampled* FNV-1a
+   * (`imageContentHash` in `compile.ts`), not a cryptographic hash of every byte;
+   * see BUG-03 in "MotionForge - Audit and Renovation Plan.md" (fix scheduled in R2).
+   */
   readonly contentHash: string;
   readonly width: number;
   readonly height: number;

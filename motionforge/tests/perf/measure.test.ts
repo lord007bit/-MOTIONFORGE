@@ -157,7 +157,11 @@ const report = {
   results,
 };
 
-writeFileSync(new URL('./perf-report.json', import.meta.url), `${JSON.stringify(report, null, 2)}\n`);
+// R1.3: tracked paths are written only with MF_CAPTURE_EVIDENCE=1; otherwise the report goes to test-results/.
+const CAPTURE = process.env['MF_CAPTURE_EVIDENCE'] === '1';
+const SCRATCH = new URL('../../test-results/perf/legacy/', import.meta.url);
+mkdirSync(SCRATCH, { recursive: true });
+writeFileSync(new URL(CAPTURE ? './perf-report.json' : 'perf-report.json', CAPTURE ? import.meta.url : SCRATCH), `${JSON.stringify(report, null, 2)}\n`);
 console.log(JSON.stringify(report, null, 2));
 
 describe('performance measurements', () => {
@@ -183,8 +187,9 @@ describe('performance measurements', () => {
       },
       results,
     };
-    mkdirSync(new URL('../../docs/evidence/perf/', import.meta.url), { recursive: true });
-    writeFileSync(new URL('../../docs/evidence/perf/perf-report.json', import.meta.url), `${JSON.stringify(report, null, 2)}\n`);
+    const target = CAPTURE ? new URL('../../docs/evidence/perf/', import.meta.url) : SCRATCH;
+    mkdirSync(target, { recursive: true });
+    writeFileSync(new URL(CAPTURE ? 'perf-report.json' : 'perf-report-evidence.json', target), `${JSON.stringify(report, null, 2)}\n`);
     // The suite asserts the shape of the measurement, not the machine's speed:
     // a threshold on wall time would fail on a loaded CI box and teach nothing.
     expect(Object.keys(results)).toContain('evaluation');

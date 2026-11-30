@@ -1,3 +1,5 @@
+> **Historical record (renovation R1, 2026-11-30).** This document is retained for traceability. Current scope, priorities and status are governed by [`MotionForge - Audit and Renovation Plan.md`](../../../MotionForge%20-%20Audit%20and%20Renovation%20Plan.md) (ADR-0013). Where they disagree, the plan wins.
+
 # CORRECTION STAGE 1 — Requirements Compliance, Product Reality & Implementation Alignment
 
 **Final report.** What was wrong, what was fixed, what was not, and exactly where Stage 12 stands.
