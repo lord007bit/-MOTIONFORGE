@@ -48,13 +48,13 @@ real pinned Playwright Chromium (`playwright install --with-deps chromium`).
 | New unit tests | `tests/unit/profiling.test.ts`, `tests/unit/evidence-path.test.ts` | **7 / 7 passed**. Not part of the counts above; added afterwards | <1 s |
 | Build | via the e2e web server | **pass**. `index` chunk 744.02 kB / 236.47 kB gzip (+1.15 kB: the opt-in profiling module). Other chunks unchanged | ~9 s |
 | GPU suite | `corepack pnpm run test:gpu` | **91 passed**: 85 passing tests plus the 6 deliberate H-12 `test.fail` particle-parity experiments (same as the Stage 12 entry record). Tree unchanged afterwards | 4 m 10 s |
-| E2E | `corepack pnpm run test:e2e` | **POST_E2E_RESULT** | POST_E2E_DURATION |
+| E2E | `corepack pnpm run test:e2e` | **184 passed, 1 failed, 16 skipped / 201**. Passed = the same 181 as the baseline plus 3 from `journeys.spec.ts`. Failed = the same environment failure. Skipped = 8 journey `fixme` stubs and 8 UX-capture tests (these run only with `MF_CAPTURE_EVIDENCE=1`). **`git status` was clean afterwards** | 15 m 19 s (15:24–15:39 UTC) |
 | Golden journeys | `tests/e2e/journeys.spec.ts` | **3 passed** (1 real + 2 expected failures, each confirmed to fail at its intended assertion), 8 `fixme` | 44 s |
 | Profiling harness | `corepack pnpm run perf:profile` | **6 / 6 scenes** produced CPU and browser JSON reports. Results: [`PROFILING.md`](PROFILING.md) | 4 m 30 s |
 | UX baseline capture | `MF_CAPTURE_EVIDENCE=1 … ux-baseline.spec.ts` | **8 / 8**, 32 screenshots. Index: [`UX_INVENTORY.md`](UX_INVENTORY.md) | 47 s |
 | Scorecards | `python3 tools/recompute_stage{3,12}_scorecard.py --check` | **pass** (both) | <1 s |
 | Doc links | `node tools/check-links.mjs` | **pass** on current docs; `--all` reports 0 broken links across all Markdown | <1 s |
-| Fresh clone | `git clone` → frozen install → typecheck → build | CLEAN_CLONE_RESULT | — |
+| Fresh clone | `git clone` → frozen install → typecheck → build | **pass**. Cloned commit `27d18fc` to `/tmp/clean`; frozen install, typecheck, lint:layers, build and link check all pass. The pnpm store was warm, so this proves the lockfile is consistent, not that downloads work | — |
 
 ## 3. Failures and their disposition
 
