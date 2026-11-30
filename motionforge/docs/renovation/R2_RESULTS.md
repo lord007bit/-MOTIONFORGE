@@ -34,6 +34,7 @@ fail.
 | BUG-17 *(new)* | Zero-width kinetic text dropped with no reason | reason added | `unit/evaluator-drop-paths-text-3d` | 4/4 | failed before the fix |
 | BUG-18 *(new)* | Every WebM export had shifted colours (BT.601 conversion read as BT.709) | export converts to BT.709 limited-range I420 and tags it | `unit/video-colour-convert`; e2e J3 WebM | 4/4; pass | BT.601 coefficients → 2 failed; e2e failed twice before the fix ("verification-failed … 13.67/255") |
 | BUG-19 *(new)* | The first text layer in a session had no outline and couldn't be clicked until the playhead moved (the hit-test evaluation ignored `fontVersion`) | `fontVersion` added to the viewport hit-test evaluation's dependencies | e2e J1 "a new text layer is outlined and clickable without moving the playhead"; J1 click tests now stay on frame 0 except for particles | pass | dependency removed → 2 failed (J1 BUG-19, J1 Text click) |
+| UX *(found with BUG-19)* | The selection label followed the UI theme although it is drawn over composition pixels: in light theme it measured 3.6:1 at 11 px, and its halo shrank with zoom | fixed label colours on a dark halo of 3 screen px (`Viewport.module.css`, `SelectionOverlay.tsx`). `contrast.spec` now measures SVG text by its `fill`, its on-screen size and its halo; it had been reading `color` and viewBox-unit sizes | e2e `contrast.spec` | pass (22/22 with `selection.spec`) | old CSS → failed ("Title" 3.6:1, need 4.5) |
 | R2.2 | A graph layer's transform did not place its output | schema v4 + migration (ADR-0014) | `unit/graph-layer-migration`; `unit/schema-fixtures` (v1/v2/v3) | 37/37; 10/10 | migration reset removed → 4 failed |
 | UX | Skip reasons worded differently in banner, queue and inspector | `features/workspace/skip-presentation.ts` | `unit/skip-presentation` | 5/5 | empty-reason filter removed → 2 failed |
 
@@ -59,7 +60,7 @@ BUG-02 was removed. The only `test.fail` left in the journeys is GAP-01 (layer d
 | Typecheck (`tsc -p tsconfig.check.json`) | clean |
 | `lint:layers` | 0 violations (271 modules, 522 dependencies) |
 | Unit and integration (Node 20.20.2) | **1622/1622** (107 files) |
-| E2E (Chromium 131, SwiftShader) | **194 passed, 1 failed, 16 skipped** (211, 15.1 min). The failure is `remediation-recording` (local ffmpeg; passes in CI). Three J1 tests were added or changed after that run: keyboard selection, BUG-19, and the click tests staying on frame 0. The whole J1 describe was re-run afterwards: 11 passed, 1 skipped |
+| E2E (Chromium 131, SwiftShader) | **196 passed, 1 failed, 19 skipped** (216, 14.6 min, final code). The failure is `remediation-recording` (local ffmpeg; passes in CI). The 3 extra skips are the R2 capture specs, which run only with `MF_CAPTURE_EVIDENCE=1`. CI result: see the stage report message |
 | GPU suite (`test:gpu`) | **92/92** (R1: 91; +1 texture invalidation) |
 | `check-links` | 19 files, 0 broken |
 | Perf profile | 7/7, see below |

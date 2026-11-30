@@ -92,21 +92,28 @@
   vector-effect: non-scaling-stroke;
   stroke-dasharray: 3 3;
 }
+/*
+ * The selection label is drawn *over composition pixels*, not over app chrome, so its colours do
+ * not follow the UI theme. The composition can be any colour; what keeps the label readable is the
+ * fixed dark halo (`paint-order: stroke`). Its width is set inline as 3 / zoom so it stays 3 screen
+ * px, the same way the font size is. With themed colours, the light theme drew a mid-grey kind on
+ * a light halo of about 1 screen px over the default near-black composition (found in R2 by
+ * contrast.spec once text layers were outlined on frame 0, BUG-19).
+ */
 .selectionLabel {
-  fill: var(--mf-accent);
+  fill: #4b8ef0; /* --mf-accent (dark); 5.9:1 on the halo */
   font-family: var(--mf-font-mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   paint-order: stroke;
-  stroke: var(--mf-viewport-surround);
-  stroke-width: 3px;
+  stroke: #0d0d0f;
+  stroke-linejoin: round;
 }
 
-/* The kind suffix (" · Text") is secondary to the name. */
+/* The kind suffix (" · Text") is secondary to the name: quieter, still 11:1 on the halo. */
 .selectionKind {
-  fill: var(--mf-text-secondary, currentColor);
-  opacity: 0.85;
+  fill: #c9ccd3;
 }
 
 /* --- transform gizmo ------------------------------------------------- */

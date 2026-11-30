@@ -79,8 +79,9 @@ export function SelectionOverlay({ bounds, width, height, label, zoom, kind = nu
           // A `font-size` in the CSS class would be interpreted as *user units*
           // and scaled by the viewBox — at 33% zoom an 11px label would render
           // at 3.6px. An inline style overrides the class, and dividing by the
-          // zoom cancels the viewBox scale so the label is 11 screen px always.
-          style={{ fontSize: `${String(11 / safeZoom)}px` }}
+          // zoom cancels the viewBox scale so the label is 11 screen px always. The halo
+          // stroke has the same problem and the same fix: 3 screen px at any zoom.
+          style={{ fontSize: `${String(11 / safeZoom)}px`, strokeWidth: `${String(3 / safeZoom)}px` }}
         >
           {label}
           {kind ? <tspan className={styles['selectionKind']}>{` · ${kind}`}</tspan> : null}

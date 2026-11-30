@@ -112,13 +112,26 @@ async function measureContrast(page: Page): Promise<{ checked: number; failures:
       const rect = (element as HTMLElement).getBoundingClientRect();
       if (rect.width < 1 || rect.height < 1) continue;
 
-      const fontSize = parseFloat(style.fontSize);
+      /*
+       * SVG text is measured as it is painted (R2). Its colour is `fill`, not `color`, and its
+       * `font-size` is in viewBox units, so the on-screen size is that times the screen CTM
+       * scale. An opaque halo drawn under the glyphs (`paint-order: stroke`) is the background
+       * the glyphs are read against, whatever the composition shows behind it. Before this, the
+       * selection label measured as the theme's text colour at 33 px, which was neither its
+       * colour nor its size.
+       */
+      const svgText = element instanceof SVGTextContentElement ? element : null;
+      const scale = svgText ? Math.hypot(svgText.getScreenCTM()?.a ?? 1, svgText.getScreenCTM()?.b ?? 0) : 1;
+      const fontSize = parseFloat(style.fontSize) * scale;
       if (fontSize < 10) continue;
 
       checked += 1;
 
-      const foreground = parse(style.color);
-      const background = opaqueBackground(element);
+      const halo = svgText && style.paintOrder.startsWith('stroke') && style.stroke.startsWith('rgb') && parseFloat(style.strokeWidth) * scale >= 2
+        ? parse(style.stroke)
+        : null;
+      const foreground = parse(svgText ? style.fill : style.color);
+      const background = halo ?? opaqueBackground(element);
       const [high, low] = [luminance(foreground), luminance(background)].sort((a, b) => b - a) as [number, number];
       const ratio = (high + 0.05) / (low + 0.05);
       const large = fontSize >= 24 || (fontSize >= 14 * 96 / 72 && Number(style.fontWeight) >= 700);
@@ -127,11 +140,11 @@ async function measureContrast(page: Page): Promise<{ checked: number; failures:
       if (ratio < need) {
         failures.push({
           text: ownText.slice(0, 40),
-          foreground: style.color,
+          foreground: svgText ? style.fill : style.color,
           background: `rgb(${background.join(',')})`,
           ratio: Number(ratio.toFixed(2)),
           need,
-          fontSize,
+          fontSize: Number(fontSize.toFixed(1)),
         });
       }
     }
