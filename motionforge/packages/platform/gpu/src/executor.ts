@@ -634,7 +634,12 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
       if (hasFullscreen) {
         for (const pass of plan.passes) {
           if (pass.kind === 'mask' || pass.kind === 'effect' || pass.kind === 'composite' || pass.kind === 'copy') {
-            const ids = pass.kind === 'composite' ? [pass.destination, pass.source, pass.backdrop] : [pass.target, pass.source];
+            const ids =
+              pass.kind === 'composite'
+                ? [pass.destination, pass.source, pass.backdrop]
+                : pass.kind === 'effect' && pass.mixSource !== undefined
+                  ? [pass.target, pass.source, pass.mixSource]
+                  : [pass.target, pass.source];
             for (const id of ids) {
               if (!id || id === presentableId) continue;
               const desc = descOf(id);
@@ -1101,9 +1106,13 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
               // than "close for a large enough length".
               const count = directionalBlurSamples(length);
               const rad = (angleDeg * Math.PI) / 180;
-              const stepLen = count > 1 ? length / (count - 1) : 0;
+              // The reference's step: `length / max(1, samples - 1)`; offsets are `k·step − length/2`.
+              const stepLen = length / Math.max(1, count - 1);
               uniformData.set(
-                packFloats([Math.cos(rad) * stepLen, Math.sin(rad) * stepLen, 0, 0, count, 0, 0, 0], BLUR_STRUCT_BYTES),
+                packFloats(
+                  [Math.cos(rad), Math.sin(rad), stepLen, length / 2, count, clamp01(effectPass.effect.opacity), 0, 0],
+                  BLUR_STRUCT_BYTES,
+                ),
                 base,
               );
               slot += 1;
@@ -1149,7 +1158,7 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
                   tint.b,
                   tint.a,
                   count,
-                  0,
+                  clamp01(effectPass.effect.opacity),
                   0,
                   0,
                 ],
@@ -1187,8 +1196,17 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
             // Integer texel steps: the shader walks whole pixels, and a float step
             // would be truncated anyway — stating it as an integer here keeps the
             // CPU and GPU sample positions identical by construction.
+            /**
+             * The effect mix runs on the pass that names a `mixSource` — the last pass of the
+             * blur, which the compiler routes away from the effect's input when opacity < 1 so
+             * the input survives to be mixed (BUG-33). Every other pass writes the plain blur.
+             */
+            const mixSource = effectPass.mixSource;
+            const mixView = mixSource === undefined ? srcView : viewOf(mixSource);
+            if (!mixView) return { ok: false, stats: lastStats, message: `Effect pass "${pass.id}" has a missing mix source.` };
+            const mixOpacity = mixSource === undefined ? 1 : clamp01(effectPass.effect.opacity);
             uniformData.set(
-              packFloats([horizontal ? 1 : 0, horizontal ? 0 : 1, (kernel.length - 1) / 2, 0, kernel.length, 0, 0, 0], BLUR_STRUCT_BYTES),
+              packFloats([horizontal ? 1 : 0, horizontal ? 0 : 1, (kernel.length - 1) / 2, 0, kernel.length, mixOpacity, 0, 0], BLUR_STRUCT_BYTES),
               base,
             );
             slot += 1;
@@ -1201,6 +1219,7 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
                 { binding: 0, resource: srcView },
                 { binding: 1, resource: { buffer: uniforms, offset: base * 4, size: BLUR_STRUCT_BYTES } },
                 { binding: 2, resource: { buffer: storeBuf, offset: 0, size: floats.byteLength } },
+                { binding: 3, resource: mixView },
               ],
             });
             runFullscreen(pass.id, blurSet.blur, dstView, bindGroup, 'load', { r: 0, g: 0, b: 0, a: 0 });

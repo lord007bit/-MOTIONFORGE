@@ -603,10 +603,35 @@ export function compileFrame(frame: EvaluatedFrame, options: CompileOptions = {}
         if (!(radius > 0)) continue;
         const kernel = gaussianKernel(radius / 3, COMPOSITION_LIMITS.maxBlurRadius);
         if (kernel.length === 1) continue;
+        const blurOp = { ...op, params: { ...op.params, sigma: radius / 3 } };
+        if (op.opacity < 1) {
+          /**
+           * Partial opacity (BUG-33): the result is `mix(input, blurred, opacity)`, and the
+           * ping-pong would overwrite the input with the vertical pass. The horizontal pass
+           * therefore writes a scratch target, and the vertical pass writes the spare while
+           * reading the input — still in `current` — as its mix source.
+           */
+          const scratch = newTarget();
+          const hId = `fx-${String(passSeq)}`;
+          passSeq += 1;
+          pushPass({ kind: 'effect', id: hId, source: current, target: scratch, effect: blurOp, axis: 'horizontal', kernel }, currentDeps);
+          const vId = `fx-${String(passSeq)}`;
+          passSeq += 1;
+          pushPass(
+            { kind: 'effect', id: vId, source: scratch, target: other, effect: blurOp, axis: 'vertical', kernel, mixSource: current },
+            [...currentDeps, hId],
+          );
+          dropTarget();
+          currentDeps = [...currentDeps, hId, vId];
+          const swap = current;
+          current = other;
+          other = swap;
+          continue;
+        }
         for (const axis of ['horizontal', 'vertical'] as const) {
           const id = `fx-${String(passSeq)}`;
           passSeq += 1;
-          const pass: EffectPass = { kind: 'effect', id, source: current, target: other, effect: { ...op, params: { ...op.params, sigma: radius / 3 } }, axis, kernel };
+          const pass: EffectPass = { kind: 'effect', id, source: current, target: other, effect: blurOp, axis, kernel };
           pushPass(pass, currentDeps);
           currentDeps = [...currentDeps, id];
           const swap = current;

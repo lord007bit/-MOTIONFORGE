@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+type Report = Awaited<ReturnType<NonNullable<Window['__refCompare']>['run']>>;
+
 /**
  * GPU ↔ independent reference comparison.
  *
@@ -32,8 +34,21 @@ const run = async (page: Page) => {
 };
 
 test.describe('GPU output against the independent CPU reference', () => {
-  test('every comparison case agrees within tolerance', async ({ page }) => {
-    const report = await run(page);
+  /**
+   * One run, shared. Every test below reads the same report; only the repeatability test runs the
+   * suite again. Before R5 each test ran the whole suite itself, which was affordable at ~30 cases
+   * and is not at ~45 on SwiftShader.
+   */
+  let shared: Report;
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(180_000);
+    const page = await browser.newPage();
+    shared = await run(page);
+    await page.close();
+  });
+
+  test('every comparison case agrees within tolerance', () => {
+    const report = shared;
     expect(report.cases.length).toBeGreaterThanOrEqual(3);
     for (const c of report.cases) {
       expect(
@@ -45,8 +60,8 @@ test.describe('GPU output against the independent CPU reference', () => {
     expect(report.ok).toBe(true);
   });
 
-  test('the background clear colour matches exactly', async ({ page }) => {
-    const report = await run(page);
+  test('the background clear colour matches exactly', () => {
+    const report = shared;
     const empty = report.cases.find((c) => c.name.includes('empty'));
     expect(empty).toBeDefined();
     // A clear write bypasses the shader, so there is no legitimate reason for
@@ -55,8 +70,8 @@ test.describe('GPU output against the independent CPU reference', () => {
     expect(empty!.differingPixels).toBe(0);
   });
 
-  test('geometry agrees exactly, not merely within tolerance', async ({ page }) => {
-    const report = await run(page);
+  test('geometry agrees exactly, not merely within tolerance', () => {
+    const report = shared;
     // Shapes are covered by the analytic coverage pass, which evaluates the same
     // equations the reference does, so a shape case must match byte for byte.
     const geometryCases = report.cases.filter(
@@ -74,8 +89,8 @@ test.describe('GPU output against the independent CPU reference', () => {
     }
   });
 
-  test('every case is exact except a declared float-precision floor', async ({ page }) => {
-    const report = await run(page);
+  test('every case is exact except a declared float-precision floor', () => {
+    const report = shared;
     // The GPU accumulates in float32 and the reference in float64. WGSL has no
     // float64, so a 17-tap separable blur can differ by one byte in the last
     // mantissa bits. That is declared per case, and the declaration is checked
@@ -98,29 +113,45 @@ test.describe('GPU output against the independent CPU reference', () => {
     expect(report.cases.some((c) => c.precisionBound), 'the blur case should declare its floor').toBe(true);
   });
 
-  test('alpha compositing agrees exactly', async ({ page }) => {
-    const report = await run(page);
+  test('alpha compositing agrees exactly', () => {
+    const report = shared;
     const three = report.cases.find((c) => c.name.includes('alpha'));
     expect(three).toBeDefined();
     expect(three!.maxChannelDelta).toBe(0);
   });
 
-  test('records the reference renderer version for provenance', async ({ page }) => {
-    const report = await run(page);
+  test('records the reference renderer version for provenance', () => {
+    const report = shared;
     // A golden result is meaningless without the oracle version that produced
     // it: a change to the reference changes what "correct" means.
     expect(report.rendererVersion).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  test('reports the backend it ran on, so results are not silently portable', async ({ page }) => {
-    const report = await run(page);
+  test('reports the backend it ran on, so results are not silently portable', () => {
+    const report = shared;
     expect(report.vendor).not.toBe('');
     // This workspace has no hardware GPU; the value documents that fact.
     expect(typeof report.vendor).toBe('string');
   });
 
+  test('every effect is compared at full and partial effect opacity (R5: BUG-33, BUG-34)', () => {
+    const effectCases = shared.cases.filter((c) => c.name.startsWith('effect:'));
+    const types = ['brightness-contrast', 'hue-saturation', 'levels', 'gaussian-blur', 'directional-blur', 'drop-shadow'];
+    for (const type of types) {
+      const partial = effectCases.find((c) => c.name === `effect: ${type} at 50% effect opacity`);
+      expect(partial, `${type} has a partial-opacity case`).toBeDefined();
+      // The mix is exact arithmetic on both sides; only the blur family may carry its declared floor.
+      expect(partial!.maxChannelDelta, `${type} at 50% effect opacity`).toBeLessThanOrEqual(partial!.precisionBound ? 1 : 0);
+    }
+    for (const name of ['effect: directional blur', 'effect: directional blur on exact half-pixel offsets', 'effect: drop shadow']) {
+      const c = effectCases.find((x) => x.name === name);
+      expect(c, name).toBeDefined();
+      expect(c!.maxChannelDelta, name).toBeLessThanOrEqual(c!.precisionBound ? 1 : 0);
+    }
+  });
+
   test('the comparison is repeatable', async ({ page }) => {
-    const a = await run(page);
+    const a = shared;
     const b = await run(page);
     // Same input, same backend, same oracle version: identical measurements.
     expect(a.globalMaxDelta).toBe(b.globalMaxDelta);

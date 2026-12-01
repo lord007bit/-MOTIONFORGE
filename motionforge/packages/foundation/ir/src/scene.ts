@@ -22,7 +22,7 @@
  * test that reads `frame.nodes` is still correct, because a v2 frame produced
  * from a v2 document still lists its drawable nodes there.
  */
-import { pixelContentKey } from './content-key.js';
+import { hashFloats, hashString64, pixelContentKey } from './content-key.js';
 import type { LinearRgba } from './color.js';
 import type { Mat3, Rect } from './geometry.js';
 
@@ -657,13 +657,8 @@ export function frameSignature(f: EvaluatedFrame): string {
   for (const n of f.nodes) {
     parts.push(signatureOfNode(n));
   }
-  let h = 2166136261;
-  const s = parts.join('|');
-  for (let i = 0; i < s.length; i += 1) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(16).padStart(8, '0');
+  // 64 bits, not 32 (BUG-13): see `hashString64` for the collision that was found.
+  return hashString64(parts.join('|'));
 }
 
 const fmt = (v: number): string => v.toFixed(5);
@@ -701,6 +696,8 @@ export function signatureOfNode(n: RenderNode): string {
     n.kind !== 'solid-rect' &&
     n.kind !== 'shape' &&
     n.kind !== 'image' &&
+    n.kind !== 'text' &&
+    n.kind !== 'particle' &&
     n.kind !== 'group' &&
     n.kind !== 'composition-ref'
   ) {
@@ -762,6 +759,44 @@ export function signatureOfNode(n: RenderNode): string {
       n.colourSpace,
       masks,
       effects,
+    ].join(':');
+  }
+  if (n.kind === 'text') {
+    /**
+     * Text and particles used to fall to the `unknown:<kind>:<id>` branch above (BUG-32), so their
+     * signature was their id: a colour, size, opacity or content edit on a paused frame produced the
+     * same frame signature, and the preview skipped the frame and kept showing the old one.
+     */
+    const clusters = n.clusters
+      .map((c) => {
+        const coords: number[] = [];
+        for (const contour of c.contours) {
+          coords.push(contour.length);
+          for (const pt of contour) coords.push(pt.x, pt.y);
+        }
+        return `${String(c.index)}/${c.text}/${fmtColor(c.color)}/${fmt(c.opacity)}/${hashFloats(Float64Array.from(coords))}`;
+      })
+      .join(';');
+    return [n.id, 'text', fmt(n.opacity), fmtMat(n.transform), n.blend, masks, effects, clusters].join(':');
+  }
+  if (n.kind === 'particle') {
+    const count = n.count;
+    const arrays = [n.x, n.y, n.size, n.rotation, n.opacityPerInstance, n.r, n.g, n.b].map((a) => hashFloats(a, count)).join(',');
+    const trails = n.trails
+      ? `${String(n.trails.length)}/${hashFloats(n.trails.x, n.trails.length * count)}/${hashFloats(n.trails.y, n.trails.length * count)}/${hashFloats(n.trails.fade)}`
+      : '-';
+    return [
+      n.id,
+      'particle',
+      fmt(n.opacity),
+      fmtMat(n.transform),
+      n.blend,
+      masks,
+      effects,
+      `${String(count)}/${String(n.budget)}`,
+      arrays,
+      hashFloats(n.instanceIds, count),
+      trails,
     ].join(':');
   }
   if (n.kind === 'group') {

@@ -690,6 +690,62 @@ async function run(): Promise<CompareReport> {
     },
   );
 
+  /*
+   * R5: the two effects that had no GPU parity case, and every effect family at a partial
+   * effect opacity. Before R5 every effect case above ran at opacity 1, so the effect mix
+   * (`out = mix(input, effected, opacity)`, spec §5.1) was never compared at all.
+   */
+  const rect = { kind: 'rect', x: 50, y: 30, width: 40, height: 30, cornerRadius: 0 } as const;
+  const blurFloor = {
+    note:
+      'Blur-family kernels accumulate in float32 on the GPU and float64 in the reference; after ' +
+      'the output encode the last mantissa bits can flip one byte at the blurred silhouette.',
+  };
+  await compositionCompare(
+    'effect: directional blur',
+    buildShapeProject({ geometry: rect, effects: [{ id: 'e1', type: 'directional-blur', enabled: true, opacity: 1, params: { angleDeg: 30, length: 14 } }] }),
+    6,
+    blurFloor,
+  );
+  await compositionCompare(
+    'effect: drop shadow',
+    buildShapeProject({
+      geometry: rect,
+      effects: [{ id: 'e1', type: 'drop-shadow', enabled: true, opacity: 1, params: { offsetX: 6, offsetY: 5, blur: 4, shadowOpacity: 0.7 }, color: { r: 0, g: 0, b: 0.2, a: 1 } }],
+    }),
+    6,
+    blurFloor,
+  );
+  /*
+   * Length 13 makes the step exactly 1 and every offset `k − 6.5` a half: each sample sits on an
+   * exact .5, where JavaScript's Math.round (the reference) and WGSL's round (half to even)
+   * disagree on every other pixel. BUG-34's rounding half is only observable here.
+   */
+  await compositionCompare(
+    'effect: directional blur on exact half-pixel offsets',
+    buildShapeProject({ geometry: rect, effects: [{ id: 'e1', type: 'directional-blur', enabled: true, opacity: 1, params: { angleDeg: 0, length: 13 } }] }),
+    6,
+    blurFloor,
+  );
+  for (const [type, params] of [
+    ['brightness-contrast', { brightness: 0.3, contrast: 0.2 }],
+    ['hue-saturation', { hueDeg: 120, saturation: 0, lightness: 0 }],
+    ['levels', { inLow: 0, inHigh: 0.5, gamma: 1, outLow: 0, outHigh: 1 }],
+    ['gaussian-blur', { radius: 6 }],
+    ['directional-blur', { angleDeg: 0, length: 14 }],
+    ['drop-shadow', { offsetX: 6, offsetY: 5, blur: 4, shadowOpacity: 0.7 }],
+  ] as const) {
+    await compositionCompare(
+      `effect: ${type} at 50% effect opacity`,
+      buildShapeProject({
+        geometry: rect,
+        effects: [{ id: 'e1', type, enabled: true, opacity: 0.5, params, ...(type === 'drop-shadow' ? { color: { r: 0, g: 0, b: 0.2, a: 1 } } : {}) }],
+      }),
+      6,
+      type === 'gaussian-blur' || type === 'directional-blur' || type === 'drop-shadow' ? blurFloor : undefined,
+    );
+  }
+
   device.destroy();
   void W;
   void H;

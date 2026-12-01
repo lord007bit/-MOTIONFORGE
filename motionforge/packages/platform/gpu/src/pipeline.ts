@@ -424,7 +424,7 @@ export type MaskKernelMode = 'multiply';
 export const EFFECT_WGSL = FULLSCREEN_VERTEX + /* wgsl */ `
 struct EffectParams {
   // x: mode (0 brightness/contrast, 1 hue/saturation, 2 levels)
-  // y: opacity (mix with source); z,w unused
+  // y: effect opacity — the result is mixed with the source by it; z,w unused
   head: vec4f,
   // brightness, contrast, hueDeg, saturation
   a: vec4f,
@@ -506,7 +506,9 @@ fn fs_effect(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
       out = vec3f(outLow) + (vec3f(outHigh) - vec3f(outLow)) * pow(t, vec3f(1.0 / g));
     }
   }
-  return vec4f(out * a, a);
+  // Effect mix (spec §5.1): out = mix(input, effected, opacity), premultiplied, as the reference's
+  // \`mixWithOriginal\` does. Before R5 the opacity was packed into head.y and never read (BUG-33).
+  return mix(texel, vec4f(out * a, a), clamp(p.head.y, 0.0, 1.0));
 }
 `;
 
@@ -523,13 +525,16 @@ export const BLUR_WGSL = FULLSCREEN_VERTEX + /* wgsl */ `
 struct BlurParams {
   // x,y: texel step (1/w,0) or (0,1/h); z: radius; w: unused
   step: vec4f,
-  // x: sample count
+  // x: sample count; y: effect opacity, applied against mixTex (1 on every pass but the last)
   counts: vec4f,
 };
 
 @group(0) @binding(0) var srcTex: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> p : BlurParams;
 @group(0) @binding(2) var<storage, read> weights : array<f32>;
+// The effect's input, for the effect mix (BUG-33). The horizontal pass has already overwritten
+// nothing, but the vertical pass reads the horizontal result, so the input arrives separately.
+@group(0) @binding(3) var mixTex: texture_2d<f32>;
 
 @fragment
 fn fs_blur(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
@@ -546,7 +551,9 @@ fn fs_blur(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
     let clamped = clamp(coord, vec2i(0), dims - vec2i(1));
     acc = acc + textureLoad(srcTex, clamped, 0) * weights[i];
   }
-  return acc;
+  let t = clamp(p.counts.y, 0.0, 1.0);
+  if (t >= 1.0) { return acc; }
+  return mix(textureLoad(mixTex, base, 0), acc, t);
 }
 `;
 
@@ -567,9 +574,9 @@ fn fs_blur(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
  */
 export const DIRECTIONAL_BLUR_WGSL = FULLSCREEN_VERTEX + /* wgsl */ `
 struct DirectionalParams {
-  // x,y: unit direction in pixels per sample step; z,w: unused
+  // x,y: unit direction; z: distance between samples; w: half the length
   dir: vec4f,
-  // x: sample count
+  // x: sample count; y: effect opacity
   counts: vec4f,
 };
 
@@ -579,18 +586,26 @@ struct DirectionalParams {
 @fragment
 fn fs_directional(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
   let dims = vec2i(textureDimensions(srcTex));
-  let base = vec2f(fragCoord.x, fragCoord.y);
+  /**
+   * The pixel's **index**, not its centre (BUG-34). The reference samples \`round(x + dx · offset)\`
+   * with integer \`x\`; starting from \`fragCoord\` (x + 0.5) moved every sample half a pixel along the
+   * direction, and with a non-integer step that lands on the neighbouring texel.
+   */
+  let pixel = vec2i(vec2f(fragCoord.x, fragCoord.y));
+  let base = vec2f(pixel);
   let count = max(1, i32(p.counts.x + 0.5));
   var acc = vec4f(0.0);
   for (var k = 0; k < count; k = k + 1) {
-    // Centred offset, matching the reference: k * step - length / 2.
-    let offset = f32(k) - f32(count - 1) * 0.5;
+    // Centred offset, computed exactly as the reference does: k * step - length / 2.
+    let offset = f32(k) * p.dir.z - p.dir.w;
     let sample = base + p.dir.xy * offset;
-    // Rounded, not interpolated: the reference samples one texel per step.
-    let coord = clamp(vec2i(round(sample)), vec2i(0), dims - vec2i(1));
+    // Math.round, i.e. floor(v + 0.5). WGSL's round() rounds halves to even, which differs on
+    // every exact half (an axis-aligned blur with an integer step hits them constantly).
+    let coord = clamp(vec2i(floor(sample + vec2f(0.5))), vec2i(0), dims - vec2i(1));
     acc = acc + textureLoad(srcTex, coord, 0);
   }
-  return acc / f32(count);
+  let blurred = acc / f32(count);
+  return mix(textureLoad(srcTex, pixel, 0), blurred, clamp(p.counts.y, 0.0, 1.0));
 }
 `;
 
@@ -612,7 +627,7 @@ struct ShadowParams {
   shape: vec4f,
   // rgb: tint (linear premultiplied by nothing — straight), a: unused
   color: vec4f,
-  // x: kernel sample count
+  // x: kernel sample count; y: effect opacity
   counts: vec4f,
 };
 
@@ -657,8 +672,8 @@ fn fs_drop_shadow(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
   let shadowPremul = vec4f(p.color.rgb * shadowAlpha, shadowAlpha);
 
   let src = textureLoad(srcTex, clamp(base, vec2i(0), dims - vec2i(1)), 0);
-  // Source over shadow, both premultiplied.
-  return src + shadowPremul * (1.0 - src.a);
+  // Source over shadow, both premultiplied, then the effect mix with the source (BUG-33).
+  return mix(src, src + shadowPremul * (1.0 - src.a), clamp(p.counts.y, 0.0, 1.0));
 }
 `;
 

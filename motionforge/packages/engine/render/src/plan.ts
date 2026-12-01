@@ -238,6 +238,16 @@ export interface EffectPass {
   readonly axis?: 'horizontal' | 'vertical';
   /** Kernel weights for a separable Gaussian pass, precomputed so the GPU and CPU share them. */
   readonly kernel?: readonly number[];
+  /**
+   * The target holding the **effect's input**, when it is not `source` (R5, BUG-33).
+   *
+   * An effect's result is mixed with its input by `effect.opacity` (spec §5.1). A single-pass
+   * effect reads its input as `source` and mixes in the same shader. The separable blur's second
+   * pass reads the first pass's output instead, so at opacity < 1 the compiler keeps the input in a
+   * target of its own and names it here; the executor mixes against it. Absent: no mix beyond what
+   * the pass's own `source` provides (opacity 1 for a non-final blur pass).
+   */
+  readonly mixSource?: string;
 }
 
 /**
