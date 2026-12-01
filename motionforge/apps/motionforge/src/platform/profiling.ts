@@ -17,7 +17,7 @@
  * | Phase | Where | What it covers |
  * |---|---|---|
  * | `evaluate` | `renderer/PreviewLoop.ts` | `evaluateFrame(doc, frame)` — includes the second evaluation after a 3D render |
- * | `graph` | `renderer/PreviewLoop.ts` | `evaluateGraphPixels` (CPU node-graph execution, cached by signature) |
+ * | `graph` | `renderer/PreviewLoop.ts`, `app/export-runtime.ts` | one graph layer's graph at one frame (`createGraphFrameRenderer`; CPU node-graph execution, cached by plan signature) — nested inside `evaluate` since R5.1 |
  * | `compile` | `renderer/PreviewLoop.ts` | `compileFrame(frame)` → render plan |
  * | `render3d` | `renderer/PreviewLoop.ts` | three.js scene render + readback, request → resolved |
  * | `worker-roundtrip` | `renderer/PreviewLoop.ts` | plan posted to the render worker → `rendered` message for that signature (GPU execute + present, plus queueing) |

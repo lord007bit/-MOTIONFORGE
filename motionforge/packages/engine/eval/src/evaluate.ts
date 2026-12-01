@@ -84,6 +84,32 @@ export interface ImagePixel {
 
 export type ImagePixelSource = ReadonlyMap<string, ImagePixel>;
 
+/**
+ * What the evaluator asks for when it reaches a graph layer (R5.1).
+ *
+ * A graph is shared across layers and its output depends on time and on the host layer's animated
+ * parameters, so one picture per graph id cannot be right. The evaluator therefore asks per layer,
+ * at the layer's own time — which only it knows once nesting and start offsets are applied.
+ */
+export interface GraphFrameRequest {
+  readonly graphId: string;
+  readonly layerId: string;
+  /** The layer's local frame: its composition's frame minus the layer's start offset. */
+  readonly frame: number;
+  /** The same instant in seconds, at the layer's composition's frame rate. */
+  readonly seconds: number;
+  /**
+   * Animated graph parameters at this frame, keyed `<nodeId>.<param>`: a number for a scalar track,
+   * four linear channels for a typed colour track. Only parameters with a track appear.
+   */
+  readonly params: ReadonlyMap<string, number | readonly number[]>;
+}
+
+export type GraphFrameResult = { readonly ok: true; readonly pixels: ImagePixel } | { readonly ok: false; readonly reason: string };
+
+/** Runs a graph for one layer at one frame. Must be a pure function of its request and the document. */
+export type GraphFrameRenderer = (request: GraphFrameRequest) => GraphFrameResult;
+
 export interface EvaluateOptions {
   readonly compositionId?: string;
   readonly imagePixels?: ImagePixelSource;
@@ -107,6 +133,12 @@ export interface EvaluateOptions {
    * compile, had no output chosen, or simply rendered nothing.
    */
   readonly graphReasons?: ReadonlyMap<string, string>;
+  /**
+   * Per-layer, per-frame graph rendering (R5.1). When present it is the only source of graph
+   * pixels and `imagePixels`' `graph:<id>` entries are not consulted; absent, the evaluator falls
+   * back to those entries (one picture per graph, the pre-R5 contract that tests still use).
+   */
+  readonly graphFrame?: GraphFrameRenderer;
   /**
    * Font id → why it is unavailable.
    *
@@ -736,6 +768,7 @@ interface EvalContext {
   readonly scene3dRenders: ReadonlyMap<string, Scene3DRender> | null;
   /** Layer id → why its graph produced nothing, so the skip reason can say so. */
   readonly graphReasons: ReadonlyMap<string, string>;
+  readonly graphFrame: GraphFrameRenderer | null;
   /**
    * Font id → why it could not be loaded.
    *
@@ -822,6 +855,29 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
         : raw,
     );
   }
+
+  /**
+   * Animated graph parameters for one layer at this frame (R5.1): every scalar track at
+   * `graph.<nodeId>.<param>` and every typed colour track at the same kind of path. Colour keys of a
+   * graph parameter are stored in **linear** light, the graph's working space (its colour parameters
+   * are linear RGBA), so they are interpolated without a transfer function.
+   */
+  const graphPrefix = 'graph.';
+  const graphParamValues = (layerId: string): ReadonlyMap<string, number | readonly number[]> => {
+    const values = new Map<string, number | readonly number[]>();
+    const keyPrefix = `${layerId}::${graphPrefix}`;
+    for (const [key, track] of tracks) {
+      if (!key.startsWith(keyPrefix)) continue;
+      const v = sampleTrack(track, ctx.frame);
+      if (v !== null && Number.isFinite(v)) values.set(key.slice(keyPrefix.length), v);
+    }
+    for (const [key, typed] of typedTracks) {
+      if (!key.startsWith(keyPrefix) || typed.valueType !== 'color') continue;
+      const c = sampleTypedKeys(typed.keys, ctx.frame, 'color', 'linear');
+      if (c !== null) values.set(key.slice(keyPrefix.length), c);
+    }
+    return values;
+  };
 
   /**
    * Build one layer, or report a hard failure.
@@ -963,7 +1019,22 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
     const graphId = (layer as { graphId?: string }).graphId;
     // `text` layers returned above, so every layer reaching here can carry a graph.
     if (typeof graphId === 'string') {
-      const pixels = ctx.imagePixels?.get(`graph:${graphId}`);
+      let pixels: ImagePixel | undefined;
+      let reason: string | undefined;
+      if (ctx.graphFrame) {
+        const localFrame = ctx.frame - (layer.startFrame ?? 0);
+        const result = ctx.graphFrame({
+          graphId,
+          layerId: layer.id as string,
+          frame: localFrame,
+          seconds: (localFrame * composition.settings.fpsDenominator) / composition.settings.fpsNumerator,
+          params: graphParamValues(layer.id as string),
+        });
+        if (result.ok) pixels = result.pixels;
+        else reason = result.reason;
+      } else {
+        pixels = ctx.imagePixels?.get(`graph:${graphId}`);
+      }
       if (!pixels) {
         /**
          * Silence here would be the worst outcome: a layer that suddenly draws nothing,
@@ -973,7 +1044,7 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
          */
         ctx.skipped.push({
           layerId: layer.id as string,
-          reason: ctx.graphReasons.get(graphId) ?? "This layer uses a graph that produced no image for this frame.",
+          reason: reason ?? ctx.graphReasons.get(graphId) ?? "This layer uses a graph that produced no image for this frame.",
         });
         return { ok: true, node: null };
       }
@@ -1450,6 +1521,7 @@ export function evaluateFrame(
     imagePixels: options.imagePixels ?? null,
     scene3dRenders: options.scene3dRenders ?? null,
     graphReasons: options.graphReasons ?? new Map(),
+    graphFrame: options.graphFrame ?? null,
     textUnavailable: options.textUnavailable,
     /**
      * `preview` when unspecified.

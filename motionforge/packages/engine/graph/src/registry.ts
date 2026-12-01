@@ -93,8 +93,23 @@ export interface NodeDefinition {
    * device. That purity is what makes graph evaluation deterministic and testable
    * without a GPU — the same rule `@mf/anim` and `@mf/eval` follow.
    */
-  readonly compute?: (params: Readonly<Record<string, GraphParamValue>>, inputs: readonly number[]) => number;
+  readonly compute?: (params: Readonly<Record<string, GraphParamValue>>, inputs: readonly number[], time: GraphTime) => number;
 }
+
+/**
+ * The frame a graph is evaluated at (R5.1).
+ *
+ * An **input** to `compute`, like the parameters, not a clock it reads: the same graph at the same
+ * time is the same picture, so purity — and with it caching and testability — survives. `frame` is
+ * the host layer's local frame (its composition frame minus the layer's start offset), `seconds`
+ * the same instant in seconds at the composition's rate.
+ */
+export interface GraphTime {
+  readonly frame: number;
+  readonly seconds: number;
+}
+
+export const GRAPH_TIME_ZERO: GraphTime = Object.freeze({ frame: 0, seconds: 0 });
 
 const port = (name: string, type: PortSpec['type'], label: string, required = true): PortSpec =>
   Object.freeze({ name, type, label, required });
@@ -208,6 +223,28 @@ export const NODE_DEFINITIONS: readonly NodeDefinition[] = Object.freeze([
         default: return a + b;
       }
     },
+  },
+
+  {
+    type: 'value.time',
+    label: 'Time',
+    description: "The layer's current time, for driving parameters from the timeline.",
+    category: 'source',
+    inputs: [],
+    outputs: [port('out', 'number', 'Time')],
+    params: [
+      { name: 'unit', label: 'Unit', type: 'enum', default: 'seconds', options: ['seconds', 'frames'], hint: "Seconds at the composition's frame rate, or whole frames." },
+      num('speed', 'Speed', 1, -1000, 1000, 'Multiplies the time: 0.5 runs at half speed.'),
+      num('offset', 'Offset', 0, -100000, 100000, 'Added after the speed.'),
+    ],
+    cost: { passes: 0, pixelPasses: 0 },
+    /**
+     * R5.1 (GAP-06). The one node whose output depends on the frame; the compiler folds its value
+     * into the plan signature, so a graph without it still caches across frames and a graph with
+     * it re-executes exactly when its picture can change.
+     */
+    compute: (params, _inputs, time) =>
+      (params['unit'] === 'frames' ? time.frame : time.seconds) * Number(params['speed'] ?? 1) + Number(params['offset'] ?? 0),
   },
 
   /* ---------------- transforms: geometric ---------------- */
@@ -463,6 +500,90 @@ export function requireDefinition(type: string): NodeDefinition {
   const def = BY_TYPE.get(type);
   if (!def) throw new Error(`graph: unknown node type "${type}"`);
   return def;
+}
+
+/**
+ * A graph parameter a track can drive (R5.1, GAP-05).
+ *
+ * Number parameters animate through scalar tracks and colour parameters through R4's typed colour
+ * tracks, both on the **host layer** at the path `graph.<nodeId>.<param>`. The values live on the
+ * layer rather than in the graph because a graph is shared: two layers running one graph can
+ * animate it differently, exactly as two layers share an image asset and move independently.
+ * Booleans, enums and strings switch rather than interpolate, and are not offered.
+ */
+export interface AnimatableGraphParam {
+  readonly nodeId: string;
+  readonly param: string;
+  readonly path: string;
+  readonly valueType: 'scalar' | 'color';
+  readonly label: string;
+  readonly spec: ParamSpec;
+}
+
+export const graphParamPath = (nodeId: string, param: string): string => `graph.${nodeId}.${param}`;
+
+/** `graph.<nodeId>.<param>` → its parts, or `null`. */
+export const parseGraphParamPath = (path: string): { readonly nodeId: string; readonly param: string } | null => {
+  const m = /^graph\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_]+)$/.exec(path);
+  return m ? { nodeId: m[1]!, param: m[2]! } : null;
+};
+
+export function animatableGraphParams(graph: { readonly nodes: readonly GraphNode[] }): readonly AnimatableGraphParam[] {
+  const out: AnimatableGraphParam[] = [];
+  for (const node of graph.nodes) {
+    const def = BY_TYPE.get(node.type);
+    if (!def) continue;
+    for (const spec of def.params) {
+      if (spec.type !== 'number' && spec.type !== 'color') continue;
+      out.push({
+        nodeId: node.id,
+        param: spec.name,
+        path: graphParamPath(node.id, spec.name),
+        valueType: spec.type === 'number' ? 'scalar' : 'color',
+        label: `${node.label ?? def.label} · ${spec.label}`,
+        spec,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * The graph with animated parameter values substituted (R5.1).
+ *
+ * Keys are `<nodeId>.<param>`. A number is clamped to the parameter's bounds — the same bounds
+ * validation enforces on authored values, so an overshooting bezier cannot hand a node a value its
+ * author could not have typed — and a colour must have four finite channels. Anything else (an
+ * unknown node or parameter, a value of the wrong shape) is ignored, never coerced. Returns the
+ * same object when nothing applies, so an unanimated graph keeps its identity.
+ */
+export function withGraphParamValues<G extends { readonly nodes: readonly GraphNode[] }>(
+  graph: G,
+  values: ReadonlyMap<string, number | readonly number[]>,
+): G {
+  if (values.size === 0) return graph;
+  let changed = false;
+  const nodes = graph.nodes.map((node) => {
+    const def = BY_TYPE.get(node.type);
+    if (!def) return node;
+    let params: Record<string, GraphParamValue> | null = null;
+    for (const spec of def.params) {
+      const v = values.get(`${node.id}.${spec.name}`);
+      if (v === undefined) continue;
+      if (spec.type === 'number' && typeof v === 'number' && Number.isFinite(v)) {
+        const clamped = Math.min(spec.max ?? Infinity, Math.max(spec.min ?? -Infinity, v));
+        params ??= { ...node.params };
+        params[spec.name] = clamped;
+      } else if (spec.type === 'color' && Array.isArray(v) && v.length === 4 && v.every((c) => Number.isFinite(c))) {
+        params ??= { ...node.params };
+        params[spec.name] = [...(v as readonly number[])];
+      }
+    }
+    if (!params) return node;
+    changed = true;
+    return { ...node, params };
+  });
+  return changed ? { ...graph, nodes } : graph;
 }
 
 /** Effect ops reused by the compiler, so a node and a stage-4 effect agree. */

@@ -13,10 +13,10 @@
  * produces the same frame content as a fast one.
  */
 import type { ProjectDocument } from '@mf/doc';
-import { evaluateFrame, type ImagePixel, type ImagePixelSource } from '@mf/eval';
+import { evaluateFrame, type GraphFrameRenderer, type ImagePixel, type ImagePixelSource } from '@mf/eval';
 import type { Scene3DNode, Scene3DRender } from '@mf/ir';
 import { compileFrame, type PassDiagnostic, type RenderPlan } from '@mf/render';
-import { evaluateGraphPixels, pruneGraphCache } from './graph-pixels.js';
+import { createGraphFrameCache, createGraphFrameRenderer } from './graph-pixels.js';
 import { isProfilingEnabled, profileBegin, profileSpan } from '../platform/profiling.js';
 import type { RendererClient, RendererError, RendererEvents } from './RendererClient.js';
 import type { WorkerDiagnostics, WorkerMetrics } from '@mf/runtime';
@@ -139,7 +139,8 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
    * loop is the only thing that both sees every document and outlives a single frame —
    * putting it in the component would re-run a 1080p graph on every React render.
    */
-  const graphPixels = new Map<string, { readonly signature: string; readonly pixels: ImagePixel }>();
+  /** Executed graph outputs by plan signature (R5.1): shared by both evaluations of a 3D frame. */
+  const graphFrames = createGraphFrameCache();
 
   let snapshot: PreviewSnapshot = {
     status: 'idle',
@@ -301,12 +302,16 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
        * through 300 frames of an unchanged graph does zero work here beyond a map
        * lookup.
        */
-      const graphResult = profileSpan('graph', () => evaluateGraphPixels(doc, graphPixels));
-      pruneGraphCache(graphPixels, doc);
-      const allPixels =
-        imagePixels === undefined
-          ? graphResult.pixels
-          : new Map([...imagePixels, ...graphResult.pixels]);
+      /**
+       * R5.1: graphs run **per layer, at the layer's frame**, through the evaluator's callback, so a
+       * `value.time` node or an animated graph parameter changes the picture frame by frame. The
+       * cache is keyed by plan signature, so a graph whose picture cannot change still runs once
+       * across a scrub, and the second evaluation of a frame with 3D layers is a cache hit rather
+       * than a second graph execution (ARCH-03).
+       */
+      const renderGraph = createGraphFrameRenderer(doc, graphFrames);
+      const graphFrame: GraphFrameRenderer = (request) => profileSpan('graph', () => renderGraph(request));
+      const allPixels = imagePixels ?? new Map<string, ImagePixel>();
       /**
        * The options object is assembled by spreading only what exists, because every
        * optional field here is `exactOptionalPropertyTypes`-checked: an explicit
@@ -317,12 +322,9 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
        */
       const evaluateOptions = {
         ...(allPixels.size > 0 ? { imagePixels: allPixels } : {}),
-        /**
-         * Forwarded whether or not any pixels exist (BUG-09). The common failing case — the only
-         * graph in the project cannot run — is exactly the case with no pixels, and gating the
-         * reasons on pixels replaced the specific explanation with a generic one.
-         */
-        ...(graphResult.skipped.size > 0 ? { graphReasons: graphResult.skipped } : {}),
+        // Skip reasons now travel with each graph result (BUG-09 still holds: a failing graph's
+        // own sentence reaches the caption whether or not anything else rendered).
+        graphFrame,
         ...(textUnavailable === undefined ? {} : { textUnavailable }),
         /**
          * **Draft quality while the loop is running, preview when it is idle.**

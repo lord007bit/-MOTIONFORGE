@@ -28,8 +28,85 @@
  */
 
 import type { NodeGraph, ProjectDocument } from '@mf/doc';
-import type { ImagePixel, ImagePixelSource } from '@mf/eval';
-import { compileGraph, encodeSurface, executeGraph, validateGraph } from '@mf/graph';
+import type { GraphFrameRenderer, GraphFrameRequest, GraphFrameResult, ImagePixel, ImagePixelSource } from '@mf/eval';
+import { compileGraph, encodeSurface, executeGraph, validateGraph, withGraphParamValues } from '@mf/graph';
+
+/* ------------------------------------------------------------------ *
+ * Per layer, per frame (R5.1)
+ * ------------------------------------------------------------------ */
+
+/**
+ * Executed graph outputs, keyed by **plan signature**, least recently used first.
+ *
+ * The signature covers the graph, its parameters (animated values included) and every computed
+ * number — `value.time` among them — so it identifies the picture exactly: a graph with no time
+ * node and no animated parameter has one signature across the timeline and runs once; one that
+ * changes per frame runs per frame. Bounded, because a scrub through an animated graph produces a
+ * new entry per frame and the old ones are not coming back soon.
+ */
+export interface GraphFrameCache {
+  readonly entries: Map<string, ImagePixel>;
+  readonly capacity: number;
+  /** Signatures executed (cache misses), for the "did the cache work" assertions in tests. */
+  readonly executed: string[];
+}
+
+export const createGraphFrameCache = (capacity = 32): GraphFrameCache => ({ entries: new Map(), capacity, executed: [] });
+
+const LAYER_INPUT_REASON =
+  'This graph reads its layer through a Layer Input node, which the live preview cannot provide yet. Graphs built from sources, not Layer Input, render normally.';
+
+/**
+ * The evaluator's graph callback for one document (R5.1).
+ *
+ * Preview and export both build theirs here, so a graph layer exports exactly as it previews at
+ * every frame — the property J3 checks — and neither can drift into its own idea of graph time.
+ */
+export function createGraphFrameRenderer(doc: ProjectDocument, cache: GraphFrameCache): GraphFrameRenderer {
+  const byId = new Map<string, NodeGraph>((doc.graphs ?? []).map((g) => [g.id as string, g]));
+  return (request: GraphFrameRequest): GraphFrameResult => {
+    const authored = byId.get(request.graphId);
+    if (!authored) return { ok: false, reason: `This layer refers to graph "${request.graphId}", which is not in this project.` };
+    // R5.2 decision (ADR-0019): `input.layer` stays an explicit skip on this path.
+    if (authored.nodes.some((n) => n.type === 'input.layer')) return { ok: false, reason: LAYER_INPUT_REASON };
+
+    const graph = withGraphParamValues(authored, request.params);
+    const validation = validateGraph(graph);
+    const compiled = compileGraph(graph, validation, { time: { frame: request.frame, seconds: request.seconds } });
+    if (!compiled.ok || compiled.plan.outputTarget === null) {
+      const error = validation.issues.find((i) => i.severity === 'error') ?? (compiled.ok ? undefined : compiled.issues[0]);
+      return { ok: false, reason: error?.message ?? 'The graph could not be compiled, so the layer renders nothing.' };
+    }
+
+    const signature = compiled.plan.signature;
+    const hit = cache.entries.get(signature);
+    if (hit) {
+      // Refresh recency.
+      cache.entries.delete(signature);
+      cache.entries.set(signature, hit);
+      return { ok: true, pixels: hit };
+    }
+
+    const result = executeGraph(compiled.plan);
+    const surface = result.surfaces.get(compiled.plan.outputTarget) ?? null;
+    if (!result.ok || !surface) return { ok: false, reason: 'The graph produced no image for this frame.' };
+    const assetId = graphAssetId(request.graphId);
+    const pixels: ImagePixel = {
+      width: surface.width,
+      height: surface.height,
+      data: encodeSurface(surface),
+      revision: `${assetId}@${signature}`,
+    };
+    cache.entries.set(signature, pixels);
+    cache.executed.push(signature);
+    while (cache.entries.size > cache.capacity) {
+      const oldest = cache.entries.keys().next().value;
+      if (oldest === undefined) break;
+      cache.entries.delete(oldest);
+    }
+    return { ok: true, pixels };
+  };
+}
 
 export interface GraphPixelsResult {
   /** Asset id → pixels, ready to hand to `evaluateFrame`. */

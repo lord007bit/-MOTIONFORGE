@@ -74,11 +74,20 @@ export const isContentScalarPath = (property: string): boolean =>
   property === 'text.fontSize' ||
   /^mask\.[A-Za-z0-9_-]+\.(?:feather|cornerRadius|radius|rotationDeg)$/.test(property);
 
+/**
+ * Graph parameters on a graph layer (R5.1, GAP-05): `graph.<nodeId>.<param>`. The fourth open-ended
+ * family, recognised here for the reason the 3D family is — a path this boundary does not know is
+ * dropped before the evaluator sees it. Number parameters are scalar tracks; colour parameters are
+ * typed colour tracks at the same path.
+ */
+export const isGraphParamPath = (property: string): boolean => /^graph\.[A-Za-z0-9_-]+\.[A-Za-z0-9_]+$/.test(property);
+
 export const isAnimatableProperty = (property: string): boolean =>
   (ANIMATABLE_PROPERTIES as readonly string[]).includes(property) ||
   /^effect\.[A-Za-z0-9_-]+\.[A-Za-z0-9_]+$/.test(property) ||
   isScene3DPath(property) ||
-  isContentScalarPath(property);
+  isContentScalarPath(property) ||
+  isGraphParamPath(property);
 
 export interface Track {
   /** Layer this track drives. Stable document identity, not an index. */

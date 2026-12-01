@@ -32,11 +32,11 @@
  * `rasterise`.
  */
 import type { ProjectDocument } from '@mf/doc';
-import type { EvaluateOptions, ImagePixelSource } from '@mf/eval';
+import type { EvaluateOptions, GraphFrameRenderer, ImagePixelSource } from '@mf/eval';
 import type { Scene3DNode } from '@mf/ir';
 import { compileFrame } from '@mf/render';
 import { profileBegin, profileSpan } from '../platform/profiling.js';
-import { evaluateGraphPixels } from '../renderer/graph-pixels.js';
+import { createGraphFrameCache, createGraphFrameRenderer } from '../renderer/graph-pixels.js';
 import {
   createDocumentFrameSource,
   type FrameSource,
@@ -121,20 +121,17 @@ export function createAppFrameSource(
    * "produced no image" and exported as nothing. The graph pixels now come from the **same module
    * the preview uses** (`renderer/graph-pixels.ts`), with the same skip reasons.
    *
-   * Evaluated once per export rather than in `prepare` per frame: a graph has no time input yet
-   * (GAP-06, R5), so its output is identical on every frame, and doing it up front avoids a second
-   * evaluation of every frame of every export that contains a graph. When graphs gain time, this
-   * moves into `prepare` with the frame number — the cache already makes unchanged graphs free.
+   * R5.1: graphs have time, so they run **per frame, per layer**, through the evaluator's callback
+   * — the same renderer the preview builds, so the two agree frame by frame (J3). The cache is
+   * keyed by plan signature: a graph whose picture cannot change runs once per export, as before.
    */
-  const graphs = profileSpan('graph', () => evaluateGraphPixels(document, new Map()));
-  const imagePixels: ImagePixelSource | undefined =
-    graphs.pixels.size === 0
-      ? options.imagePixels
-      : new Map([...(options.imagePixels ?? new Map()), ...graphs.pixels]);
+  const renderGraph = createGraphFrameRenderer(document, createGraphFrameCache());
+  const graphFrame: GraphFrameRenderer = (request) => profileSpan('graph', () => renderGraph(request));
+  const imagePixels: ImagePixelSource | undefined = options.imagePixels;
 
   const evaluateOptions: Omit<EvaluateOptions, 'compositionId'> = {
     ...(imagePixels === undefined ? {} : { imagePixels }),
-    ...(graphs.skipped.size === 0 ? {} : { graphReasons: graphs.skipped }),
+    graphFrame,
     ...(options.textUnavailable === undefined ? {} : { textUnavailable: options.textUnavailable }),
     ...(options.bindingValues === undefined ? {} : { bindingValues: options.bindingValues }),
   };
