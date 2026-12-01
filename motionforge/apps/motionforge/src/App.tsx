@@ -2,7 +2,7 @@ import { skipReasonFor, type SkipEntry } from './features/workspace/skip-present
 import { ProjectConflictNotice } from './features/workspace/ProjectConflictNotice.js';
 import { DepthPlacementPanel } from './features/workspace/DepthPlacementPanel.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_AUDIO_ANALYSIS, type ProjectDocument } from '@mf/doc';
+import { DEFAULT_AUDIO_ANALYSIS, type NodeGraph, type ProjectDocument } from '@mf/doc';
 import * as layerCommands from './commands/layerCommands.js';
 import { keyAnimatedChanges, layerAtFrame, propertyCommands, propertyGroups, propertyIsAnimated, propertyValueAt } from './commands/propertyCommands.js';
 import { PropertyTree } from './features/workspace/PropertyTree.js';
@@ -35,13 +35,14 @@ import { EffectsPanel } from './features/workspace/EffectsPanel.js';
 import { Scene3DPanel } from './features/workspace/Scene3DPanel.js';
 import { effectCommands } from './commands/effectCommands.js';
 import { setLayerMatte } from './commands/matteCommands.js';
+import { graphParamValueAt, hasGraphParamKeyAt, isGraphParamAnimated, setGraphParamKey, toggleGraphParamAnimation } from './commands/graphParamCommands.js';
 import { useCoordination, useCoordinationStore, useDispatch } from './app/coordination/store.js';
 import { createAudioPlayback } from './platform/audio-playback.js';
 import { activeLayerId, selectedLayerIds as selectedLayerIdsSelector } from './app/coordination/selectors.js';
 import { propertiesOf, type AnimatableProperty } from '@mf/anim';
 import { TimelineEditor } from './features/timeline/TimelineEditor.js';
 import { GraphEditor } from './features/graph/GraphEditor.js';
-import { NodeGraphEditor } from './features/graph/NodeGraphEditor.js';
+import { NodeGraphEditor, type GraphParamAnimation } from './features/graph/NodeGraphEditor.js';
 import { createElementId } from './features/graph/ids.js';
 import { attachGraph, canHostGraph, detachGraph, findLayer, graphForLayer, replaceGraph } from './features/graph/document-graphs.js';
 import { Viewport } from './features/workspace/Viewport.js';
@@ -299,6 +300,40 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
   const getCurrentDoc = useCallback(() => boot.session.current(), [boot.session]);
   const applyDoc = useCallback((next: ProjectDocument) => { boot.session.apply(next); }, [boot.session]);
   const history = useDocumentHistory(getCurrentDoc, applyDoc);
+
+  /**
+   * Graph parameter keyframing for the open graph (R5.1, R5.5): its host is the selected layer,
+   * keys go at the playhead, and each edit is one undo entry run against the live document.
+   */
+  const graphAnimation = useMemo((): GraphParamAnimation | undefined => {
+    if (!document || !selectedGraph || !selectedLayerId) return undefined;
+    const host = composition?.layers.find((l) => l.id === selectedLayerId);
+    if (!host) return undefined;
+    const g = selectedGraph;
+    const layerId = selectedLayerId;
+    const frame = playheadFrame;
+    const run = (label: string, fn: (doc: ProjectDocument, graph: NodeGraph) => ProjectDocument) => {
+      const current = getCurrentDoc();
+      const live = current ? graphForLayer(current, layerId) : null;
+      if (!current || !live) return;
+      const next = fn(current, live);
+      if (next !== current) history.run(label, next);
+    };
+    return {
+      frame,
+      hostName: host.name,
+      isAnimated: (nodeId, param) => isGraphParamAnimated(document, g, layerId, nodeId, param),
+      hasKeyAt: (nodeId, param) => hasGraphParamKeyAt(document, g, layerId, nodeId, param, frame),
+      valueAt: (nodeId, param) => graphParamValueAt(document, g, layerId, nodeId, param, frame),
+      onToggle: (nodeId, param, shown) => {
+        const animated = isGraphParamAnimated(document, g, layerId, nodeId, param);
+        run(animated ? 'Remove Parameter Animation' : 'Animate Parameter', (doc, live) => toggleGraphParamAnimation(doc, live, layerId, nodeId, param, frame, shown));
+      },
+      onKey: (nodeId, param, value) => {
+        run('Key Parameter', (doc, live) => setGraphParamKey(doc, live, layerId, nodeId, param, frame, value));
+      },
+    };
+  }, [document, selectedGraph, selectedLayerId, composition, playheadFrame, getCurrentDoc, history]);
 
   /**
    * Composition actions the command switch reaches (R3.5/R3.6). A ref, because they are defined
@@ -1954,6 +1989,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                   <ErrorBoundary fallbackTitle="Graph editor failed">
                     <NodeGraphEditor
                       graph={selectedGraph}
+                      animation={graphAnimation}
                       onEdit={(label, transform) => {
                         /**
                          * One graph transform → one undo entry. The transform runs

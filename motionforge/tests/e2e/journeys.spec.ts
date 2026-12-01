@@ -439,8 +439,9 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
 /* ------------------------------------------------------------------------------------------ J3 */
 
 /** Builds a solid → output graph whose colour is #00ff00 on a fresh Solid layer, through the UI. */
-async function buildGreenGraphLayer(page: Page): Promise<void> {
+async function buildGreenGraphLayer(page: Page, afterCreate?: () => Promise<void>): Promise<void> {
   await createProject(page);
+  if (afterCreate) await afterCreate();
   await addFromMenu(page, 'Solid');
   await layersPanel(page).getByRole('row').first().click();
   await page.getByRole('button', { name: 'Add node graph' }).click();
@@ -570,9 +571,114 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     }
   });
 
-  test.fixme('animated graph parameters and MP4 export parity [GAP-05 R5, MP4 R7]', () => {
-    // Steps: animate a graph parameter (GAP-05) → export MP4 (R7) → decode frames and compare
-    // with the preview at the same frames.
+  /**
+   * R5.1 (GAP-05, GAP-06): a **graph parameter** animated from the node inspector renders the same
+   * per-frame values in the preview and in the export. The solid node's colour is keyed green at
+   * frame 0 with the inspector's stopwatch and red at frame 10 by editing the field with the
+   * playhead there (an edit of an animated parameter keys it). Graph colours are linear, so frame
+   * 5 is encode(½) = 188 on red and green — the same golden value as the R4 property-tree test, and
+   * the same ±2 tolerance: both paths render the graph through `createGraphFrameRenderer` and
+   * composite in linear light.
+   */
+  test('animate a graph parameter from the node inspector: preview and PNGs agree at 3 frames [GAP-05, GAP-06]', async ({ page }) => {
+    test.setTimeout(240_000);
+    await buildGreenGraphLayer(page, async () => {
+      await page.keyboard.press('Control+k');
+      const dialog = page.getByRole('dialog', { name: /^Composition settings — Composition 1$/ });
+      await dialog.getByLabel('Width', { exact: true }).fill('320');
+      await dialog.getByLabel('Height', { exact: true }).fill('180');
+      await dialog.getByLabel('Duration (frames)', { exact: true }).fill('12');
+      await dialog.getByRole('button', { name: 'Apply' }).click();
+      await expect(dialog).toBeHidden();
+    });
+
+    const inspector = page.locator('aside[aria-label="Node inspector"]');
+    // The solid node is the selected one after `buildGreenGraphLayer` right-clicked the output; select it again.
+    await page.locator('[data-node-id]').first().click({ position: { x: 60, y: 8 } });
+    await expect(inspector.getByTestId('graph-param-animation-hint')).toContainText('frame 0');
+    const stopwatch = inspector.getByRole('button', { name: 'Animate Colour', exact: true });
+    await stopwatch.focus();
+    await page.keyboard.press('Enter');
+    await expect(inspector.getByRole('button', { name: 'Stop animating Colour', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+    const playhead = page.getByRole('slider', { name: 'Playhead position' }).first();
+    const seek = async (frame: number) => {
+      await playhead.focus();
+      await page.keyboard.press('Home');
+      for (let i = 0; i < frame; i += 1) await page.keyboard.press('ArrowRight');
+      await expect(playhead).toHaveAttribute('aria-valuenow', String(frame));
+    };
+    await seek(10);
+    await inspector.locator('#param-color').fill('#ff0000');
+    await expect(inspector.getByRole('button', { name: 'Stop animating Colour', exact: true })).toHaveText('◆');
+
+    // The keys are on the host layer at graph.<node>.<param>, linear RGBA; the authored value is untouched.
+    const doc = (await readDoc(page)) as unknown as {
+      compositions: { layers: { id: string; graphId?: string }[]; typedTracks?: { layerId: string; property: string; valueType: string; keys: { frame: number; value: number[] }[] }[] }[];
+      graphs: { id: string; nodes: { id: string; type: string; params: Record<string, unknown> }[] }[];
+    };
+    const host = doc.compositions[0]!.layers.find((l) => l.graphId)!;
+    const solid = doc.graphs.find((g) => g.id === host.graphId)!.nodes.find((n) => n.type === 'source.solid')!;
+    const track = doc.compositions[0]!.typedTracks!.find((t) => t.property === `graph.${solid.id}.color`)!;
+    expect(track.layerId).toBe(host.id);
+    expect(track.valueType).toBe('color');
+    expect(track.keys.map((k) => [k.frame, k.value])).toEqual([[0, [0, 1, 0, 1]], [10, [1, 0, 0, 1]]]);
+    expect(solid.params.color).toEqual([0, 1, 0, 1]);
+
+    // Scrub: the preview's centre pixel at frames 0, 5 and 10.
+    const canvas = page.locator('canvas[data-render-status]');
+    const previewAt = async (frame: number): Promise<number[]> => {
+      await seek(frame);
+      await expect(canvas).toHaveAttribute('data-rendered-frame', String(frame), { timeout: 20_000 });
+      await expect(canvas).toHaveAttribute('data-render-status', 'ready', { timeout: 20_000 });
+      const centre = () => page.evaluate(() => {
+        const c = document.querySelector('canvas[data-render-status]') as HTMLCanvasElement;
+        const scratch = document.createElement('canvas');
+        scratch.width = c.width;
+        scratch.height = c.height;
+        const ctx = scratch.getContext('2d')!;
+        ctx.drawImage(c, 0, 0);
+        const d = ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
+        return [d[0]!, d[1]!, d[2]!];
+      });
+      await waitForPresented(page, async () => String(await centre()));
+      return centre();
+    };
+    const GOLDEN: Record<number, number[]> = { 0: [0, 255, 0], 5: [188, 188, 0], 10: [255, 0, 0] };
+    const near = (a: readonly number[], b: readonly number[]) => a.every((v, i) => Math.abs(v - b[i]!) <= 2);
+    const preview: Record<number, number[]> = {};
+    for (const f of [0, 5, 10]) {
+      preview[f] = await previewAt(f);
+      expect(near(preview[f]!, GOLDEN[f]!), `preview frame ${String(f)}: ${String(preview[f])} vs ${String(GOLDEN[f])}`).toBe(true);
+    }
+    // While animated, the inspector shows the value at the playhead (frame 10 here: red).
+    await expect(inspector.locator('#param-color')).toHaveValue('#ff0000');
+
+    // Export the sequence and decode the same frames.
+    await page.getByRole('button', { name: 'Export media' }).click();
+    await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
+    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    const queue = page.getByTestId('export-queue');
+    await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
+    await expect(queue.getByTestId('export-skipped-layers'), 'the graph layer must not be reported as skipped').toHaveCount(0);
+    const downloads: Download[] = [];
+    page.on('download', (d) => { downloads.push(d); });
+    await queue.getByRole('button', { name: 'Save 12 files' }).click();
+    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(12);
+    const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
+    files.sort((a, b) => a.name.localeCompare(b.name));
+    for (const f of [0, 5, 10]) {
+      const png = decodePng(files[f]!.bytes);
+      const i = (Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4;
+      const exported = [png.pixels[i]!, png.pixels[i + 1]!, png.pixels[i + 2]!];
+      expect(near(exported, GOLDEN[f]!), `export frame ${String(f)} (${files[f]!.name}): ${String(exported)} vs ${String(GOLDEN[f])}`).toBe(true);
+      expect(near(exported, preview[f]!), `export frame ${String(f)} matches the preview`).toBe(true);
+    }
+  });
+
+  test.fixme('animated graph parameters through an MP4 export [MP4 R7]', () => {
+    // Graph-parameter animation is real since R5.1 (the test above, PNG sequence). Remaining: export
+    // MP4 (R7) → decode frames and compare with the preview at the same frames.
   });
 });
 

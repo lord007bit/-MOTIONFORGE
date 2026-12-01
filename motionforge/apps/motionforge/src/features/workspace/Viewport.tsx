@@ -14,6 +14,7 @@ import {
 } from '../viewport/gizmo.js';
 import { useCoordination, useDispatch } from '../../app/coordination/store.js';
 import styles from './Viewport.module.css';
+import { createGraphGeometryRenderer } from '../../renderer/graph-pixels.js';
 
 export interface ViewportProps {
   readonly project: ProjectDocument | null;
@@ -327,6 +328,8 @@ export function Viewport({
     // hit-testable (or the reverse) is how selection feels broken.
     const result = evaluateFrame(project, frame, {
       ...(imagePixels ? { imagePixels } : {}),
+      // Graph layers are hit-testable exactly when they draw (R5.1); geometry only, no execution.
+      graphFrame: createGraphGeometryRenderer(project),
       ...(bindingValues ? { bindingValues } : {}),
       ...(textUnavailable === undefined ? {} : { textUnavailable }),
     });

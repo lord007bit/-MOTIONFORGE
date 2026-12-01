@@ -1,0 +1,191 @@
+/** @vitest-environment jsdom */
+/**
+ * R5.1 / R5.5: graph parameter keyframing from the node inspector.
+ *
+ * Two halves: the document edits behind the stopwatch (`graphParamCommands`), checked against the
+ * evaluator's own sampling so "what the inspector shows" and "what renders" cannot drift; and the
+ * inspector contract — stopwatch toggles, an edit to an animated parameter keys it at the playhead
+ * rather than changing the authored value, and the field shows the animated value.
+ */
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { NodeGraph, ProjectDocument } from '@mf/doc';
+import { graphParamPath } from '@mf/graph';
+import { NodeGraphEditor, type GraphParamAnimation } from '../../apps/motionforge/src/features/graph/NodeGraphEditor.js';
+import {
+  graphParamValueAt,
+  hasGraphParamKeyAt,
+  isGraphParamAnimated,
+  removeGraphParamKey,
+  setGraphParamKey,
+  toggleGraphParamAnimation,
+} from '../../apps/motionforge/src/commands/graphParamCommands.js';
+import { evaluateFrame } from '@mf/eval';
+import { createGraphFrameCache, createGraphFrameRenderer, createGraphGeometryRenderer } from '../../apps/motionforge/src/renderer/graph-pixels.js';
+import { graphNode, projectWithGraph, solidGraph } from '../support/graph-docs.js';
+
+afterEach(cleanup);
+
+function fixture(): { doc: ProjectDocument; graph: NodeGraph; layerId: string } {
+  const graph = solidGraph([0.2, 0.4, 0.6, 1]);
+  const doc = projectWithGraph(graph);
+  return { doc, graph, layerId: doc.compositions[0]!.layers[0]!.id as string };
+}
+
+describe('graphParamCommands (R5.1)', () => {
+  it('the stopwatch keys a number parameter on the host layer at graph.<node>.<param>', () => {
+    const { doc, graph, layerId } = fixture();
+    expect(isGraphParamAnimated(doc, graph, layerId, 'src', 'opacity')).toBe(false);
+    const next = toggleGraphParamAnimation(doc, graph, layerId, 'src', 'opacity', 5, 0.75);
+    const track = next.compositions[0]!.tracks.find((t) => t.property === graphParamPath('src', 'opacity'));
+    expect(track?.layerId).toBe(layerId);
+    expect(track?.keys.map((k) => [k.frame, k.value])).toEqual([[5, 0.75]]);
+    expect(isGraphParamAnimated(next, graph, layerId, 'src', 'opacity')).toBe(true);
+    expect(hasGraphParamKeyAt(next, graph, layerId, 'src', 'opacity', 5)).toBe(true);
+    expect(hasGraphParamKeyAt(next, graph, layerId, 'src', 'opacity', 6)).toBe(false);
+    // The authored value is untouched: removing the animation brings it back.
+    expect(next.graphs).toBe(doc.graphs);
+    const cleared = toggleGraphParamAnimation(next, graph, layerId, 'src', 'opacity', 9, 0);
+    expect(cleared.compositions[0]!.tracks.some((t) => t.property === graphParamPath('src', 'opacity'))).toBe(false);
+  });
+
+  it('keys interpolate, replace in place, and the last removal ends the animation', () => {
+    const { doc, graph, layerId } = fixture();
+    let d = setGraphParamKey(doc, graph, layerId, 'src', 'opacity', 0, 0);
+    d = setGraphParamKey(d, graph, layerId, 'src', 'opacity', 10, 1);
+    expect(graphParamValueAt(d, graph, layerId, 'src', 'opacity', 5)).toBeCloseTo(0.5, 9);
+    d = setGraphParamKey(d, graph, layerId, 'src', 'opacity', 10, 0.5);
+    const keys = d.compositions[0]!.tracks.find((t) => t.property === graphParamPath('src', 'opacity'))!.keys;
+    expect(keys.map((k) => [k.frame, k.value])).toEqual([[0, 0], [10, 0.5]]);
+    // Re-setting the same value is not an edit (no undo entry).
+    expect(setGraphParamKey(d, graph, layerId, 'src', 'opacity', 10, 0.5)).toBe(d);
+    d = removeGraphParamKey(d, graph, layerId, 'src', 'opacity', 0);
+    expect(isGraphParamAnimated(d, graph, layerId, 'src', 'opacity')).toBe(true);
+    d = removeGraphParamKey(d, graph, layerId, 'src', 'opacity', 10);
+    expect(isGraphParamAnimated(d, graph, layerId, 'src', 'opacity')).toBe(false);
+    expect(d.compositions[0]!.tracks.some((t) => t.property === graphParamPath('src', 'opacity'))).toBe(false);
+  });
+
+  it('colour parameters key a typed colour track holding linear values', () => {
+    const { doc, graph, layerId } = fixture();
+    let d = setGraphParamKey(doc, graph, layerId, 'src', 'color', 0, [0, 0, 0, 1]);
+    d = setGraphParamKey(d, graph, layerId, 'src', 'color', 10, [1, 0.5, 0.25, 1]);
+    const typed = d.compositions[0]!.typedTracks!.find((t) => t.property === graphParamPath('src', 'color'))!;
+    expect(typed.valueType).toBe('color');
+    expect(typed.keys.map((k) => k.value)).toEqual([[0, 0, 0, 1], [1, 0.5, 0.25, 1]]);
+    const mid = graphParamValueAt(d, graph, layerId, 'src', 'color', 5) as readonly number[];
+    // Linear interpolation of linear values — the evaluator samples graph colours the same way.
+    expect(mid[0]).toBeCloseTo(0.5, 6);
+    expect(mid[1]).toBeCloseTo(0.25, 6);
+    expect(mid[2]).toBeCloseTo(0.125, 6);
+    // Removing the last typed track drops the (optional) typedTracks list.
+    d = toggleGraphParamAnimation(d, graph, layerId, 'src', 'color', 0, [0, 0, 0, 1]);
+    expect(d.compositions[0]!.typedTracks).toBeUndefined();
+  });
+
+  it('rejects edits that cannot be keyed: unknown params, non-animatable types, wrong values, other layers', () => {
+    const { doc, graph, layerId } = fixture();
+    expect(setGraphParamKey(doc, graph, layerId, 'src', 'nope', 0, 1)).toBe(doc);
+    expect(setGraphParamKey(doc, graph, layerId, 'missing', 'opacity', 0, 1)).toBe(doc);
+    expect(setGraphParamKey(doc, graph, layerId, 'src', 'opacity', 0, Number.NaN)).toBe(doc);
+    expect(setGraphParamKey(doc, graph, layerId, 'src', 'opacity', 1.5, 1)).toBe(doc);
+    expect(setGraphParamKey(doc, graph, layerId, 'src', 'color', 0, 1)).toBe(doc);
+    expect(setGraphParamKey(doc, graph, layerId, 'src', 'opacity', 0, [1, 1, 1, 1])).toBe(doc);
+    expect(setGraphParamKey(doc, graph, 'not-a-layer', 'src', 'opacity', 0, 1)).toBe(doc);
+    // A graph the layer does not host: keys there would animate nothing.
+    expect(setGraphParamKey(doc, { ...graph, id: 'graph-2' } as NodeGraph, layerId, 'src', 'opacity', 0, 1)).toBe(doc);
+  });
+});
+
+function animationFor(over: Partial<GraphParamAnimation> = {}): GraphParamAnimation {
+  return {
+    frame: 12,
+    hostName: 'Graph host',
+    isAnimated: () => false,
+    hasKeyAt: () => false,
+    valueAt: () => null,
+    onToggle: vi.fn(),
+    onKey: vi.fn(),
+    ...over,
+  };
+}
+
+function openSolidNode(animation: GraphParamAnimation | undefined, onEdit = vi.fn()) {
+  render(<NodeGraphEditor graph={solidGraph([0.2, 0.4, 0.6, 1])} onEdit={onEdit} animation={animation} />);
+  // Keyboard path into the canvas: Tab selects the first node (the solid source).
+  fireEvent.keyDown(screen.getByRole('application'), { key: 'Tab' });
+  return onEdit;
+}
+
+describe('node inspector keyframing (R5.1 UI)', () => {
+  it('offers a stopwatch for number and colour parameters, keyed at the playhead with the shown value', () => {
+    const animation = animationFor();
+    openSolidNode(animation);
+    expect(screen.getByTestId('graph-param-animation-hint').textContent).toContain('frame 12');
+    const opacity = screen.getByRole('button', { name: 'Animate Opacity' });
+    expect(opacity.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(opacity);
+    expect(animation.onToggle).toHaveBeenCalledWith('src', 'opacity', 1);
+    fireEvent.click(screen.getByRole('button', { name: 'Animate Colour' }));
+    expect(animation.onToggle).toHaveBeenCalledWith('src', 'color', [0.2, 0.4, 0.6, 1]);
+  });
+
+  it('an animated parameter shows its value at the playhead and an edit keys it instead of changing the authored value', () => {
+    const animation = animationFor({
+      isAnimated: (_n, p) => p === 'opacity',
+      hasKeyAt: () => false,
+      valueAt: (_n, p) => (p === 'opacity' ? 0.25 : null),
+    });
+    const onEdit = openSolidNode(animation);
+    const input = document.getElementById('param-opacity') as HTMLInputElement;
+    expect(input.value).toBe('0.25');
+    const stop = screen.getByRole('button', { name: 'Stop animating Opacity' });
+    expect(stop.getAttribute('aria-pressed')).toBe('true');
+    expect(stop.textContent).toBe('◇');
+    fireEvent.change(input, { target: { value: '0.5' } });
+    expect(animation.onKey).toHaveBeenCalledWith('src', 'opacity', 0.5);
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it('shows the animated value clamped to the parameter range, as the node receives it', () => {
+    openSolidNode(animationFor({ isAnimated: () => true, hasKeyAt: () => true, valueAt: (_n, p) => (p === 'opacity' ? 3 : null) }));
+    expect((document.getElementById('param-opacity') as HTMLInputElement).value).toBe('1');
+    expect(screen.getByRole('button', { name: 'Stop animating Opacity' }).textContent).toBe('◆');
+  });
+
+  it('without a host layer the inspector edits authored values only', () => {
+    const onEdit = openSolidNode(undefined);
+    expect(screen.queryByRole('button', { name: /Animate/ })).toBeNull();
+    expect(screen.queryByTestId('graph-param-animation-hint')).toBeNull();
+    fireEvent.change(document.getElementById('param-opacity') as HTMLInputElement, { target: { value: '0.5' } });
+    expect(onEdit).toHaveBeenCalled();
+  });
+});
+
+describe('graph layers on the canvas: hit-test geometry (R5.1)', () => {
+  it('the viewport evaluation keeps a working graph layer as a full-frame node, without executing it', () => {
+    const { doc, layerId } = fixture();
+    // Before: no graph pixels in the viewport's evaluation, so the layer was skipped — not clickable.
+    const without = evaluateFrame(doc, 0, {});
+    expect(without.ok && without.frame.nodes.some((n) => n.id === layerId)).toBe(false);
+    const result = evaluateFrame(doc, 0, { graphFrame: createGraphGeometryRenderer(doc) });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const node = result.frame.nodes.find((n) => n.id === layerId) as { kind: string; rect: { width: number; height: number } } | undefined;
+    expect(node?.kind).toBe('image');
+    const settings = doc.compositions[0]!.settings;
+    expect(node?.rect).toEqual({ x: 0, y: 0, width: settings.width, height: settings.height });
+  });
+
+  it('a graph that cannot render is skipped by both, for the same reason', () => {
+    const broken = { ...solidGraph(), nodes: [graphNode('src', 'source.solid'), graphNode('out', 'output.result')], connections: [] } as unknown as NodeGraph;
+    const doc = projectWithGraph(broken);
+    const geometry = evaluateFrame(doc, 0, { graphFrame: createGraphGeometryRenderer(doc) });
+    const pixels = evaluateFrame(doc, 0, { graphFrame: createGraphFrameRenderer(doc, createGraphFrameCache()) });
+    expect(geometry.ok && pixels.ok).toBe(true);
+    if (!geometry.ok || !pixels.ok) return;
+    expect(geometry.frame.nodes).toHaveLength(0);
+    expect(geometry.skipped.map((s) => s.reason)).toEqual(pixels.skipped.map((s) => s.reason));
+    expect(geometry.skipped).toHaveLength(1);
+  });
+});

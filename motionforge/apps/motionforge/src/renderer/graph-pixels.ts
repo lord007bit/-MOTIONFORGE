@@ -62,21 +62,55 @@ const LAYER_INPUT_REASON =
  * Preview and export both build theirs here, so a graph layer exports exactly as it previews at
  * every frame — the property J3 checks — and neither can drift into its own idea of graph time.
  */
-export function createGraphFrameRenderer(doc: ProjectDocument, cache: GraphFrameCache): GraphFrameRenderer {
-  const byId = new Map<string, NodeGraph>((doc.graphs ?? []).map((g) => [g.id as string, g]));
-  return (request: GraphFrameRequest): GraphFrameResult => {
-    const authored = byId.get(request.graphId);
-    if (!authored) return { ok: false, reason: `This layer refers to graph "${request.graphId}", which is not in this project.` };
-    // R5.2 decision (ADR-0019): `input.layer` stays an explicit skip on this path.
-    if (authored.nodes.some((n) => n.type === 'input.layer')) return { ok: false, reason: LAYER_INPUT_REASON };
+type Prepared =
+  | { readonly ok: true; readonly plan: Extract<ReturnType<typeof compileGraph>, { ok: true }>['plan']; readonly outputTarget: string }
+  | { readonly ok: false; readonly reason: string };
 
-    const graph = withGraphParamValues(authored, request.params);
-    const validation = validateGraph(graph);
-    const compiled = compileGraph(graph, validation, { time: { frame: request.frame, seconds: request.seconds } });
-    if (!compiled.ok || compiled.plan.outputTarget === null) {
-      const error = validation.issues.find((i) => i.severity === 'error') ?? (compiled.ok ? undefined : compiled.issues[0]);
-      return { ok: false, reason: error?.message ?? 'The graph could not be compiled, so the layer renders nothing.' };
-    }
+/** Resolve, validate and compile one request: every reason a graph layer renders nothing, short of execution. */
+function prepare(byId: ReadonlyMap<string, NodeGraph>, request: GraphFrameRequest): Prepared {
+  const authored = byId.get(request.graphId);
+  if (!authored) return { ok: false, reason: `This layer refers to graph "${request.graphId}", which is not in this project.` };
+  // R5.2 decision (ADR-0019): `input.layer` stays an explicit skip on this path.
+  if (authored.nodes.some((n) => n.type === 'input.layer')) return { ok: false, reason: LAYER_INPUT_REASON };
+
+  const graph = withGraphParamValues(authored, request.params);
+  const validation = validateGraph(graph);
+  const compiled = compileGraph(graph, validation, { time: { frame: request.frame, seconds: request.seconds } });
+  if (!compiled.ok || compiled.plan.outputTarget === null) {
+    const error = validation.issues.find((i) => i.severity === 'error') ?? (compiled.ok ? undefined : compiled.issues[0]);
+    return { ok: false, reason: error?.message ?? 'The graph could not be compiled, so the layer renders nothing.' };
+  }
+  return { ok: true, plan: compiled.plan, outputTarget: compiled.plan.outputTarget };
+}
+
+const graphsById = (doc: ProjectDocument) => new Map<string, NodeGraph>((doc.graphs ?? []).map((g) => [g.id as string, g]));
+
+/** One transparent pixel: stands in for a graph's output where only its geometry matters. */
+const PLACEHOLDER: ImagePixel = { width: 1, height: 1, data: new Uint8ClampedArray(4), revision: 'graph-geometry' };
+
+/**
+ * The graph callback for **hit-testing** (R5.1): the same resolution, validation and compile as
+ * `createGraphFrameRenderer`, so a graph layer is selectable on the canvas exactly when it draws,
+ * but no execution — a graph layer's on-canvas geometry is its full-frame rect under the layer
+ * transform, which does not depend on the pixels. Without it the viewport's evaluation had no
+ * graph pixels and skipped every graph layer, so one could not be clicked or outlined.
+ *
+ * The one case it cannot see is an execution-time failure, which `createGraphFrameRenderer`
+ * reports per frame; the layer then stays selectable while drawing nothing.
+ */
+export function createGraphGeometryRenderer(doc: ProjectDocument): GraphFrameRenderer {
+  const byId = graphsById(doc);
+  return (request: GraphFrameRequest): GraphFrameResult => {
+    const prepared = prepare(byId, request);
+    return prepared.ok ? { ok: true, pixels: PLACEHOLDER } : prepared;
+  };
+}
+
+export function createGraphFrameRenderer(doc: ProjectDocument, cache: GraphFrameCache): GraphFrameRenderer {
+  const byId = graphsById(doc);
+  return (request: GraphFrameRequest): GraphFrameResult => {
+    const compiled = prepare(byId, request);
+    if (!compiled.ok) return compiled;
 
     const signature = compiled.plan.signature;
     const hit = cache.entries.get(signature);
@@ -88,7 +122,7 @@ export function createGraphFrameRenderer(doc: ProjectDocument, cache: GraphFrame
     }
 
     const result = executeGraph(compiled.plan);
-    const surface = result.surfaces.get(compiled.plan.outputTarget) ?? null;
+    const surface = result.surfaces.get(compiled.outputTarget) ?? null;
     if (!result.ok || !surface) return { ok: false, reason: 'The graph produced no image for this frame.' };
     const assetId = graphAssetId(request.graphId);
     const pixels: ImagePixel = {
