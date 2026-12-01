@@ -56,12 +56,16 @@ export function CompositionBar(props: CompositionBarProps) {
 
   const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, index: number): void => {
     const last = compositions.length - 1;
-    const go = (i: number) => { e.preventDefault(); focusTab(compositions[i]!.id); };
+    // Handled keys stop here: the document-level shortcut handlers would otherwise also act on
+    // them (F2 is "Rename project…", whose dialog took focus and closed the inline editor; the
+    // arrows nudge a selected layer).
+    const handled = () => { e.preventDefault(); e.stopPropagation(); };
+    const go = (i: number) => { handled(); focusTab(compositions[i]!.id); };
     if (e.key === 'ArrowRight') go(index === last ? 0 : index + 1);
     else if (e.key === 'ArrowLeft') go(index === 0 ? last : index - 1);
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(last);
-    else if (e.key === 'F2') { e.preventDefault(); setRenaming(compositions[index]!.id); }
+    else if (e.key === 'F2') { handled(); setRenaming(compositions[index]!.id); }
   };
 
   const chosen = placeOptions.find((o) => o.id === placeId);

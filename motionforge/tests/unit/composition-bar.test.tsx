@@ -83,6 +83,24 @@ describe('composition tabs', () => {
     expect(screen.queryByRole('textbox', { name: 'Composition name' })).toBeNull();
   });
 
+  it('keeps the keys it handles from the document-level shortcuts (F2 is also "Rename project…")', () => {
+    bar();
+    const global = vi.fn();
+    document.addEventListener('keydown', global);
+    try {
+      const main = screen.getByRole('tab', { name: 'Main' });
+      for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End', 'F2']) fireEvent.keyDown(main, { key });
+      expect(global).not.toHaveBeenCalled();
+      expect(screen.getByRole('textbox', { name: 'Composition name' })).toBeTruthy();
+      fireEvent.keyDown(screen.getByRole('textbox', { name: 'Composition name' }), { key: 'Escape' });
+      global.mockClear(); // the inline editor's keys may bubble: the shortcut layer ignores editable targets
+      fireEvent.keyDown(screen.getByRole('tab', { name: 'Main' }), { key: 'a' });
+      expect(global).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener('keydown', global);
+    }
+  });
+
   it('names the actions after the active composition', () => {
     const p = bar({ activeId: 'logo' });
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate composition Logo' }));

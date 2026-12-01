@@ -288,7 +288,7 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
     await expect(crumbs).toBeHidden();
     await page.getByRole('button', { name: 'Export media' }).click();
     const outerId = await page.evaluate(() => (window as unknown as { __mfDocument: { compositions: { id: string }[] } }).__mfDocument.compositions[0]!.id);
-    await expect(page.getByLabel('Composition', { exact: true }), 'the export defaults to the composition being edited').toHaveValue(outerId);
+    await expect(page.getByRole('combobox', { name: 'Composition', exact: true }), 'the export defaults to the composition being edited').toHaveValue(outerId);
     await expect(page.getByTestId('export-composition-summary')).toContainText('320×180, 12 frames at 30 fps');
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
     await page.getByRole('button', { name: 'Image sequence', exact: true }).click();

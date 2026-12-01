@@ -107,7 +107,7 @@ test('R3 · deleting a composition another one uses is refused with a reason', a
 test('R3 · export panel choosing the composition to export', async ({ page }) => {
   await insidePrecomp(page);
   await page.getByRole('button', { name: 'Export media' }).click();
-  await expect(page.getByLabel('Composition', { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByLabel('Composition', { exact: true }).locator('option:checked')).toHaveText(/\(editing\)$/);
+  await expect(page.getByRole('combobox', { name: 'Composition', exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('combobox', { name: 'Composition', exact: true }).locator('option:checked')).toHaveText(/\(editing\)$/);
   await shot(page, 'r3-export-composition-picker');
 });

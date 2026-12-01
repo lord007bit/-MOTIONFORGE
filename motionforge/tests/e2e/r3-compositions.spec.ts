@@ -147,7 +147,7 @@ test('the export panel picks the composition, defaulting to the one being edited
   await dialog.getByRole('button', { name: 'Apply' }).click();
 
   await page.getByRole('button', { name: 'Export media' }).click();
-  const picker = page.getByLabel('Composition', { exact: true });
+  const picker = page.getByRole('combobox', { name: 'Composition', exact: true });
   await expect(picker).toBeVisible({ timeout: 30_000 });
   const comps = (await doc(page)).compositions;
   await expect(picker).toHaveValue(comps[1]!.id);

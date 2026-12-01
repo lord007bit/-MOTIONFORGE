@@ -299,5 +299,7 @@
 .mf-color-swatch { inline-size: 2rem; block-size: 1.75rem; padding: 0; border: 1px solid var(--mf-border); border-radius: var(--mf-radius-sm); background: none; cursor: pointer; }
 .mf-color-swatch:focus-visible { outline: none; border-color: var(--mf-accent); box-shadow: var(--mf-focus-ring); }
 .mf-color-field-row .mf-input { flex: 1 1 auto; min-inline-size: 0; }
-.mf-vec2-field { border: 0; margin: 0; padding: 0; min-inline-size: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--mf-space-1); }
+/* One axis per row, like the transform fields: side by side, a label such as "Anchor X" got half
+   the inspector's width and clipped (inspector-layout.spec measures every number label). */
+.mf-vec2-field { border: 0; margin: 0; padding: 0; min-inline-size: 0; display: grid; grid-template-columns: 1fr; gap: var(--mf-space-1); }
 .mf-vec2-field > legend { grid-column: 1 / -1; padding: 0; margin-block-end: var(--mf-space-1); }
