@@ -32,6 +32,7 @@ import type {
   TextContent,
 } from '@mf/doc';
 import { defaultForceField, SIM_LIMITS } from '@mf/doc';
+import { clampEffectParam, effectSpec } from '@mf/anim';
 
 /** Apply `fn` to the layer with `layerId`, wherever it lives. */
 function mapLayer(
@@ -60,113 +61,13 @@ function findLayer(doc: ProjectDocument, layerId: string): Layer | undefined {
 }
 
 /**
- * Effect parameter metadata: the ranges and defaults the UI shows and clamps to.
+ * Effect parameter metadata and the effect catalogue.
  *
- * Kept beside the commands rather than in the inspector so a control and its
- * command cannot disagree about a legal range. `step` is the increment a drag
- * applies; `default` is what "add effect" starts from and what "reset" restores.
+ * Moved to the property registry in `@mf/anim` (R4.1), so the timeline, the Inspector and the
+ * evaluator read one description of every animatable parameter. Re-exported here so existing
+ * callers keep their imports.
  */
-export interface EffectParamSpec {
-  readonly key: string;
-  readonly label: string;
-  readonly min: number;
-  readonly max: number;
-  readonly step: number;
-  readonly default: number;
-  /** Suffix shown after the number, e.g. `px`, `°`, `%`. */
-  readonly unit?: string;
-  /** True when the value is displayed as a percentage of its range. */
-  readonly percent?: boolean;
-}
-
-export interface EffectSpec {
-  readonly type: EffectType;
-  readonly label: string;
-  readonly description: string;
-  readonly params: readonly EffectParamSpec[];
-  /** Effects that take a tint colour (drop shadow). */
-  readonly usesColor?: boolean;
-}
-
-/**
- * The supported effect catalogue.
- *
- * Every entry renders on the CPU reference *and* implements in WGSL, so the list
- * contains no effect that would appear in the UI and then be rejected at render
- * time. All six document effect types are listed: `directional-blur` and
- * `drop-shadow` were once excluded because the GPU executor lacked them; the
- * executor now implements both (`fs_directional` / `fs_drop_shadow` in
- * `@mf/gpu`), so they are offered like the others. (Comment corrected in
- * renovation stage R1; see "MotionForge - Audit and Renovation Plan.md".)
- */
-export const EFFECT_CATALOGUE: readonly EffectSpec[] = Object.freeze([
-  {
-    type: 'gaussian-blur',
-    label: 'Gaussian Blur',
-    description: 'Separable blur. Two passes, one per axis, on premultiplied linear colour.',
-    params: [{ key: 'radius', label: 'Radius', min: 0, max: 100, step: 0.5, default: 8, unit: 'px' }],
-  },
-  {
-    type: 'directional-blur',
-    label: 'Directional Blur',
-    description: 'Samples along an arbitrary angle over a stated length. Centred, so the layer does not drift.',
-    params: [
-      { key: 'angleDeg', label: 'Angle', min: -3600, max: 3600, step: 1, default: 0, unit: '°' },
-      { key: 'length', label: 'Length', min: 0, max: 100, step: 0.5, default: 16, unit: 'px' },
-    ],
-  },
-  {
-    type: 'drop-shadow',
-    label: 'Drop Shadow',
-    description: 'The layer silhouette, offset, blurred and tinted, composited underneath it.',
-    params: [
-      { key: 'offsetX', label: 'Offset X', min: -10000, max: 10000, step: 1, default: 8 },
-      { key: 'offsetY', label: 'Offset Y', min: -10000, max: 10000, step: 1, default: 8 },
-      { key: 'blur', label: 'Blur', min: 0, max: 100, step: 0.5, default: 6, unit: 'px' },
-      { key: 'shadowOpacity', label: 'Opacity', min: 0, max: 1, step: 0.01, default: 0.6 },
-    ],
-  },
-  {
-    type: 'brightness-contrast',
-    label: 'Brightness & Contrast',
-    description: 'Additive brightness and a power contrast curve, applied to straight alpha.',
-    params: [
-      { key: 'brightness', label: 'Brightness', min: -1, max: 1, step: 0.01, default: 0 },
-      { key: 'contrast', label: 'Contrast', min: -1, max: 1, step: 0.01, default: 0 },
-    ],
-  },
-  {
-    type: 'hue-saturation',
-    label: 'Hue & Saturation',
-    description: 'Hue rotation, saturation and lightness in linear light.',
-    // Every parameter the document validator requires for this type must appear
-    // here. A missing one is not a cosmetic gap: the effect would save and then
-    // fail validation on reload, turning a project into "Unreadable" — which is
-    // exactly what happened before `lightness` was added. The unit test below
-    // cross-checks this catalogue against the validator's required keys.
-    params: [
-      { key: 'hueDeg', label: 'Hue', min: -180, max: 180, step: 1, default: 0, unit: '°' },
-      { key: 'saturation', label: 'Saturation', min: -1, max: 1, step: 0.01, default: 0 },
-      { key: 'lightness', label: 'Lightness', min: -1, max: 1, step: 0.01, default: 0 },
-    ],
-  },
-  {
-    type: 'levels',
-    label: 'Levels',
-    description: 'Input and output black/white points with gamma. A clamp, not a curve fit.',
-    params: [
-      { key: 'inLow', label: 'Input black', min: 0, max: 1, step: 0.01, default: 0 },
-      { key: 'inHigh', label: 'Input white', min: 0, max: 1, step: 0.01, default: 1 },
-      { key: 'gamma', label: 'Gamma', min: 0.1, max: 4, step: 0.01, default: 1 },
-      { key: 'outLow', label: 'Output black', min: 0, max: 1, step: 0.01, default: 0 },
-      { key: 'outHigh', label: 'Output white', min: 0, max: 1, step: 0.01, default: 1 },
-    ],
-  },
-]);
-
-export function effectSpec(type: EffectType): EffectSpec | undefined {
-  return EFFECT_CATALOGUE.find((e) => e.type === type);
-}
+export { EFFECT_CATALOGUE, effectSpec, type EffectParamSpec, type EffectSpec } from '@mf/anim';
 
 /** Defaults for a freshly added effect, taken from the catalogue. */
 export function defaultEffect(type: EffectType, id: string): Effect {
@@ -417,9 +318,13 @@ export const stage4Commands: Stage4Commands = {
     return mapEffect(doc, layerId, effectId, (e) => (e.opacity === value ? e : { ...e, opacity: value }));
   },
 
-  setEffectParam(doc, layerId, effectId, key, value) {
-    if (!Number.isFinite(value)) return doc;
+  setEffectParam(doc, layerId, effectId, key, raw) {
+    if (!Number.isFinite(raw)) return doc;
     return mapEffect(doc, layerId, effectId, (e) => {
+      // BUG-28: hold cross-parameter rules (levels black < white) so the edit cannot save a
+      // project the validator rejects on the next load.
+      const param = effectSpec(e.type)?.params.find((p) => p.key === key);
+      const value = param ? clampEffectParam(param, e.params, raw) : raw;
       if (e.params[key] === value) return e;
       return { ...e, params: { ...e.params, [key]: value } };
     });

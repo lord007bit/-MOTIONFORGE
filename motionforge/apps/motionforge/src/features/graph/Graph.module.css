@@ -142,3 +142,17 @@
 .keyFields label { display: flex; flex-direction: column; gap: 4px; }
 .keyFields select, .keyFields button { min-height: 24px; max-width: 100%; background: var(--mf-surface-2); color: var(--mf-text-primary); border: 1px solid var(--mf-border); }
 .keyProperties p { margin: 4px 8px; }
+
+/* R4.7: view toggle, easing picker, frame selection. */
+.headerTools { margin-left: auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.headerTools .fitButton { margin-left: 0; }
+.viewToggle { display: inline-flex; border: 1px solid var(--mf-border); border-radius: 2px; overflow: hidden; }
+.viewButton {
+  padding: 1px 8px; background: transparent; border: 0; color: var(--mf-text-secondary);
+  font-size: var(--mf-font-size-xs); cursor: pointer;
+}
+.viewButton + .viewButton { border-left: 1px solid var(--mf-border); }
+.viewButton[aria-pressed='true'] { background: var(--mf-accent-soft, var(--mf-surface-3)); color: var(--mf-text-primary); }
+.viewButton:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: -1px; }
+.easingSelect { font-size: var(--mf-font-size-xs); padding: 1px 4px; max-width: 170px; }
+.speedKey { pointer-events: none; stroke: var(--mf-surface-sunken); stroke-width: 1; }

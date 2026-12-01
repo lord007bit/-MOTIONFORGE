@@ -65,10 +65,14 @@ export const DEFAULT_BEZIER_HANDLE_FLAT = 0.33;
  * value at `frame`.
  *
  * The curve is parameterised by `t` in 0..1; because the x axis is time, finding
- * the value at a given time requires inverting x(t). That inversion is done by
- * bisection rather than Newton's method: it cannot diverge, needs no derivative,
- * and up to 40 iterations (stopping early within 1e-9 frames) pin `t` far below
- * one 1/255 quantisation step for the frame spans used here.
+ * the value at a given time requires inverting x(t).
+ *
+ * R4.7: Newton–Raphson first (the refinement step of the `bezier-easing` approach, ported as
+ * reference, MIT; no dependency) — it converges in two to four steps from the linear guess for
+ * every ordinary ease — and bisection as the fallback when the derivative is too flat to trust or
+ * a step leaves the segment. Bisection alone (40 halvings) was correct but did ten times the work
+ * on every sample of every bezier segment, the hottest loop of a long animated composition. Both
+ * stop within 1e-9 frames, far below one 1/255 quantisation step.
  */
 export function solveBezierValue(
   p0: Handle,
@@ -104,17 +108,57 @@ export function solveBezierValue(
   const c1 = Math.min(highX, Math.max(lowX, p1.frame));
   const c2 = Math.min(highX, Math.max(lowX, p2.frame));
 
+  const { t } = invertBezierTime(x0, c1, c2, x3, frame);
+  return bezier(p0.value, p1.value, p2.value, p3.value, t);
+}
+
+/**
+ * The parameter `t` at which the time cubic `(x0, c1, c2, x3)` reaches `frame`, for control times
+ * already clamped into `[x0, x3]`. Newton from the linear guess, bisection when Newton stalls or
+ * leaves `[0, 1]`. Exported with its step counts for tests and diagnostics: an ordinary ease must
+ * converge by Newton alone (`bisectionSteps === 0`) — the point of the R4.7 change.
+ */
+export function invertBezierTime(
+  x0: number,
+  c1: number,
+  c2: number,
+  x3: number,
+  frame: number,
+): { readonly t: number; readonly newtonSteps: number; readonly bisectionSteps: number } {
+  const sample = (t: number): number => {
+    const u = 1 - t;
+    return u * u * u * x0 + 3 * u * u * t * c1 + 3 * u * t * t * c2 + t * t * t * x3;
+  };
+  // dx/dt of the time cubic.
+  const slope = (t: number): number => {
+    const u = 1 - t;
+    return 3 * u * u * (c1 - x0) + 6 * u * t * (c2 - c1) + 3 * t * t * (x3 - c2);
+  };
+  let t = (frame - x0) / (x3 - x0);
+  let newtonSteps = 0;
+  for (; newtonSteps < 8; newtonSteps += 1) {
+    const err = sample(t) - frame;
+    if (Math.abs(err) < 1e-9) return { t, newtonSteps, bisectionSteps: 0 };
+    const d = slope(t);
+    if (Math.abs(d) < 1e-6) break;
+    const next = t - err / d;
+    // Defensive: with control times clamped into the segment the time cubic is monotone on [0, 1],
+    // so Newton does not need this in practice (R4.7 mutation run: equivalent mutant).
+    if (!(next >= 0 && next <= 1)) break;
+    t = next;
+  }
   let lo = 0;
   let hi = 1;
-  let t = 0.5;
-  for (let i = 0; i < 40; i += 1) {
-    const x = bezier(x0, c1, c2, x3, t);
+  t = 0.5;
+  let bisectionSteps = 0;
+  for (; bisectionSteps < 60; bisectionSteps += 1) {
+    const x = sample(t);
     if (Math.abs(x - frame) < 1e-9) break;
     if (x < frame) lo = t;
     else hi = t;
     t = (lo + hi) / 2;
   }
-  return bezier(p0.value, p1.value, p2.value, p3.value, t);
+  return { t, newtonSteps, bisectionSteps };
 }
 
 /**

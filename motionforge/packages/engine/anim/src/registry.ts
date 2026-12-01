@@ -1,0 +1,657 @@
+/**
+ * The property registry (R4.1): one description of every property a user can animate.
+ *
+ * Before R4 that knowledge was spread over five places that disagreed: the Inspector's key row
+ * (six transform properties), the timeline's label table, the evaluator's transform resolver,
+ * `animCommands`' static read/write (which assumed every path was `transform.<field>`, BUG-26) and
+ * the effect catalogue in the app. Each new animatable property had to be added to all of them, and
+ * a property added to only some of them was keyable but not visible, or visible but not rendered.
+ *
+ * Now each property is described once, here:
+ *
+ * - **what it is:** path, value type, label, group, unit, range, default;
+ * - **where its authored (static) value lives:** `read` and `write` on a `Layer`.
+ *
+ * The Inspector's stopwatches and the timeline's rows list `propertiesOf(layer)`; `animCommands`
+ * reads and writes static values through `read`/`write`; the evaluator samples every non-transform
+ * property through `animateLayer`, which writes the sampled values back through the same `write`.
+ * A coverage test walks the registry and fails if an entry cannot be keyed from the UI.
+ *
+ * ## Paths
+ *
+ * A path is the track's `property` string. The six transform paths predate the registry and keep
+ * their names. Families whose target is document data (a mask, an effect) put the target id in the
+ * path, as effect parameters always have: `mask.<maskId>.feather`, `effect.<effectId>.radius`.
+ *
+ * ## Values
+ *
+ * `scalar` is a number. `vec2` is `[x, y]`. `color` is `[r, g, b, a]` **in the project's input
+ * space**, exactly as the document stores colours; interpolation decodes to linear light first
+ * (`sampleTypedKeys`), so animated colour blends the way the renderer composites.
+ *
+ * ## Out of scope here (stated, not forgotten)
+ *
+ * 3D object/light/camera paths are keyed in the 3D panel and get timeline authoring in R6
+ * (plan S-22); graph parameters in R5 (GAP-05, graph part). Both still animate through
+ * `isAnimatableProperty`/`sampleTrack`; they are simply not listed by `propertiesOf` yet.
+ */
+import { MAX_SOLID_SIZE, TEXT_LIMITS, type EffectType, type Layer, type Mask, type Rgba, type ShapeGeometry } from '@mf/doc';
+
+export type PropertyType = 'scalar' | 'color' | 'vec2';
+export type PropertyValue = number | readonly number[];
+export type PropertyUnit = '' | 'px' | '°' | '×';
+
+export interface PropertySpec {
+  /** Track path. Stable: renaming a layer, mask or effect does not change it. */
+  readonly path: string;
+  readonly type: PropertyType;
+  readonly label: string;
+  /** Twirl-down the property is listed under, e.g. "Transform", "Mask 1", "Gaussian Blur". */
+  readonly group: string;
+  /** Stable id of that group (`transform`, `content`, `mask.<id>`, `effect.<id>`), for UI state. */
+  readonly groupId: string;
+  readonly unit: PropertyUnit;
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: number;
+  /** Value used when the layer has no authored value (and what a new layer starts with). */
+  readonly defaultValue: PropertyValue;
+  /** The authored (static) value on this layer, or `null` when the layer has none. */
+  readonly read: (layer: Layer) => PropertyValue | null;
+  /** The layer with its authored value replaced. Returns the same layer when nothing changes. */
+  readonly write: (layer: Layer, value: PropertyValue) => Layer;
+  /**
+   * The range on `layer`, when it depends on the layer's other values (levels black/white points).
+   * Absent: `min..max` is the whole story.
+   */
+  readonly boundsOn?: (layer: Layer) => { readonly min: number; readonly max: number };
+}
+
+/* ------------------------------------------------------------------------------------------- */
+/* Effect parameters: the catalogue moved here from the app (stage4Commands re-exports it).     */
+/* ------------------------------------------------------------------------------------------- */
+
+export interface EffectParamSpec {
+  readonly key: string;
+  readonly label: string;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  readonly default: number;
+  readonly unit?: string;
+  /**
+   * Cross-parameter rule: this parameter stays at least one `step` below (or above) another
+   * parameter of the same effect. The validator demands it (levels: inHigh > inLow), so an editor
+   * that only clamped to `min..max` could save a project that then failed to load (BUG-28).
+   */
+  readonly below?: string;
+  readonly above?: string;
+}
+
+/**
+ * The range a parameter may take **given the effect's other parameters**: `min..max`, narrowed by
+ * its `below` / `above` rule. `params` is the effect's current parameter record.
+ */
+export function effectParamBounds(param: EffectParamSpec, params: Readonly<Record<string, number>>): { readonly min: number; readonly max: number } {
+  let { min, max } = param;
+  const partner = (key: string | undefined) => (key !== undefined && isNum(params[key]) ? params[key] : null);
+  const b = partner(param.below);
+  const a = partner(param.above);
+  if (b !== null) max = Math.min(max, b - param.step);
+  if (a !== null) min = Math.max(min, a + param.step);
+  return { min, max };
+}
+
+/**
+ * `value` held to `effectParamBounds`. If the bounds have crossed (the partner is already invalid,
+ * which no editor can produce), only the parameter's own `min..max` applies.
+ */
+export function clampEffectParam(param: EffectParamSpec, params: Readonly<Record<string, number>>, value: number): number {
+  const b = effectParamBounds(param, params);
+  const { min, max } = b.min <= b.max ? b : param;
+  return Math.min(max, Math.max(min, value));
+}
+
+export interface EffectSpec {
+  readonly type: EffectType;
+  readonly label: string;
+  readonly description: string;
+  readonly params: readonly EffectParamSpec[];
+  /** Effects that take a tint colour (drop shadow). */
+  readonly usesColor?: boolean;
+}
+
+/**
+ * The supported effect catalogue.
+ *
+ * Every entry renders on the CPU reference *and* implements in WGSL, so the list contains no
+ * effect that would appear in the UI and then be rejected at render time. All six document effect
+ * types are listed: `directional-blur` and `drop-shadow` were once excluded because the GPU
+ * executor lacked them; the executor now implements both (`fs_directional` / `fs_drop_shadow` in
+ * `@mf/gpu`), so they are offered like the others. (Comment corrected in renovation stage R1;
+ * moved from `apps/motionforge/src/commands/stage4Commands.ts` in R4.1.)
+ */
+export const EFFECT_CATALOGUE: readonly EffectSpec[] = Object.freeze([
+  {
+    type: 'gaussian-blur',
+    label: 'Gaussian Blur',
+    description: 'Separable blur. Two passes, one per axis, on premultiplied linear colour.',
+    params: [{ key: 'radius', label: 'Radius', min: 0, max: 100, step: 0.5, default: 8, unit: 'px' }],
+  },
+  {
+    type: 'directional-blur',
+    label: 'Directional Blur',
+    description: 'Samples along an arbitrary angle over a stated length. Centred, so the layer does not drift.',
+    params: [
+      { key: 'angleDeg', label: 'Angle', min: -3600, max: 3600, step: 1, default: 0, unit: '°' },
+      { key: 'length', label: 'Length', min: 0, max: 100, step: 0.5, default: 16, unit: 'px' },
+    ],
+  },
+  {
+    type: 'drop-shadow',
+    label: 'Drop Shadow',
+    description: 'The layer silhouette, offset, blurred and tinted, composited underneath it.',
+    params: [
+      { key: 'offsetX', label: 'Offset X', min: -10000, max: 10000, step: 1, default: 8 },
+      { key: 'offsetY', label: 'Offset Y', min: -10000, max: 10000, step: 1, default: 8 },
+      { key: 'blur', label: 'Blur', min: 0, max: 100, step: 0.5, default: 6, unit: 'px' },
+      { key: 'shadowOpacity', label: 'Opacity', min: 0, max: 1, step: 0.01, default: 0.6 },
+    ],
+  },
+  {
+    type: 'brightness-contrast',
+    label: 'Brightness & Contrast',
+    description: 'Additive brightness and a power contrast curve, applied to straight alpha.',
+    params: [
+      { key: 'brightness', label: 'Brightness', min: -1, max: 1, step: 0.01, default: 0 },
+      { key: 'contrast', label: 'Contrast', min: -1, max: 1, step: 0.01, default: 0 },
+    ],
+  },
+  {
+    type: 'hue-saturation',
+    label: 'Hue & Saturation',
+    description: 'Hue rotation, saturation and lightness in linear light.',
+    // Every parameter the document validator requires for this type must appear here. A missing
+    // one is not a cosmetic gap: the effect would save and then fail validation on reload, turning
+    // a project into "Unreadable", which is exactly what happened before `lightness` was added.
+    // A unit test cross-checks this catalogue against the validator's required keys.
+    params: [
+      { key: 'hueDeg', label: 'Hue', min: -180, max: 180, step: 1, default: 0, unit: '°' },
+      { key: 'saturation', label: 'Saturation', min: -1, max: 1, step: 0.01, default: 0 },
+      { key: 'lightness', label: 'Lightness', min: -1, max: 1, step: 0.01, default: 0 },
+    ],
+  },
+  {
+    type: 'levels',
+    label: 'Levels',
+    description: 'Input and output black/white points with gamma. A clamp, not a curve fit.',
+    params: [
+      { key: 'inLow', label: 'Input black', min: 0, max: 1, step: 0.01, default: 0, below: 'inHigh' },
+      { key: 'inHigh', label: 'Input white', min: 0, max: 1, step: 0.01, default: 1, above: 'inLow' },
+      { key: 'gamma', label: 'Gamma', min: 0.1, max: 4, step: 0.01, default: 1 },
+      { key: 'outLow', label: 'Output black', min: 0, max: 1, step: 0.01, default: 0 },
+      { key: 'outHigh', label: 'Output white', min: 0, max: 1, step: 0.01, default: 1 },
+    ],
+  },
+]);
+
+export function effectSpec(type: EffectType): EffectSpec | undefined {
+  return EFFECT_CATALOGUE.find((e) => e.type === type);
+}
+
+/* ------------------------------------------------------------------------------------------- */
+/* Value helpers                                                                                 */
+/* ------------------------------------------------------------------------------------------- */
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const asNum = (v: PropertyValue): number | null => (isNum(v) ? v : null);
+const asVec = (v: PropertyValue, n: number): readonly number[] | null =>
+  Array.isArray(v) && v.length === n && v.every(isNum) ? (v as readonly number[]) : null;
+
+const rgbaOf = (c: Rgba): readonly number[] => [c.r, c.g, c.b, c.a];
+const rgbaFrom = (v: readonly number[]): Rgba => ({ r: v[0]!, g: v[1]!, b: v[2]!, a: v[3]! });
+const sameRgba = (c: Rgba | undefined, v: readonly number[]): boolean =>
+  !!c && c.r === v[0] && c.g === v[1] && c.b === v[2] && c.a === v[3];
+
+/** Values are equal (numbers, or element-wise for vectors). */
+export function sameValue(a: PropertyValue, b: PropertyValue): boolean {
+  if (isNum(a) || isNum(b)) return a === b;
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/* ------------------------------------------------------------------------------------------- */
+/* Static properties                                                                             */
+/* ------------------------------------------------------------------------------------------- */
+
+const IDENTITY = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 1 } as const;
+type TransformField = keyof typeof IDENTITY;
+
+function transformProp(
+  field: TransformField,
+  label: string,
+  unit: PropertyUnit,
+  extra: { min?: number; max?: number; step?: number } = {},
+): PropertySpec {
+  return {
+    path: `transform.${field}`,
+    type: 'scalar',
+    label,
+    group: 'Transform',
+    groupId: 'transform',
+    unit,
+    ...extra,
+    defaultValue: IDENTITY[field],
+    read: (layer) => (isNum(layer.transform[field]) ? layer.transform[field] : null),
+    write: (layer, value) => {
+      const n = asNum(value);
+      if (n === null || layer.transform[field] === n) return layer;
+      return { ...layer, transform: { ...layer.transform, [field]: n } };
+    },
+  };
+}
+
+/** The six transform properties, in the order every surface lists them. */
+export const TRANSFORM_PROPERTY_SPECS: readonly PropertySpec[] = Object.freeze([
+  transformProp('x', 'Position X', 'px', { step: 1 }),
+  transformProp('y', 'Position Y', 'px', { step: 1 }),
+  transformProp('scaleX', 'Scale X', '×', { step: 0.01 }),
+  transformProp('scaleY', 'Scale Y', '×', { step: 0.01 }),
+  transformProp('rotationDeg', 'Rotation', '°', { step: 1 }),
+  transformProp('opacity', 'Opacity', '', { min: 0, max: 1, step: 0.01 }),
+]);
+
+const ANCHOR: PropertySpec = {
+  path: 'anchor',
+  type: 'vec2',
+  label: 'Anchor',
+  group: 'Transform',
+  groupId: 'transform',
+  unit: 'px',
+  step: 1,
+  defaultValue: [0, 0],
+  read: (layer) => [layer.anchor?.x ?? 0, layer.anchor?.y ?? 0],
+  write: (layer, value) => {
+    const v = asVec(value, 2);
+    if (!v || ((layer.anchor?.x ?? 0) === v[0] && (layer.anchor?.y ?? 0) === v[1])) return layer;
+    return { ...layer, anchor: { x: v[0]!, y: v[1]! } };
+  },
+};
+
+const SOLID_COLOR: PropertySpec = {
+  path: 'solid.color',
+  type: 'color',
+  label: 'Colour',
+  group: 'Solid',
+  groupId: 'content',
+  unit: '',
+  defaultValue: [1, 1, 1, 1],
+  read: (layer) => (layer.solid ? rgbaOf(layer.solid.color) : null),
+  write: (layer, value) => {
+    const v = asVec(value, 4);
+    if (!v || !layer.solid || sameRgba(layer.solid.color, v)) return layer;
+    return { ...layer, solid: { ...layer.solid, color: rgbaFrom(v) } };
+  },
+};
+
+const SOLID_SIZE: PropertySpec = {
+  path: 'solid.size',
+  type: 'vec2',
+  label: 'Size',
+  group: 'Solid',
+  groupId: 'content',
+  unit: 'px',
+  min: 1,
+  max: MAX_SOLID_SIZE,
+  step: 1,
+  defaultValue: [100, 100],
+  read: (layer) => (layer.solid ? [layer.solid.width, layer.solid.height] : null),
+  write: (layer, value) => {
+    const v = asVec(value, 2);
+    if (!v || !layer.solid || (layer.solid.width === v[0] && layer.solid.height === v[1])) return layer;
+    return { ...layer, solid: { ...layer.solid, width: v[0]!, height: v[1]! } };
+  },
+};
+
+const SHAPE_FILL: PropertySpec = {
+  path: 'shape.fill',
+  type: 'color',
+  label: 'Fill',
+  group: 'Shape',
+  groupId: 'content',
+  unit: '',
+  defaultValue: [1, 1, 1, 1],
+  read: (layer) => (layer.fill ? rgbaOf(layer.fill) : null),
+  write: (layer, value) => {
+    const v = asVec(value, 4);
+    if (!v || !layer.fill || sameRgba(layer.fill, v)) return layer;
+    return { ...layer, fill: rgbaFrom(v) };
+  },
+};
+
+const SHAPE_STROKE_COLOR: PropertySpec = {
+  path: 'shape.stroke.color',
+  type: 'color',
+  label: 'Stroke colour',
+  group: 'Shape',
+  groupId: 'content',
+  unit: '',
+  defaultValue: [1, 1, 1, 1],
+  read: (layer) => (layer.stroke ? rgbaOf(layer.stroke.color) : null),
+  write: (layer, value) => {
+    const v = asVec(value, 4);
+    if (!v || !layer.stroke || sameRgba(layer.stroke.color, v)) return layer;
+    return { ...layer, stroke: { ...layer.stroke, color: rgbaFrom(v) } };
+  },
+};
+
+const SHAPE_STROKE_WIDTH: PropertySpec = {
+  path: 'shape.stroke.width',
+  type: 'scalar',
+  label: 'Stroke width',
+  group: 'Shape',
+  groupId: 'content',
+  unit: 'px',
+  min: 0,
+  step: 0.5,
+  defaultValue: 0,
+  read: (layer) => (layer.stroke ? layer.stroke.width : null),
+  write: (layer, value) => {
+    const n = asNum(value);
+    if (n === null || !layer.stroke || layer.stroke.width === n) return layer;
+    return { ...layer, stroke: { ...layer.stroke, width: n } };
+  },
+};
+
+const TEXT_COLOR: PropertySpec = {
+  path: 'text.color',
+  type: 'color',
+  label: 'Colour',
+  group: 'Text',
+  groupId: 'content',
+  unit: '',
+  defaultValue: [1, 1, 1, 1],
+  read: (layer) => (layer.text ? rgbaOf(layer.text.color) : null),
+  write: (layer, value) => {
+    const v = asVec(value, 4);
+    if (!v || !layer.text || sameRgba(layer.text.color, v)) return layer;
+    return { ...layer, text: { ...layer.text, color: rgbaFrom(v) } };
+  },
+};
+
+const TEXT_SIZE: PropertySpec = {
+  path: 'text.fontSize',
+  type: 'scalar',
+  label: 'Font size',
+  group: 'Text',
+  groupId: 'content',
+  unit: 'px',
+  min: TEXT_LIMITS.minFontSize,
+  max: TEXT_LIMITS.maxFontSize,
+  step: 1,
+  defaultValue: 48,
+  read: (layer) => (layer.text ? layer.text.fontSize : null),
+  write: (layer, value) => {
+    const n = asNum(value);
+    if (n === null || !layer.text || layer.text.fontSize === n) return layer;
+    return { ...layer, text: { ...layer.text, fontSize: n } };
+  },
+};
+
+/* ------------------------------------------------------------------------------------------- */
+/* Families: masks and effects                                                                   */
+/* ------------------------------------------------------------------------------------------- */
+
+function withMask(layer: Layer, maskId: string, update: (mask: Mask) => Mask): Layer {
+  const masks = layer.masks;
+  if (!masks) return layer;
+  let changed = false;
+  const next = masks.map((m) => {
+    if (m.id !== maskId) return m;
+    const u = update(m);
+    if (u !== m) changed = true;
+    return u;
+  });
+  return changed ? { ...layer, masks: next } : layer;
+}
+
+const maskOf = (layer: Layer, maskId: string): Mask | undefined => layer.masks?.find((m) => m.id === maskId);
+
+function maskProps(mask: Mask, index: number): PropertySpec[] {
+  const group = mask.name.trim() === '' ? `Mask ${String(index + 1)}` : mask.name;
+  const groupId = `mask.${mask.id}`;
+  const base = { group, groupId } as const;
+  const geom = (layer: Layer): ShapeGeometry | undefined => maskOf(layer, mask.id)?.geometry;
+  const setGeom = (layer: Layer, g: ShapeGeometry): Layer => withMask(layer, mask.id, (m) => ({ ...m, geometry: g }));
+  const out: PropertySpec[] = [
+    {
+      ...base,
+      path: `mask.${mask.id}.feather`,
+      type: 'scalar',
+      label: 'Feather',
+      unit: 'px',
+      min: 0,
+      step: 0.5,
+      defaultValue: 0,
+      read: (layer) => maskOf(layer, mask.id)?.feather ?? null,
+      write: (layer, value) => {
+        const n = asNum(value);
+        return n === null ? layer : withMask(layer, mask.id, (m) => (m.feather === n ? m : { ...m, feather: n }));
+      },
+    },
+  ];
+  const g = mask.geometry;
+  if (g.kind === 'rect' || g.kind === 'ellipse') {
+    out.push(
+      {
+        ...base,
+        path: `mask.${mask.id}.position`,
+        type: 'vec2',
+        label: 'Position',
+        unit: 'px',
+        step: 1,
+        defaultValue: [0, 0],
+        read: (layer) => {
+          const c = geom(layer);
+          return c && (c.kind === 'rect' || c.kind === 'ellipse') ? [c.x, c.y] : null;
+        },
+        write: (layer, value) => {
+          const v = asVec(value, 2);
+          const c = geom(layer);
+          if (!v || !c || (c.kind !== 'rect' && c.kind !== 'ellipse') || (c.x === v[0] && c.y === v[1])) return layer;
+          return setGeom(layer, { ...c, x: v[0]!, y: v[1]! });
+        },
+      },
+      {
+        ...base,
+        path: `mask.${mask.id}.size`,
+        type: 'vec2',
+        label: 'Size',
+        unit: 'px',
+        // BUG-28: not 0. The validator rejects a rect or ellipse with zero width or height ("covers
+        // nothing"), so a size clamped to 0 saved a project that then failed to load.
+        min: 1,
+        step: 1,
+        defaultValue: [100, 100],
+        read: (layer) => {
+          const c = geom(layer);
+          return c && (c.kind === 'rect' || c.kind === 'ellipse') ? [c.width, c.height] : null;
+        },
+        write: (layer, value) => {
+          const v = asVec(value, 2);
+          const c = geom(layer);
+          if (!v || !c || (c.kind !== 'rect' && c.kind !== 'ellipse') || (c.width === v[0] && c.height === v[1])) return layer;
+          return setGeom(layer, { ...c, width: v[0]!, height: v[1]! });
+        },
+      },
+    );
+  }
+  if (g.kind === 'rect') {
+    out.push({
+      ...base,
+      path: `mask.${mask.id}.cornerRadius`,
+      type: 'scalar',
+      label: 'Corner radius',
+      unit: 'px',
+      min: 0,
+      step: 1,
+      defaultValue: 0,
+      read: (layer) => {
+        const c = geom(layer);
+        return c?.kind === 'rect' ? c.cornerRadius : null;
+      },
+      write: (layer, value) => {
+        const n = asNum(value);
+        const c = geom(layer);
+        if (n === null || c?.kind !== 'rect' || c.cornerRadius === n) return layer;
+        return setGeom(layer, { ...c, cornerRadius: n });
+      },
+    });
+  }
+  if (g.kind === 'polygon') {
+    const polyScalar = (key: 'radius' | 'rotationDeg', label: string, unit: PropertyUnit, min?: number): PropertySpec => ({
+      ...base,
+      path: `mask.${mask.id}.${key}`,
+      type: 'scalar',
+      label,
+      unit,
+      ...(min === undefined ? {} : { min }),
+      step: 1,
+      defaultValue: key === 'radius' ? 50 : 0,
+      read: (layer) => {
+        const c = geom(layer);
+        return c?.kind === 'polygon' ? c[key] : null;
+      },
+      write: (layer, value) => {
+        const n = asNum(value);
+        const c = geom(layer);
+        if (n === null || c?.kind !== 'polygon' || c[key] === n) return layer;
+        return setGeom(layer, { ...c, [key]: n });
+      },
+    });
+    // BUG-28: radius min 1, not 0 — the validator requires a positive polygon radius.
+    out.push(polyScalar('radius', 'Radius', 'px', 1), polyScalar('rotationDeg', 'Rotation', '°'));
+  }
+  return out;
+}
+
+function withEffect(layer: Layer, effectId: string, update: (e: NonNullable<Layer['effects']>[number]) => NonNullable<Layer['effects']>[number]): Layer {
+  const effects = layer.effects;
+  if (!effects) return layer;
+  let changed = false;
+  const next = effects.map((e) => {
+    if (e.id !== effectId) return e;
+    const u = update(e);
+    if (u !== e) changed = true;
+    return u;
+  });
+  return changed ? { ...layer, effects: next } : layer;
+}
+
+function effectProps(effect: NonNullable<Layer['effects']>[number]): PropertySpec[] {
+  const spec = effectSpec(effect.type);
+  const group = spec?.label ?? effect.type;
+  const groupId = `effect.${effect.id}`;
+  const effectOf = (layer: Layer) => layer.effects?.find((e) => e.id === effect.id);
+  const out: PropertySpec[] = (spec?.params ?? []).map((p) => ({
+    path: `effect.${effect.id}.${p.key}`,
+    type: 'scalar' as const,
+    label: p.label,
+    group,
+    groupId,
+    unit: (p.unit === 'px' || p.unit === '°' ? p.unit : '') as PropertyUnit,
+    min: p.min,
+    max: p.max,
+    step: p.step,
+    defaultValue: p.default,
+    ...(p.below !== undefined || p.above !== undefined
+      ? { boundsOn: (layer: Layer) => effectParamBounds(p, effectOf(layer)?.params ?? {}) }
+      : {}),
+    read: (layer: Layer) => {
+      const v = effectOf(layer)?.params[p.key];
+      return isNum(v) ? v : null;
+    },
+    write: (layer: Layer, value: PropertyValue) => {
+      const n = asNum(value);
+      return n === null
+        ? layer
+        : withEffect(layer, effect.id, (e) => (e.params[p.key] === n ? e : { ...e, params: { ...e.params, [p.key]: n } }));
+    },
+  }));
+  if (effect.color) {
+    out.push({
+      path: `effect.${effect.id}.color`,
+      type: 'color',
+      label: 'Colour',
+      group,
+      groupId,
+      unit: '',
+      defaultValue: [0, 0, 0, 0.5],
+      read: (layer) => {
+        const c = effectOf(layer)?.color;
+        return c ? rgbaOf(c) : null;
+      },
+      write: (layer, value) => {
+        const v = asVec(value, 4);
+        return !v
+          ? layer
+          : withEffect(layer, effect.id, (e) => (!e.color || sameRgba(e.color, v) ? e : { ...e, color: rgbaFrom(v) }));
+      },
+    });
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------------------------------- */
+/* Queries                                                                                       */
+/* ------------------------------------------------------------------------------------------- */
+
+/**
+ * Every animatable property of `layer`, grouped and ordered as the UI lists them: Transform, the
+ * layer's content (Solid, Shape or Text), then each mask, then each effect.
+ *
+ * 3D layers list only their 2D transform here; their scene is keyed in the 3D panel (R6).
+ */
+export function propertiesOf(layer: Layer): readonly PropertySpec[] {
+  const out: PropertySpec[] = [...TRANSFORM_PROPERTY_SPECS];
+  if (layer.kind !== 'scene3d') out.push(ANCHOR);
+  if (layer.kind === 'solid' && layer.solid) out.push(SOLID_COLOR, SOLID_SIZE);
+  if (layer.kind === 'shape') {
+    if (layer.fill) out.push(SHAPE_FILL);
+    if (layer.stroke) out.push(SHAPE_STROKE_COLOR, SHAPE_STROKE_WIDTH);
+  }
+  if (layer.kind === 'text' && layer.text) out.push(TEXT_COLOR, TEXT_SIZE);
+  (layer.masks ?? []).forEach((mask, i) => { out.push(...maskProps(mask, i)); });
+  for (const effect of layer.effects ?? []) out.push(...effectProps(effect));
+  return out;
+}
+
+/** The spec for `path` on `layer`, or `null` when the layer has no such property. */
+export function propertySpec(layer: Layer, path: string): PropertySpec | null {
+  return propertiesOf(layer).find((p) => p.path === path) ?? null;
+}
+
+/** Is `path` a registry path with a non-scalar (typed) value on `layer`? */
+export function propertyType(layer: Layer, path: string): PropertyType | null {
+  return propertySpec(layer, path)?.type ?? null;
+}
+
+/**
+ * The layer with every **non-transform** registry property replaced by its animated value.
+ *
+ * `sample(path, type)` returns the animated value at the frame being evaluated, or `null` when the
+ * property is not animated. Transform properties are excluded because `resolveTransform` already
+ * resolves them (with parenting) and the evaluator relies on its `source` reporting.
+ *
+ * Returns the same layer when nothing is animated, so evaluation of a static layer allocates
+ * nothing.
+ */
+export function animateLayer(layer: Layer, sample: (path: string, type: PropertyType) => PropertyValue | null): Layer {
+  let out = layer;
+  for (const spec of propertiesOf(layer)) {
+    if (spec.groupId === 'transform' && spec.path !== 'anchor') continue;
+    const v = sample(spec.path, spec.type);
+    if (v === null) continue;
+    out = spec.write(out, v);
+  }
+  return out;
+}

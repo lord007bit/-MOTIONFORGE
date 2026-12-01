@@ -1,0 +1,17 @@
+/* Layer timing (R4.4): in, out and precomp start frame. */
+.timing { display: flex; flex-direction: column; gap: 6px; padding: 4px 12px 8px; }
+.row { display: flex; align-items: center; gap: 8px; }
+.field { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; color: var(--mf-text-secondary); }
+.field span { flex: 1 1 auto; }
+.field input {
+  width: 8ch; flex: 0 0 auto; padding: 1px 4px;
+  background: var(--mf-surface-sunken); border: 1px solid var(--mf-border-subtle); border-radius: 2px;
+  color: var(--mf-text-primary); font-family: var(--mf-font-mono); text-align: right;
+}
+.field input:focus-visible { border-color: var(--mf-accent); }
+.row button {
+  flex: 0 0 auto; padding: 1px 6px; border-radius: 2px;
+  background: var(--mf-surface-2); border: 1px solid var(--mf-border-subtle); color: var(--mf-text-primary);
+}
+.row button:disabled, .field input:disabled { color: var(--mf-text-disabled); }
+.note { margin: 0; color: var(--mf-text-secondary); font-size: 11px; }

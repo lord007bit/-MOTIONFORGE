@@ -13,6 +13,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The panel takes focus only as a fallback after a key edit removes the focused key (R4.6), so the
+   keyboard keeps working. A ring for keyboard users; none after a mouse click. */
+.timeline:focus { outline: none; }
+.timeline:focus-visible { outline: 2px solid var(--mf-accent, #4b8ef0); outline-offset: -2px; }
+
+
 .empty {
   padding: 12px;
   margin: 0;
@@ -32,6 +38,7 @@
 }
 
 .transportButton {
+  flex: 0 0 auto;
   width: 24px;
   height: 24px;
   display: grid;
@@ -48,6 +55,7 @@
 .transportButton[aria-pressed='true'] { color: var(--mf-accent); border-color: var(--mf-accent-border); }
 
 .timecode {
+  flex: 0 0 auto;
   font-family: var(--mf-font-mono);
   font-size: var(--mf-font-size-sm);
   color: var(--mf-text-primary);
@@ -63,7 +71,8 @@
   letter-spacing: 0.05em;
 }
 .frameInput {
-  width: 5ch;
+  width: 6ch;
+  flex: 0 0 auto;
   padding: 1px 4px;
   background: var(--mf-surface-sunken);
   border: 1px solid var(--mf-border);
@@ -76,6 +85,10 @@
 .frameInput:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 0; border-color: var(--mf-accent); }
 
 .hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--mf-font-size-xs);
   color: var(--mf-text-tertiary);
   font-family: var(--mf-font-mono);
@@ -163,7 +176,14 @@
 }
 
 /* --- tracks -------------------------------------------------------- */
-.tracks { overflow: hidden auto; position: absolute; inset: 24px 0 12px 0; }
+/* Below the 24px ruler and the 18px work-area / marker strip (R4.5). */
+.tracks { overflow: hidden auto; position: absolute; inset: 42px 0 12px 0; }
+/* Marquee key selection (R4.6): drawn over the lanes while the pointer is held on an empty lane. */
+.marquee {
+  position: absolute; z-index: 3; pointer-events: none;
+  border: 1px solid var(--mf-accent, #4b8ef0);
+  background: color-mix(in srgb, var(--mf-accent, #4b8ef0) 15%, transparent);
+}
 
 /* --- horizontal scrollbar (R2.6, BUG-06) ----------------------------
    Custom rather than native: a native overflow scroller would need a spacer as wide as the whole
@@ -268,6 +288,32 @@
 }
 .subRow .lane { flex: 1 1 auto; margin-left: 0; }
 
+/* --- layer time bars (R4.4) ------------------------------------------
+   Under the summary keys (positioned, z-index auto vs 1), so keys stay clickable on a collapsed row.
+   No z-index of its own: that would make a stacking context and trap the handles under the keys. */
+.layerBar {
+  position: absolute; top: 4px; bottom: 4px;
+  border-radius: 3px; cursor: grab; touch-action: none;
+  background: color-mix(in srgb, var(--mf-accent, #4b8ef0) 22%, var(--mf-surface-2, #24262b));
+  border: 1px solid color-mix(in srgb, var(--mf-accent, #4b8ef0) 55%, transparent);
+}
+.layerBar[data-selected='true'] { background: color-mix(in srgb, var(--mf-accent, #4b8ef0) 38%, var(--mf-surface-2, #24262b)); }
+.layerBar[data-dragging] { cursor: grabbing; opacity: 0.85; }
+.layerBar:focus { outline: none; }
+.layerBar:focus-visible { outline: 2px solid var(--mf-accent, #4b8ef0); outline-offset: 1px; }
+/* Handles straddle the edges and sit above the keys (z-index 2 vs 1): a key at the in point — the
+   common case — would otherwise cover the in handle completely. The key keeps the rest of its area. */
+.barHandle {
+  position: absolute; top: -2px; bottom: -2px; width: 8px; z-index: 2; cursor: ew-resize;
+  background: color-mix(in srgb, var(--mf-accent, #4b8ef0) 70%, transparent);
+}
+.barHandle[data-edge='in'] { left: -4px; border-radius: 3px 0 0 3px; }
+.barHandle[data-edge='out'] { right: -4px; border-radius: 0 3px 3px 0; }
+.barSlip {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  font-size: 10px; color: var(--mf-text-primary); pointer-events: none; white-space: nowrap;
+}
+
 /* --- keyframes ----------------------------------------------------- */
 .key {
   position: absolute; top: 50%; width: 24px; height: 24px;
@@ -306,3 +352,66 @@
   background: var(--mf-accent);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
+
+/* ---- R4.5: work area and markers --------------------------------------------------------------
+   A strip of its own under the ruler (the ruler is a slider; its children are presentational). */
+.markerStrip {
+  position: relative;
+  height: 18px;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--mf-border-subtle);
+  background: var(--mf-surface-1, var(--mf-surface-2));
+}
+.markerStripCorner {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 168px;
+  display: flex; align-items: center; padding: 0 8px;
+  border-right: 1px solid var(--mf-border-subtle);
+  background: var(--mf-surface-2);
+}
+.markerStripLabel {
+  font-size: var(--mf-font-size-xs); color: var(--mf-text-secondary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.markerStripLane { position: absolute; inset: 0 0 0 168px; overflow: hidden; }
+.workArea {
+  position: absolute; top: 3px; bottom: 3px; cursor: grab; touch-action: none; border-radius: 2px;
+  background: color-mix(in srgb, var(--mf-accent, #4b8ef0) 30%, transparent);
+  border: 1px solid var(--mf-accent-border, var(--mf-accent));
+}
+.workArea[data-dragging] { cursor: grabbing; }
+.workArea:focus { outline: none; }
+.workArea:focus-visible { outline: 2px solid var(--mf-accent); outline-offset: 1px; }
+.workAreaHandle {
+  position: absolute; top: -3px; bottom: -3px; width: 8px; cursor: ew-resize;
+  background: var(--mf-accent);
+}
+.workAreaHandle[data-edge='start'] { left: -4px; border-radius: 2px 0 0 2px; }
+.workAreaHandle[data-edge='end'] { right: -4px; border-radius: 0 2px 2px 0; }
+/* A flag: a 9px pennant whose point is on the marker's frame. */
+.marker {
+  position: absolute; top: 2px; height: 14px; min-width: 9px; margin-left: -1px;
+  display: flex; align-items: center; padding: 0 3px 0 9px; max-width: 140px;
+  background: transparent; border: 0; border-left: 2px solid var(--mf-warning); border-radius: 0;
+  cursor: grab; touch-action: none; z-index: 1;
+}
+.marker::before {
+  content: ''; position: absolute; left: 0; top: 0; width: 8px; height: 8px;
+  background: var(--mf-warning); clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.marker:focus { outline: none; }
+.marker:focus-visible { outline: 2px solid var(--mf-accent); outline-offset: 1px; }
+.markerName {
+  font-size: var(--mf-font-size-xs); color: var(--mf-text-primary); line-height: 1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.markerRename {
+  position: absolute; top: 1px; height: 16px; width: 120px; z-index: 2;
+  font-size: var(--mf-font-size-xs); padding: 0 4px;
+}
+/* Frames outside the work area are dimmed in the ruler (decoration only; the band says it). */
+.rulerOutside {
+  position: absolute; top: 0; bottom: 0; pointer-events: none;
+  background: color-mix(in srgb, var(--mf-surface-0, #000) 45%, transparent);
+}
+.transportIcon { width: 12px; height: 12px; display: block; fill: currentColor; }
+.transportDivider { width: 1px; height: 16px; background: var(--mf-border-subtle); }

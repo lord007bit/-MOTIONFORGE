@@ -23,3 +23,20 @@
 }
 .lead { color: var(--mf-text-secondary); }
 .footnote { margin-top: var(--mf-space-3); font-size: var(--mf-font-size-sm); color: var(--mf-text-tertiary); line-height: 1.55; }
+
+/* R4 UX track: command palette. */
+.paletteInput {
+  width: 100%; box-sizing: border-box; padding: var(--mf-space-2) var(--mf-space-3);
+  font-size: var(--mf-font-size-md); background: var(--mf-surface-sunken); color: var(--mf-text-primary);
+  border: 1px solid var(--mf-border-strong); border-radius: var(--mf-radius-sm);
+}
+.paletteInput:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+.paletteList { list-style: none; margin: var(--mf-space-2) 0 var(--mf-space-3); padding: 0; max-height: 40vh; overflow: auto; }
+.paletteItem {
+  display: flex; align-items: center; gap: var(--mf-space-3); padding: var(--mf-space-1) var(--mf-space-2);
+  border-radius: var(--mf-radius-sm); cursor: pointer; font-size: var(--mf-font-size-md); color: var(--mf-text-secondary);
+}
+.paletteItem[aria-selected='true'] { background: var(--mf-surface-3); color: var(--mf-text-primary); }
+.paletteGroup { font-size: var(--mf-font-size-xs); color: var(--mf-text-tertiary); min-width: 4.5em; }
+.paletteLabel { flex: 1 1 auto; }
+.paletteEmpty { padding: var(--mf-space-2); color: var(--mf-text-tertiary); font-size: var(--mf-font-size-md); }

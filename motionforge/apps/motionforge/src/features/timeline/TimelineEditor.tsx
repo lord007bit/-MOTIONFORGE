@@ -32,11 +32,16 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { Composition, Layer, ProjectDocument } from '@mf/doc';
-import { formatTimecode, rational } from '@mf/anim';
+import { formatTimecode, propertySpec, rational } from '@mf/anim';
 import { useCoordination, useCoordinationStore, useDispatch } from '../../app/coordination/store.js';
-import { animCommands, keyCollisionMessage, keyMoveCollisions } from '../../commands/animCommands.js';
+import { layerSpan, layerTimeCommands, type TimeEdit } from '../../commands/layerTimeCommands.js';
+import { LayerBar } from './LayerBar.js';
+import { keyCommands, keyIdOf, parseKeyId, timelineTracks, type KeyClipboard, type KeyRef } from '../../commands/keyCommands.js';
 import { activeLayerId, timelineSelection } from '../../app/coordination/selectors.js';
 import { useTransport } from './useTransport.js';
+import { MarkerStrip } from './MarkerStrip.js';
+import { TransportIcon } from './TransportIcons.js';
+import { adjacentMarkerFrame, transportCommands, type TransportEdit } from '../../commands/transportCommands.js';
 import {
   clampScroll,
   followPlayhead,
@@ -68,27 +73,32 @@ export interface TimelineEditorProps {
   readonly onCommand: (label: string, fn: (doc: ProjectDocument) => ProjectDocument) => void;
   readonly snapPx?: number;
   /** Shows a status notice — used when a key move is refused because it would land on a key. */
-  readonly onNotice?: (message: string) => void;
+  readonly onNotice?: (message: string, level?: 'info' | 'warning') => void;
 }
 
 const ROW_H = 24;
 /** Ruler height in CSS pixels; must match `.ruler` in Timeline.module.css. */
 const RULER_H = 24;
+/** The work area / marker strip under the ruler (R4.5); a wheel over it zooms, as over the ruler. */
+const STRIP_H = 18;
 const TRACK_HEADER_W = 168;
 
-/** Properties shown as sub-rows when a layer is expanded. */
-const PROPERTY_LABELS: Record<string, string> = {
-  'transform.x': 'Position X',
-  'transform.y': 'Position Y',
-  'transform.scaleX': 'Scale X',
-  'transform.scaleY': 'Scale Y',
-  'transform.rotationDeg': 'Rotation',
-  'transform.opacity': 'Opacity',
-};
+/**
+ * Label of a property row, from the property registry (R4.1). Properties outside the Transform
+ * group carry their group, so two "Radius" rows (a blur and a polygon mask) can be told apart.
+ */
+function trackLabel(layer: Layer, property: string): string {
+  const spec = propertySpec(layer, property);
+  if (!spec) return property;
+  return spec.groupId === 'transform' ? spec.label : `${spec.group} › ${spec.label}`;
+}
 
-export function TimelineEditor({ document: _document, composition, onCommand, snapPx = SNAP_PX, onNotice }: TimelineEditorProps) {
-  void _document;
+export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP_PX, onNotice }: TimelineEditorProps) {
   const dispatch = useDispatch();
+  /** Live offset of the keys being dragged, so the whole selection moves under the pointer. */
+  const dragFrames = useCoordination((s) => (s.drag?.kind === 'keyframes' ? s.drag.delta.frames : 0));
+  /** Copied keys (R4.6). App state like the layer clipboard: keys mean nothing to other programs. */
+  const [keyClipboard, setKeyClipboard] = useState<KeyClipboard | null>(null);
   const { keyIds } = useCoordination(timelineSelection);
   const activeLayer = useCoordination(activeLayerId);
   const playhead = useCoordination((s) => s.playhead);
@@ -156,6 +166,18 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
     [scroll, zoom],
   );
 
+  /**
+   * Each layer's tracks as the timeline lists them, built once per composition change. Built per
+   * layer per render before, which re-scanned every track for every layer on every playhead step
+   * (R4 200-layer measurement).
+   */
+  const tracksByLayer = useMemo(() => {
+    const out = new Map<string, ReturnType<typeof timelineTracks>>();
+    if (!composition) return out;
+    for (const l of composition.layers) out.set(l.id as string, timelineTracks(composition, l.id as string));
+    return out;
+  }, [composition]);
+
   const layerRows = useMemo(() => {
     const layers = composition?.layers ?? [];
     const rows: { layer: Layer; index: number }[] = [];
@@ -165,13 +187,28 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
 
   /** Snap a frame to a nearby key boundary within the pixel threshold. */
   const snapFrame = useCallback(
-    (frame: number, layerId: string | null, exclude: readonly number[] = []): number => {
+    (frame: number, exclude: ReadonlySet<string> = new Set(), barOf?: string): number => {
       if (!composition) return frame;
+      // R4.6: keys of every track (scalar and typed) on every layer, the playhead, the ends, the
+      // markers and the work area, so a key can be lined up with anything visible on the timeline.
+      // R4.4: a layer bar (`barOf`) also snaps to the other layers' in/out points and the end, and
+      // ignores its own keys (they move with it).
       const candidates: number[] = [0, duration > 0 ? duration - 1 : 0, playhead];
-      for (const track of composition.tracks) {
-        if (layerId && track.layerId !== layerId) continue;
-        for (const k of track.keys) if (!exclude.includes(k.frame)) candidates.push(k.frame);
+      if (barOf !== undefined) candidates.push(duration);
+      for (const layer of composition.layers) {
+        if (barOf !== undefined) {
+          if (layer.id === barOf) continue;
+          const span = layerSpan(composition, layer);
+          candidates.push(span.start, span.end);
+        }
+        for (const track of timelineTracks(composition, layer.id as string)) {
+          for (const k of track.keys) {
+            if (!exclude.has(keyIdOf({ layerId: track.layerId, property: track.property, frame: k.frame }))) candidates.push(k.frame);
+          }
+        }
       }
+      for (const m of composition.markers ?? []) candidates.push(m.frame);
+      if (composition.workArea) candidates.push(composition.workArea.start, composition.workArea.end - 1);
       const threshold = snapPx / zoom;
       let best = frame;
       let bestDist = threshold;
@@ -224,7 +261,7 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
     const onWheel = (event: WheelEvent): void => {
       const state = store.getState();
       const rect = el.getBoundingClientRect();
-      const overRuler = event.clientY - rect.top < RULER_H;
+      const overRuler = event.clientY - rect.top < RULER_H + STRIP_H;
       const action = wheelAction(
         event,
         { scroll: state.timelineScroll, zoom: state.timelineZoom, durationFrames: duration, laneWidth },
@@ -313,7 +350,133 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
   };
 
   // --- keyframe interaction ----------------------------------------------
-  const dragRef = useRef<{ startX: number; frames: readonly number[]; layerId: string; property: string } | null>(null);
+  const dragRef = useRef<{ startX: number; refs: readonly KeyRef[]; lead: number } | null>(null);
+
+  const selectedRefs = (): KeyRef[] => [...keyIds].map(parseKeyId).filter((k): k is KeyRef => k !== null);
+
+  /**
+   * Keyboard focus after a key edit. A key's button is keyed by its frame, so moving the focused
+   * key unmounts it and focus would fall to <body>, where the next Alt+→ reaches nothing. After the
+   * edit lands, focus goes to the moved (or first pasted) key, else to the panel itself.
+   */
+  const panelRef = useRef<HTMLDivElement>(null);
+  const refocusRef = useRef<{ readonly want: string | null; readonly before: Composition | null } | null>(null);
+  useLayoutEffect(() => {
+    const pending = refocusRef.current;
+    const panel = panelRef.current;
+    if (!pending || !panel || composition === pending.before) return; // edit not rendered yet
+    refocusRef.current = null;
+    // Matched on the dataset, not a selector: ids hold user-chosen layer ids and need no escaping.
+    const el = pending.want
+      ? [...panel.querySelectorAll<HTMLElement>('[data-key-id]')].find((e) => e.dataset['keyId'] === pending.want) ?? null
+      : null;
+    const active = globalThis.document.activeElement;
+    if (el) el.focus({ preventScroll: true });
+    else if (!active || active === globalThis.document.body || !active.isConnected) panel.focus({ preventScroll: true });
+  });
+
+  /**
+   * Marquee selection (R4.6). Press on an empty lane and drag: every key whose centre is inside the
+   * rectangle is selected, across tracks and layers (Shift/Ctrl adds to the selection). A click on
+   * an empty lane, without dragging, clears the key selection. Coordinates are client pixels; the
+   * drawn rectangle is converted into the scrolling tracks region.
+   */
+  const tracksRef = useRef<HTMLDivElement>(null);
+  const [marquee, setMarquee] = useState<{ x0: number; y0: number; x1: number; y1: number; additive: boolean } | null>(null);
+  const beginMarquee = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (!target.classList.contains(styles.lane ?? '')) return; // keys, headers and buttons keep their own press
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+    setMarquee({ x0: event.clientX, y0: event.clientY, x1: event.clientX, y1: event.clientY, additive });
+  };
+  const moveMarquee = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (!marquee) return;
+    setMarquee({ ...marquee, x1: event.clientX, y1: event.clientY });
+  };
+  const endMarquee = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (!marquee) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    const m = { ...marquee, x1: event.clientX, y1: event.clientY };
+    setMarquee(null);
+    // The press prevented default focus handling; give the panel focus so the keyboard (nudge,
+    // copy, delete) acts on what was just selected.
+    panelRef.current?.focus({ preventScroll: true });
+    const [left, right] = [Math.min(m.x0, m.x1), Math.max(m.x0, m.x1)];
+    const [top, bottom] = [Math.min(m.y0, m.y1), Math.max(m.y0, m.y1)];
+    if (right - left < 3 && bottom - top < 3) {
+      if (!m.additive) dispatch({ type: 'clearKeySelection' });
+      return;
+    }
+    const inside = new Set<string>(m.additive ? keyIds : []);
+    for (const el of tracksRef.current?.querySelectorAll<HTMLElement>('[data-key-id]') ?? []) {
+      const r = el.getBoundingClientRect();
+      // The diamond is drawn at the button's left edge plus half the diamond (see .key::after).
+      const cx = r.left + 6;
+      const cy = r.top + r.height / 2;
+      if (cx >= left && cx <= right && cy >= top && cy <= bottom) inside.add(el.dataset['keyId'] ?? '');
+    }
+    const refs = [...inside].map(parseKeyId).filter((k): k is KeyRef => k !== null);
+    dispatch(refs.length > 0 ? { type: 'selectKeys', keys: refs } : { type: 'clearKeySelection' });
+  };
+  const marqueeBox = (() => {
+    const host = tracksRef.current;
+    if (!marquee || !host) return null;
+    const r = host.getBoundingClientRect();
+    return {
+      left: Math.min(marquee.x0, marquee.x1) - r.left,
+      top: Math.min(marquee.y0, marquee.y1) - r.top + host.scrollTop,
+      width: Math.abs(marquee.x1 - marquee.x0),
+      height: Math.abs(marquee.y1 - marquee.y0),
+    };
+  })();
+
+  /** Run a layer timing edit (R4.4) as one undo entry; show a refusal. */
+  const selectedLayerIds = useCoordination((s) => s.selection.layerIds);
+  const runTimeEdit = (make: (doc: ProjectDocument) => TimeEdit): void => {
+    if (!document) return;
+    const probe = make(document);
+    if (!probe) return;
+    if ('refused' in probe) { onNotice?.(probe.refused); return; }
+    onCommand(probe.label, (doc) => {
+      const r = make(doc);
+      return r && 'doc' in r ? r.doc : doc;
+    });
+  };
+
+  /** Run a work area / marker edit (R4.5) as one undo entry; show a refusal. */
+  const runTransportEdit = (make: (doc: ProjectDocument) => TransportEdit): void => {
+    if (!document) return;
+    const probe = make(document);
+    if (!probe) return;
+    if ('refused' in probe) { onNotice?.(probe.refused); return; }
+    onCommand(probe.label, (doc) => {
+      const r = make(doc);
+      return r && 'doc' in r ? r.doc : doc;
+    });
+  };
+
+  /** Run a key edit as one undo entry; show a refusal; keep the resulting keys selected. */
+  const runKeyEdit = (
+    make: (doc: ProjectDocument) => ReturnType<typeof keyCommands.moveKeys>,
+    follow?: (focused: KeyRef) => KeyRef,
+  ): void => {
+    if (!document) return;
+    const probe = make(document);
+    if (!probe) return;
+    if ('refused' in probe) { onNotice?.(probe.refused); return; }
+    const active = globalThis.document.activeElement as HTMLElement | null;
+    const focused = active && panelRef.current?.contains(active) ? parseKeyId(active.dataset['keyId'] ?? '') : null;
+    const want = focused && follow ? keyIdOf(follow(focused)) : probe.keys[0] ? keyIdOf(probe.keys[0]) : null;
+    refocusRef.current = { want, before: composition };
+    onCommand(probe.label, (doc) => {
+      const r = make(doc);
+      return r && 'doc' in r ? r.doc : doc;
+    });
+    dispatch(probe.keys.length > 0 ? { type: 'selectKeys', keys: probe.keys } : { type: 'clearKeySelection' });
+  };
 
   const beginKeyDrag = (
     event: ReactPointerEvent,
@@ -326,18 +489,17 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
     dispatch({ type: 'setFocus', surface: 'timeline' });
 
     const additive = event.shiftKey || event.metaKey || event.ctrlKey;
-    dispatch({ type: 'selectKey', layerId, property, frame, additive });
-    if (additive) return;
+    if (additive) {
+      dispatch({ type: 'selectKey', layerId, property, frame, additive });
+      return;
+    }
+    // BUG-10 (multi-track): pressing on a selected key drags the **whole** selection, across tracks
+    // and layers, and leaves it selected. Pressing on an unselected key selects just that key.
+    const id = keyIdOf({ layerId, property, frame });
+    const refs = keyIds.has(id) ? selectedRefs() : [{ layerId, property, frame }];
+    if (!keyIds.has(id)) dispatch({ type: 'selectKey', layerId, property, frame });
 
-    // Collect every selected key in this track so a drag moves the whole
-    // selection, and one undo entry covers all of it.
-    const selected = [...keyIds]
-      .map((id) => id.split('::'))
-      .filter((p) => p[0] === layerId && p[1] === property)
-      .map((p) => Number(p[2]));
-    const frames = selected.includes(frame) ? selected : [frame];
-
-    dragRef.current = { startX: event.clientX, frames, layerId, property };
+    dragRef.current = { startX: event.clientX, refs, lead: frame };
     dispatch({
       type: 'beginDrag',
       drag: {
@@ -358,9 +520,12 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
     if (rawDelta === 0) return;
     // Snap the *lead* key, then apply the snapped delta to the whole group so
     // relative spacing is preserved.
-    const lead = drag.frames[0] ?? 0;
-    const snappedLead = snapFrame(lead + rawDelta, drag.layerId, drag.frames);
-    const delta = snappedLead - lead;
+    const lead = drag.lead;
+    // Alt drags without snapping.
+    const snappedLead = event.altKey ? lead + rawDelta : snapFrame(lead + rawDelta, new Set(drag.refs.map(keyIdOf)));
+    // Never past frame 0: the earliest dragged key stops there and the rest keep their spacing.
+    const earliest = Math.min(...drag.refs.map((r) => r.frame));
+    const delta = Math.max(-earliest, snappedLead - lead);
     dispatch({ type: 'dragTo', x: event.clientX, y: event.clientY, frames: delta });
   };
 
@@ -377,18 +542,9 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
     const delta = store.getState().drag?.delta.frames ?? 0;
     dispatch({ type: 'endDrag' });
 
-    if (delta === 0) return; // A click, not a drag: no command, no undo entry.
-    const frames = [...drag.frames];
-    const { layerId, property } = drag;
-    const collisions = composition ? keyMoveCollisions(composition, layerId, property, frames, delta) : [];
-    if (collisions.length > 0) {
-      onNotice?.(keyCollisionMessage(collisions));
-      return;
-    }
-    onCommand(
-      `Move ${String(frames.length)} key${frames.length === 1 ? '' : 's'}`,
-      (doc) => animCommands.moveKeys(doc, layerId, property, frames, delta),
-    );
+    if (delta === 0 || !composition) return; // A click, not a drag: no command, no undo entry.
+    const compId = composition.id as string;
+    runKeyEdit((doc) => keyCommands.moveKeys(doc, compId, drag.refs, delta), (r) => ({ ...r, frame: r.frame + delta }));
   };
 
   /**
@@ -401,22 +557,10 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
    * through `resolveOnKeyRemoval`.
    */
   const deleteSelectedKeys = (): boolean => {
-    const selected = [...keyIds];
-    if (selected.length === 0) return false;
-    const parsed = selected
-      .map((id) => {
-        const [layerId, property, frame] = id.split('::');
-        return layerId && property && frame !== undefined
-          ? { layerId, property, frame: Number(frame) }
-          : null;
-      })
-      .filter((k): k is { layerId: string; property: string; frame: number } => k !== null);
-    if (parsed.length === 0) return false;
-    onCommand(
-      `Delete ${String(parsed.length)} key${parsed.length === 1 ? '' : 's'}`,
-      (doc) => parsed.reduce((acc, k) => animCommands.removeKey(acc, k.layerId, k.property, k.frame), doc),
-    );
-    dispatch({ type: 'clearKeySelection' });
+    const refs = selectedRefs();
+    if (refs.length === 0 || !composition) return false;
+    const compId = composition.id as string;
+    runKeyEdit((doc) => keyCommands.deleteKeys(doc, compId, refs));
     return true;
   };
 
@@ -430,11 +574,73 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
    * surface where the selection is visible.
    */
   const onPanelKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
     const target = event.target as HTMLElement | null;
     const tag = target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
-    if (deleteSelectedKeys()) event.preventDefault();
+    const handled = (): void => { event.preventDefault(); event.stopPropagation(); };
+    const mod = event.ctrlKey || event.metaKey;
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      if (deleteSelectedKeys()) event.preventDefault();
+      return;
+    }
+    if (!composition) return;
+    const compId = composition.id as string;
+    // R4.5: work area (B / N at the playhead), markers (M adds; J / K go to previous / next), loop (L).
+    if (!mod && !event.altKey && !event.shiftKey) {
+      const k = event.key.toLowerCase();
+      if (k === 'b') { handled(); runTransportEdit((doc) => transportCommands.setWorkAreaStart(doc, compId, playhead)); return; }
+      if (k === 'n') { handled(); runTransportEdit((doc) => transportCommands.setWorkAreaEnd(doc, compId, playhead)); return; }
+      if (k === 'm') { handled(); runTransportEdit((doc) => transportCommands.addMarker(doc, compId, playhead)); return; }
+      if (k === 'l') { handled(); transport.toggleLoop(); return; }
+      if (k === 'j' || k === 'k') {
+        handled();
+        const target = adjacentMarkerFrame(composition, playhead, k === 'k' ? 1 : -1);
+        if (target !== null) dispatch({ type: 'setPlayhead', frame: target, max: Math.max(1, duration) - 1 });
+        return;
+      }
+    }
+    // R4.6 keyboard equivalent of a key drag: Alt+←/→ nudges the selection 1 frame, Shift for 10.
+    if (event.altKey && !mod && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      const refs = selectedRefs();
+      if (refs.length === 0) return;
+      handled();
+      const step = (event.shiftKey ? 10 : 1) * (event.key === 'ArrowLeft' ? -1 : 1);
+      runKeyEdit((doc) => keyCommands.moveKeys(doc, compId, refs, step), (r) => ({ ...r, frame: r.frame + step }));
+      return;
+    }
+    // R4.7: F9 eases the selected keys' segments in and out (the graph editor offers every preset).
+    if (!mod && !event.altKey && !event.shiftKey && event.key === 'F9') {
+      const refs = selectedRefs();
+      if (refs.length === 0) return;
+      handled();
+      runKeyEdit((doc) => keyCommands.applyEasing(doc, compId, refs, 'ease-in-out'));
+      return;
+    }
+    // Select every key in the composition: the keyboard equivalent of a marquee around everything.
+    if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a') {
+      const all = composition.layers.flatMap((l) =>
+        timelineTracks(composition, l.id as string).flatMap((t) => t.keys.map((k) => ({ layerId: t.layerId, property: t.property, frame: k.frame }))));
+      if (all.length === 0) return; // nothing to select: let the global Select all layers run
+      handled();
+      dispatch({ type: 'selectKeys', keys: all });
+      return;
+    }
+    // Copy / paste keys. Only when there are keys to copy, or copied keys to paste; otherwise the
+    // global shortcut (copy / paste layers) gets the event.
+    if (mod && !event.altKey && event.key.toLowerCase() === 'c' && keyIds.size > 0 && document) {
+      handled();
+      const clip = keyCommands.copyKeys(document, compId, selectedRefs());
+      if (clip) {
+        setKeyClipboard(clip);
+        onNotice?.(clip.entries.length === 1 ? 'Copied 1 key.' : `Copied ${String(clip.entries.length)} keys.`, 'info');
+      }
+      return;
+    }
+    if (mod && !event.altKey && event.key.toLowerCase() === 'v' && keyClipboard) {
+      handled();
+      const clip = keyClipboard;
+      runKeyEdit((doc) => keyCommands.pasteKeys(doc, compId, clip, playhead, activeLayer));
+    }
   };
 
   if (!composition) {
@@ -452,6 +658,8 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
       className={styles.timeline}
       data-testid="timeline"
       data-focus-owner="timeline"
+      ref={panelRef}
+      tabIndex={-1}
       onKeyDown={onPanelKeyDown}
     >
       <div className={styles.transport}>
@@ -461,7 +669,15 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
           aria-label="Go to start"
           onClick={() => { dispatch({ type: 'setPlayhead', frame: 0, max: totalDuration - 1 }); }}
         >
-          ⏮
+          <TransportIcon name="start" />
+        </button>
+        <button
+          type="button"
+          className={styles.transportButton}
+          aria-label="Step back one frame"
+          onClick={() => { dispatch({ type: 'setPlayhead', frame: playhead - 1, max: totalDuration - 1 }); }}
+        >
+          <TransportIcon name="stepBack" />
         </button>
         <button
           type="button"
@@ -470,7 +686,7 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
           aria-pressed={transport.playing}
           onClick={() => { transport.toggle(); }}
         >
-          {transport.playing ? '⏸' : '▶'}
+          <TransportIcon name={transport.playing ? 'pause' : 'play'} />
         </button>
         <button
           type="button"
@@ -478,7 +694,7 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
           aria-label="Step forward one frame"
           onClick={() => { dispatch({ type: 'setPlayhead', frame: playhead + 1, max: totalDuration - 1 }); }}
         >
-          ⏵
+          <TransportIcon name="step" />
         </button>
         <button
           type="button"
@@ -486,7 +702,60 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
           aria-label="Go to end"
           onClick={() => { dispatch({ type: 'setPlayhead', frame: totalDuration - 1, max: totalDuration - 1 }); }}
         >
-          ⏭
+          <TransportIcon name="end" />
+        </button>
+        <button
+          type="button"
+          className={styles.transportButton}
+          aria-label="Loop playback"
+          aria-pressed={transport.loop}
+          aria-keyshortcuts="L"
+          title={`Loop ${composition.workArea ? 'the work area' : 'the composition'} (L)`}
+          onClick={() => { transport.toggleLoop(); }}
+        >
+          <TransportIcon name="loop" />
+        </button>
+        <span className={styles.transportDivider} aria-hidden="true" />
+        <button
+          type="button"
+          className={styles.transportButton}
+          aria-label="Set work area start at playhead"
+          aria-keyshortcuts="B"
+          title="Work area starts at the playhead (B)"
+          onClick={() => { runTransportEdit((doc) => transportCommands.setWorkAreaStart(doc, composition.id as string, playhead)); }}
+        >
+          <TransportIcon name="waStart" />
+        </button>
+        <button
+          type="button"
+          className={styles.transportButton}
+          aria-label="Set work area end at playhead"
+          aria-keyshortcuts="N"
+          title="Work area ends at the playhead (N)"
+          onClick={() => { runTransportEdit((doc) => transportCommands.setWorkAreaEnd(doc, composition.id as string, playhead)); }}
+        >
+          <TransportIcon name="waEnd" />
+        </button>
+        {composition.workArea && (
+          <button
+            type="button"
+            className={styles.transportButton}
+            aria-label="Clear work area"
+            title="Play and export the whole composition again"
+            onClick={() => { runTransportEdit((doc) => transportCommands.clearWorkArea(doc, composition.id as string)); }}
+          >
+            <TransportIcon name="waClear" />
+          </button>
+        )}
+        <button
+          type="button"
+          className={styles.transportButton}
+          aria-label="Add marker at playhead"
+          aria-keyshortcuts="M"
+          title="Add a marker at the playhead (M). J / K go to the previous / next marker."
+          onClick={() => { runTransportEdit((doc) => transportCommands.addMarker(doc, composition.id as string, playhead)); }}
+        >
+          <TransportIcon name="marker" />
         </button>
         <span className={styles.timecode} data-testid="timeline-timecode">
           {formatTimecode(playhead, fps)}
@@ -615,15 +884,50 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
                 <span className={styles.tickLabel}>{String(frame)}</span>
               </div>
             ))}
+            {composition.workArea && (
+              <>
+                <div className={styles.rulerOutside} aria-hidden="true" style={{ left: 0, width: Math.max(0, xForFrame(composition.workArea.start) - TRACK_HEADER_W) }} />
+                <div className={styles.rulerOutside} aria-hidden="true" style={{ left: Math.max(0, xForFrame(composition.workArea.end) - TRACK_HEADER_W), right: 0 }} />
+              </>
+            )}
           </div>
         </div>
 
+        <MarkerStrip
+          duration={totalDuration}
+          zoom={zoom}
+          workArea={composition.workArea}
+          markers={composition.markers ?? []}
+          xForFrame={(f) => xForFrame(f) - TRACK_HEADER_W}
+          snap={(f) => snapFrame(f)}
+          onSetWorkArea={(start, end) => { runTransportEdit((doc) => transportCommands.setWorkArea(doc, composition.id as string, start, end)); }}
+          onMoveWorkArea={(delta) => { runTransportEdit((doc) => transportCommands.moveWorkArea(doc, composition.id as string, delta)); }}
+          onClearWorkArea={() => { runTransportEdit((doc) => transportCommands.clearWorkArea(doc, composition.id as string)); }}
+          onGoTo={(frame) => { dispatch({ type: 'setPlayhead', frame, max: totalDuration - 1 }); }}
+          onMoveMarker={(id, frame) => { runTransportEdit((doc) => transportCommands.moveMarker(doc, composition.id as string, id, frame)); }}
+          onRenameMarker={(id, name) => { runTransportEdit((doc) => transportCommands.renameMarker(doc, composition.id as string, id, name)); }}
+          onRemoveMarker={(id) => { runTransportEdit((doc) => transportCommands.removeMarker(doc, composition.id as string, id)); }}
+        />
+
         {/* Tracks ------------------------------------------------------ */}
-        <div className={styles.tracks} id={tracksId} role="region" aria-label="Layer track">
+        <div
+          className={styles.tracks}
+          id={tracksId}
+          role="region"
+          aria-label="Layer track"
+          ref={tracksRef}
+          onPointerDown={beginMarquee}
+          onPointerMove={moveMarquee}
+          onPointerUp={endMarquee}
+          onPointerCancel={() => { setMarquee(null); }}
+        >
+          {marqueeBox && <div className={styles.marquee} data-testid="key-marquee" style={marqueeBox} aria-hidden="true" />}
           {layerRows.map(({ layer }) => {
             const isExpanded = expanded.includes(layer.id);
             const isActive = layer.id === activeLayer;
-            const propertyTracks = composition.tracks.filter((t) => t.layerId === layer.id);
+            const propertyTracks = tracksByLayer.get(layer.id as string) ?? [];
+            /** Where a key is drawn: dragged keys follow the pointer before the move is committed. */
+            const shownFrame = (id: string, frame: number) => (dragFrames !== 0 && keyIds.has(id) ? frame + dragFrames : frame);
 
             return (
               <div key={layer.id} className={styles.track} data-layer-id={layer.id}>
@@ -655,6 +959,36 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
                 </div>
 
                 <div className={styles.lane} style={{ height: ROW_H }}>
+                  {/* R4.4: the layer's time bar — move, trim, slip (pointer and keyboard). */}
+                  {(() => {
+                    const span = layerSpan(composition, layer);
+                    const compId = composition.id as string;
+                    const id = layer.id as string;
+                    return (
+                      <LayerBar
+                        layer={layer}
+                        start={span.start}
+                        end={span.end}
+                        zoom={zoom}
+                        playhead={playhead}
+                        selected={selectedLayerIds.includes(id)}
+                        xForFrame={(f) => xForFrame(f) - TRACK_HEADER_W}
+                        snap={(f) => snapFrame(f, new Set(), id)}
+                        onSelect={(additive) => {
+                          dispatch(additive
+                            ? { type: 'selectLayers', layerIds: selectedLayerIds.includes(id) ? selectedLayerIds.filter((l) => l !== id) : [...selectedLayerIds, id], anchorId: id }
+                            : { type: 'selectLayer', layerId: id });
+                        }}
+                        onMove={(delta) => {
+                          // A selected bar moves every selected layer, as a selected key moves the selection.
+                          const ids = selectedLayerIds.includes(id) ? selectedLayerIds : [id];
+                          runTimeEdit((doc) => layerTimeCommands.moveLayers(doc, compId, ids, delta));
+                        }}
+                        onTrim={(edge, frame) => { runTimeEdit((doc) => layerTimeCommands.trimLayer(doc, compId, id, edge, frame)); }}
+                        onSlip={(delta) => { runTimeEdit((doc) => layerTimeCommands.slipLayer(doc, compId, id, delta)); }}
+                      />
+                    );
+                  })()}
                   {/* Summary keys on the collapsed layer row. */}
                   {!isExpanded &&
                     propertyTracks.flatMap((track) =>
@@ -668,9 +1002,9 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
                             data-selected={keyIds.has(id)}
                             data-testid="keyframe"
                             data-key-id={id}
-                            style={{ left: xForFrame(k.frame) - TRACK_HEADER_W }}
-                            title={`${PROPERTY_LABELS[track.property] ?? track.property} @ ${String(k.frame)}`}
-                            aria-label={`Keyframe ${PROPERTY_LABELS[track.property] ?? track.property} frame ${String(k.frame)}`}
+                            style={{ left: xForFrame(shownFrame(id, k.frame)) - TRACK_HEADER_W }}
+                            title={`${trackLabel(layer, track.property)} @ ${String(k.frame)}`}
+                            aria-label={`Keyframe ${trackLabel(layer, track.property)} frame ${String(k.frame)}`}
                             onClick={(e) => { if (e.detail === 0) dispatch({ type: 'selectKey', layerId: layer.id, property: track.property, frame: k.frame, additive: e.shiftKey }); }}
                             onPointerDown={(e) => beginKeyDrag(e, layer.id, track.property, k.frame)}
                             onPointerMove={moveKeyDrag}
@@ -685,7 +1019,7 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
                   propertyTracks.map((track) => (
                     <div key={track.property} className={styles.subRow}>
                       <div className={styles.subHeader}>
-                        {PROPERTY_LABELS[track.property] ?? track.property}
+                        {trackLabel(layer, track.property)}
                       </div>
                       <div className={styles.lane} style={{ height: ROW_H }}>
                         {track.keys.map((k) => {
@@ -699,8 +1033,8 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
                               data-interpolation={k.interpolation}
                               data-testid="keyframe"
                               data-key-id={id}
-                              style={{ left: xForFrame(k.frame) - TRACK_HEADER_W }}
-                              aria-label={`Keyframe ${PROPERTY_LABELS[track.property] ?? track.property} frame ${String(k.frame)} value ${String(k.value)}`}
+                              style={{ left: xForFrame(shownFrame(id, k.frame)) - TRACK_HEADER_W }}
+                              aria-label={`Keyframe ${trackLabel(layer, track.property)} frame ${String(k.frame)} value ${k.valueText}`}
                               onClick={(e) => { if (e.detail === 0) dispatch({ type: 'selectKey', layerId: layer.id, property: track.property, frame: k.frame, additive: e.shiftKey }); }}
                             onPointerDown={(e) => beginKeyDrag(e, layer.id, track.property, k.frame)}
                               onPointerMove={moveKeyDrag}

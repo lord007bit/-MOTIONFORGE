@@ -4,6 +4,10 @@ import { DepthPlacementPanel } from './features/workspace/DepthPlacementPanel.js
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_AUDIO_ANALYSIS, type ProjectDocument } from '@mf/doc';
 import * as layerCommands from './commands/layerCommands.js';
+import { keyAnimatedChanges, layerAtFrame, propertyCommands, propertyGroups, propertyIsAnimated, propertyValueAt } from './commands/propertyCommands.js';
+import { PropertyTree } from './features/workspace/PropertyTree.js';
+import { LayerTimingFields } from './features/workspace/LayerTimingFields.js';
+import * as layerTimeCommands from './commands/layerTimeCommands.js';
 import * as parentCommands from './commands/parentCommands.js';
 import * as compositionCommands from './commands/compositionCommands.js';
 import { CompositionBar, CompositionSettingsDialog } from './features/workspace/CompositionBar.js';
@@ -30,10 +34,10 @@ import { useWorkspaceLayout, LEFT_MIN, RIGHT_MIN, BOTTOM_MIN, GRAPH_MIN, GRAPH_M
 import { Stage4Panel } from './features/workspace/Stage4Panel.js';
 import { Scene3DPanel } from './features/workspace/Scene3DPanel.js';
 import { stage4Commands } from './commands/stage4Commands.js';
-import { useCoordination, useDispatch } from './app/coordination/store.js';
+import { useCoordination, useCoordinationStore, useDispatch } from './app/coordination/store.js';
 import { createAudioPlayback } from './platform/audio-playback.js';
 import { activeLayerId, selectedLayerIds as selectedLayerIdsSelector } from './app/coordination/selectors.js';
-import type { AnimatableProperty } from '@mf/anim';
+import { propertiesOf, type AnimatableProperty } from '@mf/anim';
 import { TimelineEditor } from './features/timeline/TimelineEditor.js';
 import { GraphEditor } from './features/graph/GraphEditor.js';
 import { NodeGraphEditor } from './features/graph/NodeGraphEditor.js';
@@ -42,7 +46,7 @@ import { attachGraph, canHostGraph, detachGraph, findLayer, graphForLayer, repla
 import { Viewport } from './features/workspace/Viewport.js';
 import { Viewport3D } from './features/viewport3d/Viewport3D.js';
 import { StatusBar } from './features/workspace/StatusBar.js';
-import { RenameDialog, ShortcutsDialog, AboutDialog } from './features/workspace/Dialogs.js';
+import { RenameDialog, ShortcutsDialog, AboutDialog, CommandPalette } from './features/workspace/Dialogs.js';
 import { useShortcuts } from './commands/useShortcuts.js';
 import type { AppCommandId } from './commands/registry.js';
 import { useDocumentHistory } from './commands/useDocumentHistory.js';
@@ -211,7 +215,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
    */
   const workspaceLayout = useWorkspaceLayout();
   const layout = workspaceLayout.layout;
-  const [dialog, setDialog] = useState<'open' | 'rename' | 'shortcuts' | 'about' | 'composition-settings' | null>(null);
+  const [dialog, setDialog] = useState<'open' | 'rename' | 'shortcuts' | 'about' | 'composition-settings' | 'palette' | null>(null);
   // Selection is owned by the coordination layer (ADR-0001, E-a). The workspace
   // reads the derived active layer; it never keeps a copy. Two authorities is
   // exactly what made the timeline and the Inspector disagree before this change.
@@ -352,6 +356,9 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         break;
       case 'help.shortcuts':
         setDialog('shortcuts');
+        break;
+      case 'help.commandPalette':
+        setDialog('palette');
         break;
       case 'help.about':
         setDialog('about');
@@ -508,11 +515,20 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
   );
 
   /** Key the selected layer's X and Y at the playhead, as one undo entry. */
+  // The playhead is read at call time, so this callback (a graph editor prop) does not change on
+  // every playhead step and the memoised graph editor stays put while scrubbing.
+  const coordinationStore = useCoordinationStore();
+  const runHistory = history.run;
   const keySelectedPosition = useCallback(() => {
     if (!document || !composition || !selectedLayerId) return;
-    const edit = layerCommands.keyPosition(document, composition.id, selectedLayerId, playheadFrame);
-    if (edit) history.run(edit.label, edit.doc);
-  }, [document, composition, selectedLayerId, playheadFrame, history]);
+    const edit = layerCommands.keyPosition(document, composition.id, selectedLayerId, coordinationStore.getState().playhead);
+    if (edit) runHistory(edit.label, edit.doc);
+  }, [document, composition, selectedLayerId, coordinationStore, runHistory]);
+  const graphCommand = useCallback((label: string, fn: (doc: ProjectDocument) => ProjectDocument) => {
+    if (document) runHistory(label, fn(document));
+  }, [document, runHistory]);
+  const notify = store.notify;
+  const notifyWarning = useCallback((message: string) => { notify('warning', message); }, [notify]);
 
   /** The composition new layers go into: the active one, read fresh at call time. */
   const targetComposition = useCallback(
@@ -1095,28 +1111,44 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     const target = selectedLayer.kind === 'composition-ref' && selectedLayer.compositionId
       ? document.compositions.find((c) => c.id === selectedLayer.compositionId)
       : undefined;
+    // R4: the fields show the value at the playhead, and an edit of an animated property keys it
+    // (through `propertyCommands`); an unanimated one keeps its own command and undo label.
+    const compId = composition?.id as string | undefined;
+    const shown = (path: string): readonly number[] | null => {
+      const spec = composition ? propertiesOf(selectedLayer).find((p) => p.path === path) : undefined;
+      const v = spec && composition ? propertyValueAt(document, composition, selectedLayer, spec, playheadFrame) : null;
+      return Array.isArray(v) ? v : null;
+    };
+    const keyedEdit = (d: ProjectDocument, path: string, value: readonly number[], otherwise: () => layerCommands.LabelledEdit | null) =>
+      compId && propertyIsAnimated(d, compId, id, path)
+        ? propertyCommands.setValue(d, compId, id, path, playheadFrame, value)
+        : otherwise();
+    const anchor = shown('anchor') ?? [selectedLayer.anchor?.x ?? 0, selectedLayer.anchor?.y ?? 0];
+    const size = shown('solid.size');
+    const colour = shown('solid.color');
     return {
       anchor: {
-        x: selectedLayer.anchor?.x ?? 0,
-        y: selectedLayer.anchor?.y ?? 0,
-        onChange: (x: number, y: number) => { edit((d) => layerCommands.setLayerAnchor(d, id, x, y)); },
+        x: anchor[0] ?? 0,
+        y: anchor[1] ?? 0,
+        onChange: (x: number, y: number) => { edit((d) => keyedEdit(d, 'anchor', [x, y], () => layerCommands.setLayerAnchor(d, id, x, y))); },
       },
       ...(selectedLayer.kind === 'solid' && selectedLayer.solid ? {
         solid: {
-          width: selectedLayer.solid.width,
-          height: selectedLayer.solid.height,
-          hex: toHex(selectedLayer.solid.color),
+          width: size?.[0] ?? selectedLayer.solid.width,
+          height: size?.[1] ?? selectedLayer.solid.height,
+          hex: toHex(colour ? { r: colour[0]!, g: colour[1]!, b: colour[2]!, a: colour[3]! } : selectedLayer.solid.color),
           onSize: (width: number, height: number) => {
-            edit((d) => layerCommands.setSolidContent(d, id, { width, height }));
+            edit((d) => keyedEdit(d, 'solid.size', [width, height], () => layerCommands.setSolidContent(d, id, { width, height })));
           },
           onColour: (hex: string) => {
-            edit((d) => layerCommands.setSolidContent(d, id, { color: fromHex(hex, selectedLayer.solid?.color.a ?? 1) }));
+            const c = fromHex(hex, colour?.[3] ?? selectedLayer.solid?.color.a ?? 1);
+            edit((d) => keyedEdit(d, 'solid.color', [c.r, c.g, c.b, c.a], () => layerCommands.setSolidContent(d, id, { color: c })));
           },
         },
       } : {}),
       ...(target ? { compositionRef: { name: target.name, onOpen: () => { enterPrecomp(id); } } } : {}),
     };
-  }, [selectedLayer, document, boot.session, runEdit, toHex, fromHex, enterPrecomp]);
+  }, [selectedLayer, document, composition, playheadFrame, boot.session, runEdit, toHex, fromHex, enterPrecomp]);
 
   const layerRows = useMemo(() => {
     if (!composition) return [];
@@ -1160,6 +1192,12 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
    * array identity on every render would collapse and re-expand every section on each keystroke,
    * because the disclosure state is keyed by section id inside a freshly-built list.
    */
+  /** The selected layer as it looks at the playhead, for editors that show content values (R4.2). */
+  const selectedLayerAtFrame = useMemo(
+    () => (selectedLayer && composition && document ? layerAtFrame(document, composition, selectedLayer, playheadFrame) : selectedLayer),
+    [selectedLayer, composition, document, playheadFrame],
+  );
+
   const inspectorSections = useMemo<InspectorSection[]>(() => {
     const available = availabilityFor(selectedLayer?.kind ?? null);
     const out: InspectorSection[] = [];
@@ -1203,6 +1241,62 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       ),
     });
 
+    if (selectedLayer && composition && document) {
+      const groups = propertyGroups(document, composition, selectedLayer, playheadFrame);
+      const animatedCount = groups.reduce((n, g) => n + g.rows.filter((r) => r.animated).length, 0);
+      const layerId = selectedLayer.id as string;
+      const compId = composition.id as string;
+      const run = (fn: (d: ProjectDocument) => layerCommands.LabelledEdit | null) => {
+        const current = boot.session.current();
+        if (current) runEdit(fn(current));
+      };
+      out.push({
+        id: 'animate',
+        title: 'Animate',
+        meta: animatedCount === 0 ? 'nothing animated' : `${String(animatedCount)} animated`,
+        defaultOpen: false,
+        content: (
+          <PropertyTree
+            groups={groups}
+            frame={playheadFrame}
+            inputSpace={inputSpace}
+            disabledReason={selectedLayer.locked ? 'The layer is locked. Unlock it to animate it.' : null}
+            onToggleKey={(path) => { run((d) => propertyCommands.toggleKey(d, compId, layerId, path, playheadFrame)); }}
+            onSetAnimated={(path, on) => { run((d) => propertyCommands.setAnimated(d, compId, layerId, path, playheadFrame, on)); }}
+            onSetValue={(path, value) => { run((d) => propertyCommands.setValue(d, compId, layerId, path, playheadFrame, value)); }}
+            onSeek={(f) => { dispatch({ type: 'setPlayhead', frame: f, max: duration - 1 }); }}
+          />
+        ),
+      });
+      // R4.4: exact in / out / precomp start — the numeric twin of the timeline bar's drags.
+      const runTime = (fn: (d: ProjectDocument) => layerTimeCommands.TimeEdit): void => {
+        const current = boot.session.current();
+        if (!current) return;
+        const r = fn(current);
+        if (r && 'refused' in r) store.notify('warning', r.refused);
+        else runEdit(r);
+      };
+      const span = layerTimeCommands.layerSpan(composition, selectedLayer);
+      out.push({
+        id: 'timing',
+        title: 'Timing',
+        meta: `${String(span.start)}–${String(span.end - 1)}`,
+        defaultOpen: false,
+        content: (
+          <LayerTimingFields
+            start={span.start}
+            end={span.end}
+            playhead={playheadFrame}
+            isPrecomp={selectedLayer.kind === 'composition-ref'}
+            startFrame={selectedLayer.startFrame ?? 0}
+            disabledReason={selectedLayer.locked ? 'The layer is locked. Unlock it to change its timing.' : null}
+            onTrim={(edge, f) => { runTime((d) => layerTimeCommands.layerTimeCommands.trimLayer(d, compId, layerId, edge, f)); }}
+            onSetStartFrame={(f) => { runTime((d) => layerTimeCommands.layerTimeCommands.setStartFrame(d, compId, layerId, f)); }}
+          />
+        ),
+      });
+    }
+
     if (available.shape) {
       out.push({
         id: 'shape',
@@ -1211,11 +1305,11 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         content: (
           <Stage4Panel
             document={document}
-            layer={selectedLayer}
+            layer={selectedLayerAtFrame}
             frame={playheadFrame}
             onCreateShapeLayer={addNewShape}
             onCommand={(label, fn) => {
-              if (document) history.run(label, fn(document));
+              if (document) history.run(label, keyAnimatedChanges(document, fn(document), playheadFrame));
             }}
             chrome="bare"
           />
@@ -1231,13 +1325,13 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         content: (
           <TextPanel
             document={document}
-            layer={selectedLayer}
+            layer={selectedLayerAtFrame}
             frame={playheadFrame}
             fontLibrary={fonts}
             onCreateTextLayer={addNewTextLayer}
             onImportFont={importFont}
             onCommand={(label, fn) => {
-              if (document) history.run(label, fn(document));
+              if (document) history.run(label, keyAnimatedChanges(document, fn(document), playheadFrame));
             }}
             chrome="bare"
           />
@@ -1333,7 +1427,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     addNewTextLayer, fonts, importFont, addNewParticleLayer, isPlaying,
     addNew3dLayer, threeViewOpen, ids, store.audioGrids, store.audioBusy,
     store.refreshAudioGrids, importAudioAndPlace, createTestSignal, loadDemo,
-    setSelectedParent, layerRows, selectedLayerExtras,
+    setSelectedParent, layerRows, selectedLayerExtras, inputSpace, boot.session, runEdit, dispatch, duration, selectedLayerAtFrame,
   ]);
 
   /**
@@ -1578,6 +1672,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                     frames: c.settings.durationFrames,
                     fpsNumerator: c.settings.fpsNumerator,
                     fpsDenominator: c.settings.fpsDenominator,
+                    ...(c.workArea ? { workArea: c.workArea } : {}),
                   }))}
                   activeCompositionId={(composition?.id as string | undefined) ?? null}
                   onEnqueue={(request) => { exporter.enqueue(request); }}
@@ -1832,7 +1927,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                     // Resolve against the live document, then commit one entry.
                     if (document) history.run(label, fn(document));
                   }}
-                  onNotice={(message) => { store.notify('warning', message); }}
+                  onNotice={(message, level) => { store.notify(level ?? 'warning', message); }}
                 />
                 {showGraph && (
                   <div className={workspace['graphSplit']}>
@@ -1883,11 +1978,10 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                 {showGraph && !selectedGraph && (
                   <GraphEditor
                     composition={composition}
-                    onCommand={(label, fn) => {
-                      if (document) history.run(label, fn(document));
-                    }}
+                    onCommand={graphCommand}
                     onKeyPosition={keySelectedPosition}
-                    onNotice={(message) => { store.notify('warning', message); }}
+                    onNotice={notifyWarning}
+                    document={document}
                   />
                 )}
               </div>
@@ -1968,6 +2062,12 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         onConfirm={(name) => { store.renameProject(name); setDialog(null); }}
       />
       <ShortcutsDialog open={dialog === 'shortcuts'} onClose={() => { setDialog(null); }} />
+      <CommandPalette
+        open={dialog === 'palette'}
+        onClose={() => { setDialog((d) => (d === 'palette' ? null : d)); }}
+        onRun={runCommand}
+        context={{ hasProject: document !== null, dirty }}
+      />
       <AboutDialog open={dialog === 'about'} onClose={() => { setDialog(null); }} version="0.1.0-stage1" />
 
     </div>

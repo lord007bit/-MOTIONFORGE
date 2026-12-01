@@ -83,7 +83,9 @@ test.describe('the inspector lays its own content out', () => {
      * detects it.
      */
     const labels = await page.evaluate(() => {
-      const els = [...document.querySelectorAll('.mf-number-label')] as HTMLElement[];
+      // Scoped to the Properties section: since R4.2 the Animate section's property tree also has
+      // number fields ("Transform Position X" …), mounted while that section is collapsed.
+      const els = [...document.querySelectorAll('section[data-section="properties"] .mf-number-label')] as HTMLElement[];
       return els.map((el) => ({
         text: el.textContent ?? '',
         width: el.clientWidth,
@@ -114,6 +116,21 @@ test.describe('the inspector lays its own content out', () => {
 
     for (const name of ['Scale X', 'Scale Y', 'Rotation', 'Opacity']) {
       await expect(page.getByRole('spinbutton', { name, exact: true })).toBeVisible();
+    }
+
+    // R4.2's property tree (Animate section): once open, its labels must be readable too.
+    await page.locator('section[data-section="animate"] button[aria-expanded]').first().click();
+    const tree = await page.evaluate(() =>
+      ([...document.querySelectorAll('[data-testid="property-tree"] .mf-number-label')] as HTMLElement[])
+        .filter((el) => el.offsetParent !== null)
+        .map((el) => ({
+          text: el.textContent ?? '',
+          clipped: el.scrollWidth > el.clientWidth + 1,
+          lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '16')),
+        })));
+    for (const label of tree) {
+      expect(label.clipped, `tree label ${label.text} is clipped`).toBe(false);
+      expect(label.lines, `tree label ${label.text} wrapped onto ${String(label.lines)} lines`).toBeLessThanOrEqual(1);
     }
   });
 

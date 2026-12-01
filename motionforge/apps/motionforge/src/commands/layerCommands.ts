@@ -18,6 +18,7 @@ import {
   type AudioBinding,
   type Composition,
   type DocumentTrack,
+  type DocumentTypedTrack,
   type Layer,
   type ProjectDocument,
   type Rgba,
@@ -462,9 +463,10 @@ export function deleteLayers(doc: ProjectDocument, compositionId: string, layerI
       return rest as Layer;
     });
   const tracks = comp.tracks.filter((t) => !doomed.has(t.layerId as string));
+  const typedTracks = withTypedTracks(comp, (comp.typedTracks ?? []).filter((t) => !doomed.has(t.layerId as string)));
   const next: ProjectDocument = {
     ...doc,
-    compositions: doc.compositions.map((c) => (c === comp ? { ...comp, layers, tracks } : c)),
+    compositions: doc.compositions.map((c) => (c === comp ? { ...comp, layers, tracks, ...typedTracks } : c)),
     ...(doc.audio
       ? { audio: { ...doc.audio, bindings: doc.audio.bindings.filter((b) => !doomed.has(b.layerId)) } }
       : {}),
@@ -484,7 +486,18 @@ export interface LayerClipboard {
   /** In paint order, descendants included. */
   readonly layers: readonly Layer[];
   readonly tracks: readonly DocumentTrack[];
+  /** Colour and vec2 tracks (v6). */
+  readonly typedTracks: readonly DocumentTypedTrack[];
   readonly bindings: readonly AudioBinding[];
+}
+
+/**
+ * `{ typedTracks }` to spread into a composition: the list, or nothing when it is empty and the
+ * composition had none, so "no typed tracks" keeps its one representation (absence).
+ */
+export function withTypedTracks(comp: Composition, typed: readonly DocumentTypedTrack[]): { typedTracks?: readonly DocumentTypedTrack[] } {
+  if (typed.length === 0) return comp.typedTracks === undefined ? {} : { typedTracks: [] };
+  return { typedTracks: typed };
 }
 
 export function copyLayers(doc: ProjectDocument, compositionId: string, layerIds: readonly string[]): LayerClipboard | null {
@@ -496,6 +509,7 @@ export function copyLayers(doc: ProjectDocument, compositionId: string, layerIds
     sourceCompositionId: compositionId,
     layers: comp.layers.filter((l) => ids.has(l.id as string)),
     tracks: comp.tracks.filter((t) => ids.has(t.layerId as string)),
+    typedTracks: (comp.typedTracks ?? []).filter((t) => ids.has(t.layerId as string)),
     bindings: (doc.audio?.bindings ?? []).filter((b) => ids.has(b.layerId)),
   };
 }
@@ -575,10 +589,14 @@ export function pasteLayers(
     ...comp.tracks,
     ...clip.tracks.map((t) => ({ ...t, layerId: idMap.get(t.layerId as string)! as DocumentTrack['layerId'] })),
   ];
+  const typedTracks = withTypedTracks(comp, [
+    ...(comp.typedTracks ?? []),
+    ...(clip.typedTracks ?? []).map((t) => ({ ...t, layerId: idMap.get(t.layerId as string)! as DocumentTypedTrack['layerId'] })),
+  ]);
   const bindings = clip.bindings.map((b) => ({ ...b, id: ids.next(), layerId: idMap.get(b.layerId)! }));
   const next: ProjectDocument = {
     ...doc,
-    compositions: doc.compositions.map((c) => (c === comp ? { ...comp, layers, tracks } : c)),
+    compositions: doc.compositions.map((c) => (c === comp ? { ...comp, layers, tracks, ...typedTracks } : c)),
     ...(bindings.length > 0
       ? { audio: { clips: doc.audio?.clips ?? [], bindings: [...(doc.audio?.bindings ?? []), ...bindings] } }
       : {}),

@@ -127,10 +127,12 @@ test.describe('Stage 4 inspector', () => {
     layer = await readLayer(page);
     expect(layer.effects!.find((e) => e.id === 'fx-2')!.params['inLow']).toBeCloseTo(0.25, 5);
 
-    // Out-of-range input is clamped rather than stored.
+    // Out-of-range input is clamped rather than stored — and Input black stays one step below
+    // Input white (1). Until R4.6 this asserted 1, a black point equal to the white point, which
+    // the validator rejects: the saved project failed to load (BUG-28).
     await panel.getByRole('spinbutton', { name: 'Levels Input black value' }).fill('5');
     layer = await readLayer(page);
-    expect(layer.effects!.find((e) => e.id === 'fx-2')!.params['inLow']).toBe(1);
+    expect(layer.effects!.find((e) => e.id === 'fx-2')!.params['inLow']).toBeCloseTo(0.99, 10);
 
     // ---- mix -----------------------------------------------------------
     await panel.getByRole('slider', { name: 'Levels mix' }).fill('0.4');
