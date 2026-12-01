@@ -199,7 +199,7 @@ test.describe('J1 · create → every layer kind → select/transform → save/r
     await expect.poll(xy).toEqual({ x: before.x, y: before.y });
   });
 
-  test.fixme('every layer kind is exported where the viewport handles put it [J1 completion R3]', () => {
+  test.fixme('every layer kind is exported where the viewport handles put it [J1 completion R8.5]', () => {
     // Steps: transform each kind with the handles → export one PNG frame → assert the exported pixels
     // match the preview.
   });
@@ -500,7 +500,7 @@ test.describe('J6 · multi-clip audio → export → mixdown parity', () => {
 /* ------------------------------------------------------------------------------------------ J7 */
 
 test.describe('J7 · crash recovery and two-tab guard', () => {
-  test.fixme('an unsaved edit survives a crash and a second tab cannot overwrite the project [R3]', () => {
+  test.fixme('an unsaved edit survives a crash and a second tab cannot overwrite the project [R8.5]', () => {
     // Covered piecemeal today by tests/e2e/persistence.spec.ts and the project write guard
     // (apps/motionforge/src/platform/project-write-guard.ts). The journey combines them:
     // edit → kill the page without saving → reopen → recover → open a second tab → assert the guard.

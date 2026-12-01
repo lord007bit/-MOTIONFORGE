@@ -1,7 +1,11 @@
 # R3 results: core editor and composition workflow
 
-Stage R3 of `MotionForge - Audit and Renovation Plan.md` (§8). Completed 2026-11-30 and awaiting
-owner sign-off. R1 and R2 are signed off.
+Stage R3 of `MotionForge - Audit and Renovation Plan.md` (§8). Completed 2026-11-30 and **signed off
+by the owner**. R1 and R2 are signed off.
+
+**Decisions at sign-off:** per-composition audio is acceptable for now only because it is scheduled,
+so it is now plan GAP-10 / task R7.7. The J1 export-position step and the J7 journey move to R8.5
+(full regression).
 
 **Base:** branch `arena/97d7295c-motionforge` at `213ca28` (R2 complete).
 
@@ -192,24 +196,23 @@ The R1/R2 panel grid (`ux-baseline.spec.ts`) was not recaptured. R3 changes the 
 
 ## Known gaps and limits (not R3 defects)
 
-- **Audio is per project, timed against the first composition.** Per-composition audio is outside
-  R3. Exporting another composition still mixes the project's audio clips, using that export's
+- **Audio is per project, timed against the first composition** (GAP-10, scheduled as R7.7). Exporting another composition still mixes the project's audio clips, using that export's
   frame rate and frame count. The code says so where it decides (`store.ts` `rebuildGrids`,
   `AudioPanel.tsx`).
 - **In/out points have no editor yet.** The Layers panel shows a layer's duration. Trimming is
   timeline work and belongs to R4 (plan GAP-02 updated).
 - **Comp-ref layer time offset/stretch** is not in the schema; a precomp starts with its host.
-  This is not in the R3 scope.
+  The layer start offset comes with R4.4 ("move layers in time").
 - **`App.tsx` is 1975 lines.** R3.1 took it from 2021 to 1663; the composition handlers added the
   rest back. The document logic lives in pure modules (`compositionCommands.ts`,
   `layerCommands.ts`, `parentCommands.ts`); what remains is wiring. Further extraction (ARCH-02)
   continues incrementally.
 - **J1's "every layer kind exported where the handles put it" stays `test.fixme`.** The R1
-  scaffolding tagged it "R3", but it is not in R3's task list or acceptance criteria. **Owner
-  decision needed:** retag it to R8.5 (full regression), or schedule it.
+  scaffolding tagged it "R3", but it is not in R3's task list or acceptance criteria. Moved to
+  R8.5 at sign-off. J7 (crash recovery and two-tab guard) was also tagged "R3" and moved with it.
 - **J2's colour keys and single-ZIP sequence export remain `test.fixme`** (GAP-05 → R4, GAP-09 →
   R7). The precomp part of J2 is real.
-- **Still exports always render frame 0**, whatever the playhead. This predates R3 and has no
-  plan item yet.
+- **Still exports always render frame 0**, whatever the playhead. This predates R3; it is now
+  part of R7.5 (export range).
 - **An image sequence saves as N files**, not one ZIP (GAP-09, R7). The browser may ask once to
   allow multiple downloads.

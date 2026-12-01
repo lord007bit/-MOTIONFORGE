@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED. R1 and R2 signed off; stage R3 implemented (2026-11-30), awaiting owner sign-off.** R4 not started. Decisions D1–D8 resolved, D9 open (§15). Results: `motionforge/docs/renovation/R1_BASELINE.md`, `R2_RESULTS.md`, `R3_RESULTS.md`. |
+| Status | **APPROVED. R1, R2 and R3 signed off; stage R4 in progress (2026-11-30).** Decisions D1–D8 resolved, D9 open (§15). Results: `motionforge/docs/renovation/R1_BASELINE.md`, `R2_RESULTS.md`, `R3_RESULTS.md`. |
 | Authority | The single authoritative plan for the MotionForge renovation. Where it conflicts with an earlier planning document (§16), this document wins. |
 | Audited revision | `main` @ `5ec10bcc4e93600f5005414d12da3fdf66711038` (single commit, clean tree) |
 | Audit method | *(The audit itself, 2026-11.)* Read-only code inspection. No dependencies installed, no tests run, nothing measured. Every finding is labelled **Confirmed** (established by reading the code path) or **Suspected** (needs a reproduction). |
@@ -137,6 +137,7 @@ The weaknesses fall into three groups:
 | GAP-06 | Medium | Graphs have no time input; graphs using `input.layer` are skipped in preview. | Confirmed | `renderer/graph-pixels.ts`, `graph/src/registry.ts` | R5 |
 | GAP-07 | Medium | No track mattes, glow, gradient or generator effects. | Confirmed | `doc/src/schema.ts` (`EffectType`, 6 values) | R5 |
 | GAP-08 | High | 3D: no ray-cast picking; objects move only by ± nudge buttons; no texture UI; no model import. | Confirmed | `features/viewport3d/Viewport3D.tsx:391–576`; `Scene3DPanel` | R6 |
+| GAP-10 | Medium | Audio clips belong to the project, not a composition, and are timed against the first composition. Exporting another composition mixes the same clips at that composition's frame rate and length. *(Found in R3; owner decision at R3 sign-off: acceptable only because it is scheduled.)* | Confirmed | `app/store.ts` `rebuildGrids`; `features/workspace/AudioPanel.tsx` | R7 |
 | GAP-09 | High | Export: WebM only. Sequences arrive as N separate downloads (M-11). | Confirmed | `export/src/jobs.ts`, `capabilities.ts`, `app/useExport.ts:401–432` | R7 |
 | ARCH-01 | Medium | The app imports 7 workspace packages it doesn't declare (they resolve via Vite/TS aliases only). | Confirmed | `apps/motionforge/package.json` vs imports | R1 |
 | ARCH-02 | High | `App.tsx` is a 2,001-line god component with orphaned JSDoc around lines 455–700. | Confirmed | — | R3 (incremental) |
@@ -403,7 +404,7 @@ Each stage ends with a **completion checkpoint**:
 
 ### R3 — Core editor and composition workflow
 
-> **Status (2026-11-30): implemented (R3.1–R3.7), awaiting owner sign-off.** Results, deviations and open items: `motionforge/docs/renovation/R3_RESULTS.md`.
+> **Status (2026-11-30): implemented and signed off.** Results, deviations and open items: `motionforge/docs/renovation/R3_RESULTS.md`. Owner decisions at sign-off: per-composition audio is scheduled as R7.7; the J1 export-position and J7 crash-recovery journeys move to R8.5.
 
 **Objective.** Provide the layer and composition workflow every motion-graphics user expects.
 
@@ -445,6 +446,8 @@ Each stage ends with a **completion checkpoint**:
 
 ### R4 — Timeline and animation renovation
 
+> **Status (2026-11-30): in progress.**
+
 **Objective.** A complete, professional timeline and an animation system that covers the properties users expect to animate.
 
 **Findings addressed.** GAP-04, GAP-05 (non-graph part), BUG-10 (multi-track).
@@ -456,7 +459,7 @@ Each stage ends with a **completion checkpoint**:
 | R4.1 | **Property registry**: one source describing every animatable property (path, type, label, range, unit, default). Timeline rows, inspector stopwatches and evaluator sampling read from it. |
 | R4.2 | **Stopwatch / add-key** on every animatable property, from the inspector and the timeline. Timeline rows for all properties, grouped in twirl-downs; option to show only animated properties. |
 | R4.3 | **Typed tracks** (schema v6): colour (interpolated in linear light, matching the renderer's colour handling) and vec2 tracks in `@mf/anim`. Enable animation of solid/shape/text colour, text size, mask parametric geometry and feather (C17), and effect colour parameters. |
-| R4.4 | **Layer bars** with trim handles bound to R3's in/out; slip and move layers in time. |
+| R4.4 | **Layer bars** with trim handles bound to R3's in/out; slip and move layers in time. Moving a layer in time needs a layer start offset (schema v6, with R4.3); for a `composition-ref` layer that is the precomp's time offset, which R3 left out of the schema. |
 | R4.5 | **Transport**: work area (start/end), loop playback within it, step back and forward, go to start/end, composition markers (add, rename, jump). `useTransport` honours the range. |
 | R4.6 | **Multi-key editing**: marquee and shift selection across tracks, drag across tracks together, copy/paste keys, delete, nudge by frame, snapping to keys, markers, playhead and work area. |
 | R4.7 | **Easing**: presets (linear, ease in/out/in-out, plus a few named curves) applied to selected keys; graph-editor improvements (value and speed views, frame selection, numeric handle entry). The bezier solver gets a Newton refinement step, ported as reference from `bezier-easing` (MIT); no dependency. |
@@ -557,7 +560,7 @@ Each stage ends with a **completion checkpoint**:
 
 **Objective.** Add MP4 and ZIP sequence export and make export range and options match the editor.
 
-**Findings addressed.** GAP-09, M-11, M-12 (sequence memory).
+**Findings addressed.** GAP-09, GAP-10 (per-composition audio), M-11, M-12 (sequence memory).
 
 **Tasks**
 
@@ -567,7 +570,8 @@ Each stage ends with a **completion checkpoint**:
 | R7.2 | **MP4 route spike and ADR** (D3): in-house ISO-BMFF muxer (fragmented or faststart; one video and one audio track) vs Mediabunny (MPL-2.0). Criteria: correctness on the decode-back test, bundle size, maintenance, code ownership. |
 | R7.3 | **MP4 export**: codec chosen by capability. H.264 + AAC when encodable; otherwise AV1 or VP9 + Opus in MP4 (C3). Verification reads the file back (extend the existing reader pattern) and checks frame count, timing and the first and last frames. |
 | R7.4 | **ZIP image sequences**: in-house STORE-method writer (C4) with CRC32. Stream to disk through the File System Access save picker where available; otherwise build in memory under the existing export cap with a clear limit message. ZIP64 only if required by the size or entry limits chosen. |
-| R7.5 | **Export range and presets**: whole composition, work area (R4) or custom range; presets (web 1080p, social square, PNG-sequence master), stored per project. |
+| R7.5 | **Export range and presets**: whole composition, work area (R4) or custom range; a still exports a chosen frame (today it always renders frame 0); presets (web 1080p, social square, PNG-sequence master), stored per project. |
+| R7.7 | **Per-composition audio** (GAP-10): audio clips belong to a composition (schema bump, migration assigns existing clips to the first composition, so current projects sound the same); the Audio panel edits the active composition's clips; export mixes the exported composition's clips; a precomp's audio is mixed into its host at its placement in time. |
 | R7.6 | **Sequence memory** (M-12): hand finished files to the sink immediately (OPFS or picker stream) instead of retaining them for the session; measure peak memory with the harness. |
 
 **UX track.** Export dialog redesign (format, codec, range, preset, capability notes); queue item states and errors; download/open actions.
@@ -579,6 +583,7 @@ Each stage ends with a **completion checkpoint**:
 - A ZIP of a 300-frame 1080p PNG sequence opens in standard unzip tools; the CRC of each entry is verified in a test.
 - Export of the work-area range produces exactly the expected frame count and timestamps.
 - Peak memory for a 60 s 1080p sequence export stays within the documented budget (harness).
+- Exporting a composition mixes only that composition's audio (and its precomps'), timed to it; a project from before R7.7 exports with the same audio as before (J6 extended).
 
 **Testing requirements.** Unit (ZIP structure, CRC, muxer boxes), e2e J5 and J6 extended to MP4 and ZIP, capability-detection tests with stubbed encoders (both supported and unsupported).
 
@@ -602,7 +607,7 @@ Each stage ends with a **completion checkpoint**:
 | R8.2 | **Accessibility closure**: WCAG 2.2 AA criteria review with measured tests; reflow at 320 px for all controls; keyboard alternatives for every pointer workflow added in R2–R7. |
 | R8.3 | **Font fallback** (conditional asset): a subset of Noto Sans (OFL-1.1) as the deterministic fallback face, licence file included. |
 | R8.4 | **Performance validation**: run the full harness on SwiftShader and at least one hardware adapter; compare to R1 budgets; publish `docs/renovation/PERFORMANCE_REPORT.md` with adapters named. |
-| R8.5 | **Full regression**: unit, integration, e2e journeys J1–J8, GPU, golden, perf; remove remaining `waitForTimeout` calls in favour of condition waits; run each suite 3× to detect flakes. |
+| R8.5 | **Full regression**: unit, integration, e2e journeys J1–J8, GPU, golden, perf; remove remaining `waitForTimeout` calls in favour of condition waits; run each suite 3× to detect flakes. Includes the two journey steps assigned here at R3 sign-off: J1 "every layer kind is exported where the viewport handles put it" and J7 "crash recovery and two-tab guard" as one journey. |
 | R8.6 | **Documentation consolidation**: final `motionforge/README.md`, `docs/ARCHITECTURE.md`, a short user guide, CHANGELOG; mark this plan "Completed" with links to stage reports; historical docs remain archived. |
 | R8.7 | **Release checklist**: version bump, licence notices for any adopted dependency and asset, a supported-browser statement (Chromium desktop, WebGPU required), known limitations list. |
 
