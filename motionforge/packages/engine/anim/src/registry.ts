@@ -60,6 +60,11 @@ export interface PropertySpec {
   readonly read: (layer: Layer) => PropertyValue | null;
   /** The layer with its authored value replaced. Returns the same layer when nothing changes. */
   readonly write: (layer: Layer, value: PropertyValue) => Layer;
+  /**
+   * The range on `layer`, when it depends on the layer's other values (levels black/white points).
+   * Absent: `min..max` is the whole story.
+   */
+  readonly boundsOn?: (layer: Layer) => { readonly min: number; readonly max: number };
 }
 
 /* ------------------------------------------------------------------------------------------- */
@@ -74,6 +79,37 @@ export interface EffectParamSpec {
   readonly step: number;
   readonly default: number;
   readonly unit?: string;
+  /**
+   * Cross-parameter rule: this parameter stays at least one `step` below (or above) another
+   * parameter of the same effect. The validator demands it (levels: inHigh > inLow), so an editor
+   * that only clamped to `min..max` could save a project that then failed to load (BUG-28).
+   */
+  readonly below?: string;
+  readonly above?: string;
+}
+
+/**
+ * The range a parameter may take **given the effect's other parameters**: `min..max`, narrowed by
+ * its `below` / `above` rule. `params` is the effect's current parameter record.
+ */
+export function effectParamBounds(param: EffectParamSpec, params: Readonly<Record<string, number>>): { readonly min: number; readonly max: number } {
+  let { min, max } = param;
+  const partner = (key: string | undefined) => (key !== undefined && isNum(params[key]) ? params[key] : null);
+  const b = partner(param.below);
+  const a = partner(param.above);
+  if (b !== null) max = Math.min(max, b - param.step);
+  if (a !== null) min = Math.max(min, a + param.step);
+  return { min, max };
+}
+
+/**
+ * `value` held to `effectParamBounds`. If the bounds have crossed (the partner is already invalid,
+ * which no editor can produce), only the parameter's own `min..max` applies.
+ */
+export function clampEffectParam(param: EffectParamSpec, params: Readonly<Record<string, number>>, value: number): number {
+  const b = effectParamBounds(param, params);
+  const { min, max } = b.min <= b.max ? b : param;
+  return Math.min(max, Math.max(min, value));
 }
 
 export interface EffectSpec {
@@ -150,8 +186,8 @@ export const EFFECT_CATALOGUE: readonly EffectSpec[] = Object.freeze([
     label: 'Levels',
     description: 'Input and output black/white points with gamma. A clamp, not a curve fit.',
     params: [
-      { key: 'inLow', label: 'Input black', min: 0, max: 1, step: 0.01, default: 0 },
-      { key: 'inHigh', label: 'Input white', min: 0, max: 1, step: 0.01, default: 1 },
+      { key: 'inLow', label: 'Input black', min: 0, max: 1, step: 0.01, default: 0, below: 'inHigh' },
+      { key: 'inHigh', label: 'Input white', min: 0, max: 1, step: 0.01, default: 1, above: 'inLow' },
       { key: 'gamma', label: 'Gamma', min: 0.1, max: 4, step: 0.01, default: 1 },
       { key: 'outLow', label: 'Output black', min: 0, max: 1, step: 0.01, default: 0 },
       { key: 'outHigh', label: 'Output white', min: 0, max: 1, step: 0.01, default: 1 },
@@ -431,7 +467,9 @@ function maskProps(mask: Mask, index: number): PropertySpec[] {
         type: 'vec2',
         label: 'Size',
         unit: 'px',
-        min: 0,
+        // BUG-28: not 0. The validator rejects a rect or ellipse with zero width or height ("covers
+        // nothing"), so a size clamped to 0 saved a project that then failed to load.
+        min: 1,
         step: 1,
         defaultValue: [100, 100],
         read: (layer) => {
@@ -490,7 +528,8 @@ function maskProps(mask: Mask, index: number): PropertySpec[] {
         return setGeom(layer, { ...c, [key]: n });
       },
     });
-    out.push(polyScalar('radius', 'Radius', 'px', 0), polyScalar('rotationDeg', 'Rotation', '°'));
+    // BUG-28: radius min 1, not 0 — the validator requires a positive polygon radius.
+    out.push(polyScalar('radius', 'Radius', 'px', 1), polyScalar('rotationDeg', 'Rotation', '°'));
   }
   return out;
 }
@@ -524,6 +563,9 @@ function effectProps(effect: NonNullable<Layer['effects']>[number]): PropertySpe
     max: p.max,
     step: p.step,
     defaultValue: p.default,
+    ...(p.below !== undefined || p.above !== undefined
+      ? { boundsOn: (layer: Layer) => effectParamBounds(p, effectOf(layer)?.params ?? {}) }
+      : {}),
     read: (layer: Layer) => {
       const v = effectOf(layer)?.params[p.key];
       return isNum(v) ? v : null;

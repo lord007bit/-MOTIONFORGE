@@ -109,8 +109,12 @@ function writeAuthored(doc: ProjectDocument, comp: Composition, layer: Layer, sp
  * component is not finite. The registry's ranges are the validator's, so a clamped value always
  * keeps the document valid (the property-registry tests check that they agree).
  */
-export function clampToSpec(spec: PropertySpec, value: PropertyValue): PropertyValue | null {
-  const clamp = (v: number) => Math.min(spec.max ?? Infinity, Math.max(spec.min ?? -Infinity, v));
+export function clampToSpec(spec: PropertySpec, value: PropertyValue, layer?: Layer): PropertyValue | null {
+  // A range that depends on the layer's other values (levels black < white) narrows min..max.
+  const live = layer && spec.boundsOn ? spec.boundsOn(layer) : null;
+  const lo = live && live.min <= live.max ? live.min : spec.min;
+  const hi = live && live.min <= live.max ? live.max : spec.max;
+  const clamp = (v: number) => Math.min(hi ?? Infinity, Math.max(lo ?? -Infinity, v));
   if (typeof value === 'number') return Number.isFinite(value) ? clamp(value) : null;
   if (!value.every((v) => Number.isFinite(v))) return null;
   // Colour channels have their own fixed range; only scalar and vec2 ranges come from the spec.
@@ -232,11 +236,13 @@ export const propertyCommands = {
     const at = locate(doc, compositionId, layerId, path);
     if (!at || at.layer.locked) return null;
     const { comp, layer, spec } = at;
-    const clamped = clampToSpec(spec, raw);
+    const frames = keyFramesOf(comp, layerId, spec);
+    // Unanimated, the authored value is written and must satisfy the validator against the other
+    // authored values; animated, a key is written and is held against what is on screen there.
+    const clamped = clampToSpec(spec, raw, frames.length === 0 ? layer : layerAtFrame(doc, comp, layer, frame));
     if (clamped === null) return null;
     const value = clamped;
     if (sameValue(propertyValueAt(doc, comp, layer, spec, frame), value)) return null;
-    const frames = keyFramesOf(comp, layerId, spec);
     if (frames.length === 0) return edit(`Set ${spec.label}`, doc, writeAuthored(doc, comp, layer, spec, value));
     if (spec.type !== 'scalar') return edit(`Key ${spec.label} at ${String(frame)}`, doc, typedTrackCommands.editValue(doc, layerId, path, frame, value));
     if (typeof value !== 'number') return null;

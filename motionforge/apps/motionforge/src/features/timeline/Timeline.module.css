@@ -13,6 +13,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The panel takes focus only as a fallback after a key edit removes the focused key (R4.6), so the
+   keyboard keeps working. A ring for keyboard users; none after a mouse click. */
+.timeline:focus { outline: none; }
+.timeline:focus-visible { outline: 2px solid var(--mf-accent, #4b8ef0); outline-offset: -2px; }
+
+
 .empty {
   padding: 12px;
   margin: 0;
@@ -164,6 +170,12 @@
 
 /* --- tracks -------------------------------------------------------- */
 .tracks { overflow: hidden auto; position: absolute; inset: 24px 0 12px 0; }
+/* Marquee key selection (R4.6): drawn over the lanes while the pointer is held on an empty lane. */
+.marquee {
+  position: absolute; z-index: 3; pointer-events: none;
+  border: 1px solid var(--mf-accent, #4b8ef0);
+  background: color-mix(in srgb, var(--mf-accent, #4b8ef0) 15%, transparent);
+}
 
 /* --- horizontal scrollbar (R2.6, BUG-06) ----------------------------
    Custom rather than native: a native overflow scroller would need a spacer as wide as the whole

@@ -1885,7 +1885,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                     // Resolve against the live document, then commit one entry.
                     if (document) history.run(label, fn(document));
                   }}
-                  onNotice={(message) => { store.notify('warning', message); }}
+                  onNotice={(message, level) => { store.notify(level ?? 'warning', message); }}
                 />
                 {showGraph && (
                   <div className={workspace['graphSplit']}>

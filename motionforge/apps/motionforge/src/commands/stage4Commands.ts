@@ -32,7 +32,7 @@ import type {
   TextContent,
 } from '@mf/doc';
 import { defaultForceField, SIM_LIMITS } from '@mf/doc';
-import { effectSpec } from '@mf/anim';
+import { clampEffectParam, effectSpec } from '@mf/anim';
 
 /** Apply `fn` to the layer with `layerId`, wherever it lives. */
 function mapLayer(
@@ -318,9 +318,13 @@ export const stage4Commands: Stage4Commands = {
     return mapEffect(doc, layerId, effectId, (e) => (e.opacity === value ? e : { ...e, opacity: value }));
   },
 
-  setEffectParam(doc, layerId, effectId, key, value) {
-    if (!Number.isFinite(value)) return doc;
+  setEffectParam(doc, layerId, effectId, key, raw) {
+    if (!Number.isFinite(raw)) return doc;
     return mapEffect(doc, layerId, effectId, (e) => {
+      // BUG-28: hold cross-parameter rules (levels black < white) so the edit cannot save a
+      // project the validator rejects on the next load.
+      const param = effectSpec(e.type)?.params.find((p) => p.key === key);
+      const value = param ? clampEffectParam(param, e.params, raw) : raw;
       if (e.params[key] === value) return e;
       return { ...e, params: { ...e.params, [key]: value } };
     });
