@@ -34,7 +34,16 @@ export type AppCommandId =
    * Both are hidden: they act on the selection and have no meaningful chord.
    */
   | 'graph.createForLayer'
-  | 'graph.detachFromLayer';
+  | 'graph.detachFromLayer'
+  /**
+   * R3.5/R3.6. Composition management acts on the active composition. Precompose has no chord on
+   * purpose: the conventional one (Mod+Shift+C) is reserved by Chromium for its inspector and never
+   * reaches the page, and the nearby alternatives are taken by Firefox. It is in the Edit menu and
+   * the layer context menu, both keyboard reachable.
+   */
+  | 'composition.new'
+  | 'composition.settings'
+  | 'composition.precompose';
 
 export interface AppCommand {
   readonly id: AppCommandId;
@@ -62,6 +71,9 @@ export const APP_COMMANDS: readonly AppCommand[] = Object.freeze([
   { id: 'view.resetLayout', label: 'Reset panel layout', group: 'View' },
   { id: 'edit.undo', label: 'Undo', chord: 'Mod+Z', group: 'Edit', enabled: (c) => c.hasProject },
   { id: 'edit.redo', label: 'Redo', chord: 'Mod+Shift+Z', group: 'Edit', enabled: (c) => c.hasProject },
+  { id: 'composition.new', label: 'New composition', group: 'Edit', enabled: (c) => c.hasProject },
+  { id: 'composition.settings', label: 'Composition settings…', chord: 'Mod+K', group: 'Edit', enabled: (c) => c.hasProject },
+  { id: 'composition.precompose', label: 'Precompose selected layers', group: 'Edit', enabled: (c) => c.hasProject },
   { id: 'media.placeAsset', label: 'Place image', group: 'Project', hidden: true },
   { id: 'layer.toggleVisibility', label: 'Toggle layer visibility', group: 'Edit', enabled: (c) => c.hasProject, hidden: true },
   { id: 'graph.createForLayer', label: 'Add node graph to layer', group: 'Edit', enabled: (c) => c.hasProject, hidden: true },
@@ -118,6 +130,7 @@ export const LAYER_PANEL_SHORTCUTS: readonly { readonly label: string; readonly 
   { label: 'Bring forward / send backward', chords: ['Mod+]', 'Mod+['] },
   { label: 'Lock or unlock', chords: ['Mod+L'] },
   { label: 'Group / ungroup', chords: ['Mod+G', 'Mod+Shift+G'] },
+  { label: 'Open a precomp layer’s composition', chords: ['Mod+Enter'] },
   { label: 'Select all layers', chords: ['Mod+A'] },
   { label: 'Extend the selection', chords: ['Shift+↓', 'Shift+↑'] },
   { label: 'Layer actions menu', chords: ['Shift+F10'] },

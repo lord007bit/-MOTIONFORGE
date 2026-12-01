@@ -20,6 +20,9 @@ import {
   type DocumentTrack,
   type Layer,
   type ProjectDocument,
+  type Rgba,
+  type SolidContent,
+  MAX_SOLID_SIZE,
 } from '@mf/doc';
 import type { IdSource } from '@mf/core';
 import { ANIMATABLE_PROPERTIES, resolveTransform, type AnimatableProperty, type Track } from '@mf/anim';
@@ -722,4 +725,70 @@ export function setLayersVisible(doc: ProjectDocument, layerIds: readonly string
   }
   if (changed.length === 0) return null;
   return { label: countLabel(visible ? 'Show' : 'Hide', changed), doc: next };
+}
+
+/** Replace one layer, wherever it is, keeping every other reference. */
+function replaceLayer(doc: ProjectDocument, layerId: string, fn: (l: Layer) => Layer): ProjectDocument {
+  return {
+    ...doc,
+    compositions: doc.compositions.map((c) =>
+      c.layers.some((l) => l.id === layerId) ? { ...c, layers: c.layers.map((l) => (l.id === layerId ? fn(l) : l)) } : c,
+    ),
+  };
+}
+
+function findLayer(doc: ProjectDocument, layerId: string): Layer | undefined {
+  for (const c of doc.compositions) {
+    const l = layerIn(c, layerId);
+    if (l) return l;
+  }
+  return undefined;
+}
+
+/**
+ * Change a solid's size and/or colour (v5 `solid` content), as one undo entry. Sizes are whole
+ * pixels from 1 to `MAX_SOLID_SIZE`; anything else is refused by returning `null` (the field then
+ * shows the stored value again). Colour is in the project's input space, as stored.
+ */
+export function setSolidContent(
+  doc: ProjectDocument,
+  layerId: string,
+  patch: { readonly width?: number; readonly height?: number; readonly color?: Rgba },
+): LabelledEdit | null {
+  const layer = findLayer(doc, layerId);
+  if (!layer || layer.kind !== 'solid' || !layer.solid) return null;
+  const okSide = (v: number | undefined) => v === undefined || (Number.isInteger(v) && v >= 1 && v <= MAX_SOLID_SIZE);
+  if (!okSide(patch.width) || !okSide(patch.height)) return null;
+  const solid: SolidContent = { ...layer.solid, ...patch };
+  const c0 = layer.solid.color;
+  const c1 = solid.color;
+  if (
+    solid.width === layer.solid.width && solid.height === layer.solid.height &&
+    c0.r === c1.r && c0.g === c1.g && c0.b === c1.b && c0.a === c1.a
+  ) return null;
+  const what = patch.color && patch.width === undefined && patch.height === undefined ? 'colour' : 'size';
+  return { label: `Change ${quoted(layer.name)} ${what}`, doc: replaceLayer(doc, layerId, (l) => ({ ...l, solid })) };
+}
+
+/**
+ * Set a layer's anchor (v5): the layer-local point its position places and scale and rotation
+ * pivot about. As in other compositors, position is left alone, so the artwork moves by the change
+ * — the anchor is "which point of the layer sits at the position". (0, 0) removes the field, which
+ * is the same as an absent anchor and keeps old documents byte-identical.
+ */
+export function setLayerAnchor(doc: ProjectDocument, layerId: string, x: number, y: number): LabelledEdit | null {
+  const layer = findLayer(doc, layerId);
+  if (!layer || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const now = layer.anchor ?? { x: 0, y: 0 };
+  if (now.x === x && now.y === y) return null;
+  return {
+    label: `Move ${quoted(layer.name)} anchor`,
+    doc: replaceLayer(doc, layerId, (l) => {
+      if (x === 0 && y === 0) {
+        const { anchor: _gone, ...rest } = l;
+        return rest as Layer;
+      }
+      return { ...l, anchor: { x, y } };
+    }),
+  };
 }

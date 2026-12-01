@@ -107,6 +107,8 @@ export interface ViewportProps {
   /** Shared selection state. Owned by the app, not local to this panel. */
   readonly selectedLayerId: string | null;
   readonly onSelectionChange: (id: string | null) => void;
+  /** Double-click on a precomp layer enters the composition it shows (R3.6). */
+  readonly onEnterComposition?: (layerId: string) => void;
   /**
    * Commit a completed transform gesture. One call per drag, so a drag produces
    * exactly one undo entry rather than one per pointer move.
@@ -167,6 +169,7 @@ export function Viewport({
   degradedReasons,
   selectedLayerId,
   onSelectionChange,
+  onEnterComposition,
   onTransformCommit,
   imagePixels,
   bindingValues,
@@ -364,6 +367,24 @@ export function Viewport({
       onSelectionChange(hit.layerId);
     },
     [evaluated, onSelectionChange, zoom],
+  );
+
+  /** Enter a precomp under the pointer, through the same hit-test as a click. */
+  const enterAt = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (!evaluated || !onEnterComposition || !composition) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const hit = hitTestAtPointer(
+        evaluated,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        { zoom, panX: 0, panY: 0, compWidth: evaluated.width, compHeight: evaluated.height },
+        HIT_SLACK_CSS_PX,
+      );
+      const layer = hit.layerId ? composition.layers.find((l) => l.id === hit.layerId) : undefined;
+      if (layer?.kind === 'composition-ref') onEnterComposition(layer.id as string);
+    },
+    [evaluated, onEnterComposition, composition, zoom],
   );
 
   /**
@@ -652,6 +673,7 @@ export function Viewport({
                         : 'grab',
               }}
               onPointerDown={onPointerDown}
+              onDoubleClick={enterAt}
               onPointerMove={onPointerMove}
               onPointerUp={endDrag}
               onPointerLeave={() => { setHoveredLayerId(null); setHoverHandle(null); }}

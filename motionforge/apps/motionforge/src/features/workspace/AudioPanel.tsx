@@ -506,6 +506,7 @@ export function AudioPanel(props: AudioPanelProps): JSX.Element {
     };
   }, [grid, selectedClip, assets]);
 
+  // The audio timeline's composition — the first, as in `rebuildGrids` (store.ts); not the active one.
   const composition = doc?.compositions[0] ?? null;
   const frameCount = composition?.settings.durationFrames ?? 1;
   const dispatch = useDispatch();

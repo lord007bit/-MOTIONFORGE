@@ -151,6 +151,17 @@ describe('active composition', () => {
     expect(s.compositionTrail).toEqual(['main']);
   });
 
+  it('entering from the implicitly opened first composition records it, so there is a way back', () => {
+    let s = reduce(initialState(), { type: 'enterComposition', compositionId: 'pre1', fromCompositionId: 'main' });
+    expect(s.compositionTrail).toEqual(['main', 'pre1']);
+    s = reduce(s, { type: 'enterComposition', compositionId: 'pre2', fromCompositionId: 'pre1' });
+    expect(s.compositionTrail).toEqual(['main', 'pre1', 'pre2']);
+    // From a composition opened by tab (trail is just it), entering starts the path there.
+    s = reduce(s, { type: 'openComposition', compositionId: 'other' });
+    s = reduce(s, { type: 'enterComposition', compositionId: 'pre1', fromCompositionId: 'other' });
+    expect(s.compositionTrail).toEqual(['other', 'pre1']);
+  });
+
   it('a drag in progress keeps the composition (the commit must land where the drag began)', () => {
     let s = reduce(initialState(), { type: 'openComposition', compositionId: 'main' });
     s = reduce(s, { type: 'beginDrag', drag: { kind: 'transform', origin: { x: 0, y: 0 }, startFrame: 0, delta: { frames: 0, x: 0, y: 0 }, moved: false } });
@@ -389,5 +400,63 @@ describe('selectLayers (range / select all)', () => {
     const s = reduce(initialState(), { type: 'selectLayers', layerIds: ['a', 'b'] });
     expect(reduce(s, { type: 'selectLayers', layerIds: ['a', 'b'] })).toBe(s);
     expect(reduce(s, { type: 'selectLayers', layerIds: [] }).selection.layerIds).toEqual([]);
+  });
+});
+
+describe('solid content and anchor edits (R3 UX track: Inspector Size, Colour and Anchor)', () => {
+  const withSolid = () => {
+    const { doc, second } = twoComps();
+    const made = layerCommands.createSolidLayer(doc, second.id as string, sequentialIdSource(500))!;
+    return { doc: made.doc, id: made.layerId!, comp: second.id as string };
+  };
+  const layerOf = (doc: ProjectDocument, id: string) => doc.compositions.flatMap((c) => c.layers).find((l) => l.id === id)!;
+
+  it('sets size and colour as one labelled edit each, in the composition that holds the layer', () => {
+    const { doc, id } = withSolid();
+    const sized = layerCommands.setSolidContent(doc, id, { width: 320, height: 90 })!;
+    expect(sized.label).toBe('Change “Solid 1” size');
+    expect(layerOf(sized.doc, id).solid).toMatchObject({ width: 320, height: 90 });
+    valid(sized.doc);
+
+    const red = { r: 1, g: 0, b: 0, a: 1 };
+    const coloured = layerCommands.setSolidContent(sized.doc, id, { color: red })!;
+    expect(coloured.label).toBe('Change “Solid 1” colour');
+    expect(layerOf(coloured.doc, id).solid).toEqual({ color: red, width: 320, height: 90 });
+    valid(coloured.doc);
+  });
+
+  it('refuses non-integer, zero, negative and oversize sides, no-op edits, and non-solids', () => {
+    const { doc, id, comp } = withSolid();
+    const s = layerOf(doc, id).solid!;
+    for (const width of [0, -4, 10.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(layerCommands.setSolidContent(doc, id, { width }), String(width)).toBeNull();
+    }
+    expect(layerCommands.setSolidContent(doc, id, { height: 1_000_000 })).toBeNull();
+    expect(layerCommands.setSolidContent(doc, id, { width: s.width, height: s.height, color: s.color })).toBeNull();
+    const group = layerCommands.createGroupLayer(doc, comp, sequentialIdSource(900))!;
+    expect(layerCommands.setSolidContent(group.doc, group.layerId!, { width: 10 })).toBeNull();
+    expect(layerCommands.setSolidContent(doc, 'missing', { width: 10 })).toBeNull();
+  });
+
+  it('moves the anchor without moving the position, and (0, 0) removes the field', () => {
+    const { doc, id } = withSolid();
+    const before = layerOf(doc, id);
+    const moved = layerCommands.setLayerAnchor(doc, id, 25, -10)!;
+    expect(moved.label).toBe('Move “Solid 1” anchor');
+    expect(layerOf(moved.doc, id).anchor).toEqual({ x: 25, y: -10 });
+    expect(layerOf(moved.doc, id).transform).toEqual(before.transform);
+    valid(moved.doc);
+
+    const back = layerCommands.setLayerAnchor(moved.doc, id, 0, 0)!;
+    expect('anchor' in layerOf(back.doc, id)).toBe(false);
+    expect(back.doc.compositions[1]!.layers).toEqual(doc.compositions[1]!.layers);
+  });
+
+  it('refuses non-finite anchors and a no-op', () => {
+    const { doc, id } = withSolid();
+    expect(layerCommands.setLayerAnchor(doc, id, 0, 0)).toBeNull();
+    expect(layerCommands.setLayerAnchor(doc, id, Number.NaN, 0)).toBeNull();
+    expect(layerCommands.setLayerAnchor(doc, id, 0, Number.POSITIVE_INFINITY)).toBeNull();
+    expect(layerCommands.setLayerAnchor(doc, 'missing', 1, 1)).toBeNull();
   });
 });

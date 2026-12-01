@@ -408,6 +408,12 @@ export function useAppStore(boot: BootContext): AppStore {
       setAudioGrids(new Map());
       return;
     }
+    /**
+     * The first composition on purpose, not the active one (R3.5 review). Audio clips and bindings
+     * are project-level and placed in frames of the project's first composition; re-timing them to
+     * whichever composition is open would move every binding when the user switches tabs.
+     * Per-composition audio is outside R3 (see R3_RESULTS, limitations).
+     */
     const composition = document.compositions[0];
     if (!composition) {
       setAudioGrids(new Map());

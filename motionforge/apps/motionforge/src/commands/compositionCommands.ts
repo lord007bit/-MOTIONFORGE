@@ -45,7 +45,7 @@ export function uniqueCompositionName(doc: ProjectDocument, base: string): strin
   }
 }
 
-/** “Comp N” with the first N not in use, counting from the number of compositions. */
+/** “<prefix> N” with the first N not in use, counting from the number of compositions. */
 function nextNumberedName(doc: ProjectDocument, prefix: string): string {
   const taken = new Set(doc.compositions.map((c) => c.name));
   for (let n = doc.compositions.length + 1; ; n += 1) {
@@ -122,7 +122,7 @@ export function createComposition(
   const template = like === null ? doc.compositions[0] : compositionById(doc, like);
   const settings = options.settings ?? template?.settings;
   if (!settings) return null;
-  const name = options.name?.trim() ? uniqueCompositionName(doc, options.name.trim().slice(0, MAX_COMPOSITION_NAME)) : nextNumberedName(doc, 'Comp');
+  const name = options.name?.trim() ? uniqueCompositionName(doc, options.name.trim().slice(0, MAX_COMPOSITION_NAME)) : nextNumberedName(doc, 'Composition');
   const comp: Composition = { id: ids.next() as Composition['id'], name, settings, layers: [], tracks: [] };
   return {
     label: `New composition ${quoted(name)}`,

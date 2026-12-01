@@ -89,8 +89,8 @@ describe('create, rename, duplicate, delete', () => {
   it('creates an empty composition with the settings of the one it is created from, after it', () => {
     const doc = scene();
     const r = createComposition(doc, sequentialIdSource(900), MAIN)!;
-    expect(r.label).toBe('New composition “Comp 2”');
-    expect(r.doc.compositions.map((c) => c.name)).toEqual(['Main', 'Comp 2']);
+    expect(r.label).toBe('New composition “Composition 2”');
+    expect(r.doc.compositions.map((c) => c.name)).toEqual(['Main', 'Composition 2']);
     const made = r.doc.compositions[1]!;
     expect(made.id).toBe(r.compositionId);
     expect(made.layers).toEqual([]);
@@ -103,7 +103,7 @@ describe('create, rename, duplicate, delete', () => {
     const ids = sequentialIdSource(900);
     doc = createComposition(doc, ids, MAIN)!.doc;
     doc = createComposition(doc, ids, MAIN)!.doc;
-    expect(doc.compositions.map((c) => c.name)).toEqual(['Main', 'Comp 3', 'Comp 2']);
+    expect(doc.compositions.map((c) => c.name)).toEqual(['Main', 'Composition 3', 'Composition 2']);
     expect(createComposition(doc, ids, MAIN, { name: '  Main ' })!.doc.compositions[1]!.name).toBe('Main 2');
   });
 

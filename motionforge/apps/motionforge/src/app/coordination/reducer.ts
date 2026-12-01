@@ -65,7 +65,16 @@ export type Intent =
   /** Show a composition, starting a new breadcrumb trail. Clears the selection and the playhead. */
   | { readonly type: 'openComposition'; readonly compositionId: string }
   /** Step into a nested composition from the one being shown, extending the trail. */
-  | { readonly type: 'enterComposition'; readonly compositionId: string }
+  | {
+      readonly type: 'enterComposition';
+      readonly compositionId: string;
+      /**
+       * The composition being entered from, as the caller resolved it. Needed when the trail does
+       * not end at it — the first composition is opened implicitly, with an empty trail — so the
+       * breadcrumb still has a way back.
+       */
+      readonly fromCompositionId?: string;
+    }
   /** Go back up the trail to a composition already on it. */
   | { readonly type: 'exitToComposition'; readonly compositionId: string }
   /** Restore everything to its initial state (project closed). */
@@ -322,9 +331,11 @@ export function reduce(state: CoordinationState, intent: Intent): CoordinationSt
       if (state.drag) return state;
       // A trail that is empty means "the first composition, opened implicitly"; entering from it
       // still has to leave a way back, so the caller's current composition is recorded first.
-      const trail = state.compositionTrail.includes(intent.compositionId)
-        ? state.compositionTrail.slice(0, state.compositionTrail.indexOf(intent.compositionId) + 1)
-        : [...state.compositionTrail, intent.compositionId];
+      const from = intent.fromCompositionId;
+      const base = from !== undefined && state.compositionTrail.at(-1) !== from ? [from] : state.compositionTrail;
+      const trail = base.includes(intent.compositionId)
+        ? base.slice(0, base.indexOf(intent.compositionId) + 1)
+        : [...base, intent.compositionId];
       return switchComposition(state, intent.compositionId, trail);
     }
 

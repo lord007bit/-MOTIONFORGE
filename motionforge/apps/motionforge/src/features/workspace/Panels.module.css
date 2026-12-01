@@ -857,3 +857,8 @@
   padding: 0 var(--mf-space-1);
 }
 .layerRename:focus-visible { outline: 2px solid var(--mf-focus-ring); outline-offset: 1px; }
+
+/* Inspector per-layer fields (R3 UX track): precomp entry, solid size/colour, anchor. */
+.extras { display: flex; flex-direction: column; gap: var(--mf-space-2); margin-block: var(--mf-space-2); }
+.extras > .smallButton { align-self: flex-start; margin-top: 0; }
+.sectionTitle > .smallButton { float: right; margin-top: -3px; text-transform: none; letter-spacing: normal; }

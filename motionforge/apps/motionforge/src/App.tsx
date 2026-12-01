@@ -5,6 +5,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_AUDIO_ANALYSIS, type ProjectDocument } from '@mf/doc';
 import * as layerCommands from './commands/layerCommands.js';
 import * as parentCommands from './commands/parentCommands.js';
+import * as compositionCommands from './commands/compositionCommands.js';
+import { CompositionBar, CompositionSettingsDialog } from './features/workspace/CompositionBar.js';
+import { documentColourToHex, hexToDocumentColour } from './app/colour-hex.js';
 import type { CreatedLayer, ShapeKind, TransformDelta } from './commands/layerCommands.js';
 import { resolveActiveComposition, useActiveCompositionId } from './app/active-composition.js';
 import { createIdSource } from '@mf/core';
@@ -208,7 +211,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
    */
   const workspaceLayout = useWorkspaceLayout();
   const layout = workspaceLayout.layout;
-  const [dialog, setDialog] = useState<'open' | 'rename' | 'shortcuts' | 'about' | null>(null);
+  const [dialog, setDialog] = useState<'open' | 'rename' | 'shortcuts' | 'about' | 'composition-settings' | null>(null);
   // Selection is owned by the coordination layer (ADR-0001, E-a). The workspace
   // reads the derived active layer; it never keeps a copy. Two authorities is
   // exactly what made the timeline and the Inspector disagree before this change.
@@ -292,6 +295,11 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
   const applyDoc = useCallback((next: ProjectDocument) => { boot.session.apply(next); }, [boot.session]);
   const history = useDocumentHistory(getCurrentDoc, applyDoc);
 
+  /**
+   * Composition actions the command switch reaches (R3.5/R3.6). A ref, because they are defined
+   * further down beside the other document edits and `runCommand` must not hold a stale copy.
+   */
+  const compositionActions = useRef<{ readonly create: () => void; readonly precompose: () => void } | null>(null);
   const runCommand = useCallback((id: AppCommandId, argument?: { readonly assetId: string }) => {
     /**
      * A second parameter rather than a second switching mechanism.
@@ -347,6 +355,15 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         break;
       case 'help.about':
         setDialog('about');
+        break;
+      case 'composition.new':
+        compositionActions.current?.create();
+        break;
+      case 'composition.settings':
+        if (boot.session.current()) setDialog('composition-settings');
+        break;
+      case 'composition.precompose':
+        compositionActions.current?.precompose();
         break;
       case 'edit.undo':
         history.undo();
@@ -992,6 +1009,115 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     history.run(r.label, r.doc);
     if (r.approximate) store.notify('info', 'Kept in place on this frame. Its new parent skews it, or its eased motion between keyframes, so it may differ slightly elsewhere.');
   }, [activeTarget, selectedLayerId, playheadFrame, history, store]);
+  /* ---- Compositions and precomps (R3.5, R3.6) -------------------------------------------- */
+  const compositionTrail = useCoordination((s) => s.compositionTrail);
+  const runCompositionEdit = useCallback(
+    <E extends compositionCommands.CompositionEdit>(r: E | compositionCommands.CompositionRefusal | null, open: 'open' | 'stay' = 'open'): E | null => {
+      if (!r) return null;
+      if ('refused' in r) { store.notify('warning', r.refused); return null; }
+      history.run(r.label, r.doc);
+      if (open === 'open') dispatch({ type: 'openComposition', compositionId: r.compositionId });
+      return r;
+    },
+    [history, dispatch, store],
+  );
+  const createComposition = useCallback(() => {
+    const current = boot.session.current();
+    if (current) runCompositionEdit(compositionCommands.createComposition(current, ids, composition?.id ?? null));
+  }, [boot.session, composition, runCompositionEdit]);
+  const renameComposition = useCallback((id: string, name: string) => {
+    const current = boot.session.current();
+    if (current) runCompositionEdit(compositionCommands.renameComposition(current, id, name), 'stay');
+  }, [boot.session, runCompositionEdit]);
+  const duplicateComposition = useCallback((id: string) => {
+    const current = boot.session.current();
+    if (current) runCompositionEdit(compositionCommands.duplicateComposition(current, id, ids));
+  }, [boot.session, runCompositionEdit]);
+  const deleteComposition = useCallback((id: string) => {
+    const current = boot.session.current();
+    if (current) runCompositionEdit(compositionCommands.deleteComposition(current, id), id === composition?.id ? 'open' : 'stay');
+  }, [boot.session, composition, runCompositionEdit]);
+  const applyCompositionSettings = useCallback((settings: import('@mf/doc').CompositionSettings) => {
+    const current = boot.session.current();
+    if (!current || !composition) return;
+    setDialog(null);
+    runCompositionEdit(compositionCommands.setCompositionSettings(current, composition.id as string, settings), 'stay');
+  }, [boot.session, composition, runCompositionEdit]);
+  const placeComposition = useCallback((targetId: string) => {
+    const current = boot.session.current();
+    if (!current || !composition) return;
+    const r = runCompositionEdit(compositionCommands.placeComposition(current, composition.id as string, targetId, ids), 'stay');
+    if (r) dispatch({ type: 'selectLayers', layerIds: [r.layerId] });
+  }, [boot.session, composition, runCompositionEdit, dispatch]);
+  const precomposeLayers = useCallback((layerIds: readonly string[]) => {
+    const current = boot.session.current();
+    if (!current || !composition) return;
+    if (layerIds.length === 0) { store.notify('info', 'Select the layers to precompose first.'); return; }
+    const r = runCompositionEdit(compositionCommands.precomposeLayers(current, composition.id as string, layerIds, ids, playheadFrame), 'stay');
+    if (!r) return;
+    dispatch({ type: 'selectLayers', layerIds: [r.layerId] });
+    if (r.approximate) store.notify('info', 'Precomposed. Layers from different groups were taken out of them first; one could only be kept in place approximately — check the result.');
+  }, [boot.session, composition, playheadFrame, runCompositionEdit, dispatch, store]);
+  /** Enter the composition a precomp layer shows, extending the breadcrumb. */
+  const enterPrecomp = useCallback((layerId: string) => {
+    const layer = composition?.layers.find((l) => l.id === layerId);
+    if (!composition || layer?.kind !== 'composition-ref' || !layer.compositionId) return;
+    dispatch({ type: 'enterComposition', compositionId: layer.compositionId as string, fromCompositionId: composition.id as string });
+  }, [composition, dispatch]);
+  compositionActions.current = {
+    create: createComposition,
+    precompose: () => { precomposeLayers(selectedLayerIds); },
+  };
+  const compositionTabs = useMemo(() => (document?.compositions ?? []).map((c) => ({ id: c.id as string, name: c.name })), [document]);
+  const placeOptions = useMemo(() => {
+    if (!document || !composition) return [];
+    return document.compositions
+      .filter((c) => c.id !== composition.id)
+      .map((c) => ({ id: c.id as string, name: c.name, blocked: compositionCommands.placementBlockReason(document, composition.id as string, c.id as string) }));
+  }, [document, composition]);
+  const breadcrumb = useMemo(() => {
+    if (!document) return [];
+    return compositionTrail
+      .map((id) => document.compositions.find((c) => c.id === id))
+      .filter((c): c is NonNullable<typeof c> => c !== undefined)
+      .map((c) => ({ id: c.id as string, name: c.name }));
+  }, [document, compositionTrail]);
+  const inputSpace = document?.settings.colorConfig.inputSpace ?? 'srgb';
+  const toHex = useCallback((c: import('@mf/doc').Rgba) => documentColourToHex(c, inputSpace), [inputSpace]);
+  const fromHex = useCallback((hex: string, alpha: number) => hexToDocumentColour(hex, inputSpace, alpha), [inputSpace]);
+  const selectedLayerExtras = useMemo(() => {
+    if (!selectedLayer || !document) return undefined;
+    const id = selectedLayer.id as string;
+    const edit = (fn: (doc: ProjectDocument) => layerCommands.LabelledEdit | null) => {
+      const current = boot.session.current();
+      if (current) runEdit(fn(current));
+    };
+    const target = selectedLayer.kind === 'composition-ref' && selectedLayer.compositionId
+      ? document.compositions.find((c) => c.id === selectedLayer.compositionId)
+      : undefined;
+    return {
+      anchor: {
+        x: selectedLayer.anchor?.x ?? 0,
+        y: selectedLayer.anchor?.y ?? 0,
+        onChange: (x: number, y: number) => { edit((d) => layerCommands.setLayerAnchor(d, id, x, y)); },
+      },
+      ...(selectedLayer.kind === 'solid' && selectedLayer.solid ? {
+        solid: {
+          width: selectedLayer.solid.width,
+          height: selectedLayer.solid.height,
+          hex: toHex(selectedLayer.solid.color),
+          onSize: (width: number, height: number) => {
+            edit((d) => layerCommands.setSolidContent(d, id, { width, height }));
+          },
+          onColour: (hex: string) => {
+            edit((d) => layerCommands.setSolidContent(d, id, { color: fromHex(hex, selectedLayer.solid?.color.a ?? 1) }));
+          },
+        },
+      } : {}),
+      ...(target ? { compositionRef: { name: target.name, onOpen: () => { enterPrecomp(id); } } } : {}),
+    };
+  }, [selectedLayer, document, boot.session, runEdit, toHex, fromHex, enterPrecomp]);
+
   const layerRows = useMemo(() => {
     if (!composition) return [];
     const depths = parentCommands.layerDepths(composition);
@@ -1069,6 +1195,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
             blockedReason: parentCommands.parentBlockReason(composition, selectedLayer),
             onChange: setSelectedParent,
           } : undefined}
+          layerExtras={selectedLayerExtras}
+          onCompositionSettings={() => { setDialog('composition-settings'); }}
         />
         <DepthPlacementPanel composition={composition} layer={selectedLayer} onCommand={(label, apply) => { if (document) history.run(label, apply(document)); }} />
         </>
@@ -1205,7 +1333,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     addNewTextLayer, fonts, importFont, addNewParticleLayer, isPlaying,
     addNew3dLayer, threeViewOpen, ids, store.audioGrids, store.audioBusy,
     store.refreshAudioGrids, importAudioAndPlace, createTestSignal, loadDemo,
-    setSelectedParent, layerRows,
+    setSelectedParent, layerRows, selectedLayerExtras,
   ]);
 
   /**
@@ -1413,6 +1541,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                   onMove={moveLayers}
                   onGroup={groupSelected}
                   onUngroup={ungroupSelected}
+                  onPrecompose={precomposeLayers}
+                  onOpenComposition={enterPrecomp}
                 />
               )}
               {activePanel === 'appearance' && (
@@ -1438,17 +1568,18 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                   capabilities={exporter.capabilities}
                   capabilitiesError={exporter.capabilitiesError}
                   jobs={exporter.jobs}
-                  layerName={(id) => composition?.layers.find((l) => l.id === id)?.name}
+                  layerName={(id) => document?.compositions.flatMap((c) => c.layers).find((l) => l.id === id)?.name}
                   activeJobId={exporter.activeJobId}
-                  compositionName={document?.name ?? 'no project'}
-                  compositionWidth={composition?.settings.width ?? 0}
-                  compositionHeight={composition?.settings.height ?? 0}
-                  compositionFrames={composition?.settings.durationFrames ?? 0}
-                  fps={
-                    composition
-                      ? composition.settings.fpsNumerator / composition.settings.fpsDenominator
-                      : 0
-                  }
+                  compositions={(document?.compositions ?? []).map((c) => ({
+                    id: c.id as string,
+                    name: c.name,
+                    width: c.settings.width,
+                    height: c.settings.height,
+                    frames: c.settings.durationFrames,
+                    fpsNumerator: c.settings.fpsNumerator,
+                    fpsDenominator: c.settings.fpsDenominator,
+                  }))}
+                  activeCompositionId={(composition?.id as string | undefined) ?? null}
                   onEnqueue={(request) => { exporter.enqueue(request); }}
                   onCancel={exporter.cancel}
                   onDownload={exporter.download}
@@ -1462,6 +1593,22 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         </div>
 
         <main className={workspace['centerArea']} id="mf-main" tabIndex={-1} data-dock="centre">
+          {document && composition ? (
+            <CompositionBar
+              compositions={compositionTabs}
+              activeId={composition.id as string}
+              trail={breadcrumb}
+              placeOptions={placeOptions}
+              onOpen={(id) => { dispatch({ type: 'openComposition', compositionId: id }); }}
+              onExitTo={(id) => { dispatch({ type: 'exitToComposition', compositionId: id }); }}
+              onCreate={createComposition}
+              onRename={renameComposition}
+              onDuplicate={duplicateComposition}
+              onDelete={deleteComposition}
+              onSettings={() => { setDialog('composition-settings'); }}
+              onPlace={placeComposition}
+            />
+          ) : null}
           <ErrorBoundary fallbackTitle="The composition stage failed">
             {/*
               The 2-D Viewport stays mounted even when the 3-D viewport is showing.
@@ -1523,6 +1670,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                 hidden={threeViewOpen && selectedLayer?.kind === 'scene3d' && document !== null}
               >
               <Viewport
+                onEnterComposition={enterPrecomp}
                 project={document}
                 composition={composition}
                 hasProject={document !== null}
@@ -1773,6 +1921,18 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         theme={theme}
       />
 
+      {composition ? (
+        <CompositionSettingsDialog
+          open={dialog === 'composition-settings'}
+          name={composition.name}
+          settings={composition.settings}
+          toHex={toHex}
+          fromHex={fromHex}
+          check={compositionCommands.checkCompositionSettings}
+          onCancel={() => { setDialog(null); }}
+          onConfirm={applyCompositionSettings}
+        />
+      ) : null}
       <Dialog
         open={dialog === 'open'}
         title="Open Project"

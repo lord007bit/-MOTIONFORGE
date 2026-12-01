@@ -106,6 +106,10 @@ export interface LayersPanelProps {
   readonly onGroup: (ids: readonly string[]) => void;
   /** Dissolve the given groups, keeping their contents in place (R3.4). */
   readonly onUngroup: (groupIds: readonly string[]) => void;
+  /** Move the layers into a new composition, leaving a precomp layer in their place (R3.6). */
+  readonly onPrecompose?: (ids: readonly string[]) => void;
+  /** Enter the composition a precomp layer shows (R3.6). */
+  readonly onOpenComposition?: (layerId: string) => void;
 }
 
 const isMod = (e: { ctrlKey: boolean; metaKey: boolean }) => e.ctrlKey || e.metaKey;
@@ -114,6 +118,7 @@ export function LayersPanel(props: LayersPanelProps) {
   const {
     layers, selectedIds, onSelectionChange, anchorId, onAddLayer, addLayerItems, durationFrames,
     onToggleVisibility, onToggleLock, onSetVisible, onRename, onDelete, onDuplicate, onCopy, onPaste, canPaste, onStep, onMove, onGroup, onUngroup,
+    onPrecompose, onOpenComposition,
   } = props;
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; rowId: string } | null>(null);
@@ -162,6 +167,10 @@ export function LayersPanel(props: LayersPanelProps) {
       { id: 'paste', label: 'Paste', shortcut: formatChord('Mod+V'), disabled: !canPaste, onSelect: onPaste },
       { id: 'group', label: many ? `Group ${String(ids.length)} layers` : 'Group layer', shortcut: formatChord('Mod+G'), separatorBefore: true, onSelect: () => { onGroup(ids); } },
       { id: 'ungroup', label: 'Ungroup', shortcut: formatChord('Mod+Shift+G'), disabled: groups.length === 0, onSelect: () => { onUngroup(groups); } },
+      ...(onPrecompose ? [{ id: 'precompose', label: many ? `Precompose ${String(ids.length)} layers` : 'Precompose layer', onSelect: () => { onPrecompose(ids); } }] : []),
+      ...(onOpenComposition && !many && rows[0]?.kind === 'composition-ref'
+        ? [{ id: 'open-composition', label: 'Open composition', shortcut: formatChord('Mod+Enter'), onSelect: () => { onOpenComposition(rowId); } }]
+        : []),
       { id: 'forward', label: 'Bring forward', shortcut: formatChord('Mod+]'), separatorBefore: true, onSelect: () => { onStep(ids, 'up'); } },
       { id: 'backward', label: 'Send backward', shortcut: formatChord('Mod+['), onSelect: () => { onStep(ids, 'down'); } },
       { id: 'lock', label: allLocked ? 'Unlock' : 'Lock', shortcut: formatChord('Mod+L'), separatorBefore: true, onSelect: () => { onToggleLock(ids); } },
@@ -174,7 +183,11 @@ export function LayersPanel(props: LayersPanelProps) {
     if (renaming) return;
     const handled = () => { e.preventDefault(); e.stopPropagation(); };
     const key = e.key;
-    if (key === 'Enter' || key === ' ') {
+    if (key === 'Enter' && isMod(e) && onOpenComposition && layers[index]?.kind === 'composition-ref') {
+      // Mod+Enter enters a precomp — the keyboard twin of double-clicking it in the viewport.
+      handled();
+      onOpenComposition(rowId);
+    } else if (key === 'Enter' || key === ' ') {
       handled();
       select(rowId, { shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey });
     } else if ((key === 'ArrowDown' || key === 'ArrowUp') && e.altKey) {

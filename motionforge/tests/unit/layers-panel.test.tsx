@@ -44,6 +44,8 @@ function Host({ spies, initial = [] as string[], canPaste = false, layers = LAYE
       onMove={spies.onMove ?? (() => {})}
       onGroup={spies.onGroup ?? (() => {})}
       onUngroup={spies.onUngroup ?? (() => {})}
+      {...(spies.onPrecompose ? { onPrecompose: spies.onPrecompose } : {})}
+      {...(spies.onOpenComposition ? { onOpenComposition: spies.onOpenComposition } : {})}
     />
   );
 }
@@ -292,5 +294,32 @@ describe('LayersPanel — groups (R3.4)', () => {
     fireEvent.contextMenu(row(/Outer/), { clientX: 1, clientY: 1 });
     expect((screen.getByRole('menuitem', { name: /Ungroup/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('menuitem', { name: /Group layer/ }));
+  });
+});
+
+describe('precomps in the Layers panel (R3.6)', () => {
+  const WITH_REF: LayerRowData[] = [...LAYERS, { id: 'p', name: 'Precomp 2', kind: 'composition-ref', visible: true, locked: false }];
+
+  it('the menu precomposes the selection', () => {
+    const onPrecompose = vi.fn();
+    render(<Host spies={{ onPrecompose }} initial={['a', 'b']} layers={WITH_REF} />);
+    fireEvent.contextMenu(row(/Solid 2/), { clientX: 5, clientY: 5 });
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Precompose 2 layers/ }));
+    expect(onPrecompose).toHaveBeenCalledWith(['a', 'b']);
+  });
+
+  it('a precomp row offers Open composition in its menu and on Mod+Enter; other rows do not', () => {
+    const onOpenComposition = vi.fn();
+    render(<Host spies={{ onOpenComposition }} layers={WITH_REF} />);
+    fireEvent.contextMenu(row(/Precomp 2/), { clientX: 5, clientY: 5 });
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Open composition/ }));
+    expect(onOpenComposition).toHaveBeenCalledWith('p');
+    fireEvent.keyDown(row(/Precomp 2/), { key: 'Enter', ctrlKey: true });
+    expect(onOpenComposition).toHaveBeenCalledTimes(2);
+    fireEvent.contextMenu(row(/Solid 1/), { clientX: 5, clientY: 5 });
+    expect(screen.queryByRole('menuitem', { name: /^Open composition/ })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    fireEvent.keyDown(row(/Solid 1/), { key: 'Enter', ctrlKey: true });
+    expect(onOpenComposition).toHaveBeenCalledTimes(2);
   });
 });
