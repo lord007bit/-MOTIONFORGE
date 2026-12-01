@@ -22,6 +22,7 @@ import {
 } from '../../apps/motionforge/src/commands/graphParamCommands.js';
 import { evaluateFrame } from '@mf/eval';
 import { createGraphFrameCache, createGraphFrameRenderer, createGraphGeometryRenderer } from '../../apps/motionforge/src/renderer/graph-pixels.js';
+import { withGraphOutputView } from '../../apps/motionforge/src/features/graph/document-graphs.js';
 import { graphNode, projectWithGraph, solidGraph } from '../support/graph-docs.js';
 
 afterEach(cleanup);
@@ -187,5 +188,62 @@ describe('graph layers on the canvas: hit-test geometry (R5.1)', () => {
     expect(geometry.frame.nodes).toHaveLength(0);
     expect(geometry.skipped.map((s) => s.reason)).toEqual(pixels.skipped.map((s) => s.reason));
     expect(geometry.skipped).toHaveLength(1);
+  });
+});
+
+describe('View on canvas (R5.5)', () => {
+  const twoStage = (): NodeGraph => ({
+    ...solidGraph([1, 0, 0, 1]),
+    nodes: [graphNode('src', 'source.solid', { color: [1, 0, 0, 1] }), graphNode('thr', 'filter.threshold'), graphNode('out', 'output.result')],
+    connections: [
+      { id: 'c1', from: { node: 'src', port: 'out' }, to: { node: 'thr', port: 'in' } },
+      { id: 'c2', from: { node: 'thr', port: 'out' }, to: { node: 'out', port: 'in' } },
+    ],
+  } as unknown as NodeGraph);
+
+  it('the preview document retargets only that graph, and is the same object when there is nothing to view', () => {
+    const doc = projectWithGraph(twoStage());
+    const viewed = withGraphOutputView(doc, { graphId: 'graph-1', nodeId: 'src' })!;
+    expect(viewed.graphs![0]!.outputNodeId).toBe('src');
+    expect(doc.graphs![0]!.outputNodeId).toBe('out');
+    expect(viewed.compositions).toBe(doc.compositions);
+    expect(withGraphOutputView(doc, null)).toBe(doc);
+    expect(withGraphOutputView(doc, { graphId: 'graph-1', nodeId: 'gone' })).toBe(doc);
+    expect(withGraphOutputView(doc, { graphId: 'nope', nodeId: 'src' })).toBe(doc);
+    expect(withGraphOutputView(doc, { graphId: 'graph-1', nodeId: 'out' })).toBe(doc);
+    expect(withGraphOutputView(null, { graphId: 'graph-1', nodeId: 'src' })).toBeNull();
+  });
+
+  it('the viewed node is what the preview renders', () => {
+    const doc = projectWithGraph(twoStage());
+    const layerId = doc.compositions[0]!.layers[0]!.id as string;
+    const render = (d: ProjectDocument) => {
+      const r = evaluateFrame(d, 0, { graphFrame: createGraphFrameRenderer(d, createGraphFrameCache()) });
+      if (!r.ok) throw new Error('evaluation failed');
+      return (r.frame.nodes.find((n) => n.id === layerId) as { revision?: string } | undefined)?.revision;
+    };
+    const normal = render(doc);
+    const viewed = render(withGraphOutputView(doc, { graphId: 'graph-1', nodeId: 'src' })!);
+    expect(normal).toBeDefined();
+    expect(viewed).toBeDefined();
+    expect(viewed).not.toBe(normal);
+  });
+
+  it('the inspector offers the toggle for image-producing nodes and reports the pressed state', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<NodeGraphEditor graph={solidGraph()} onEdit={vi.fn()} canvasView={{ nodeId: null, onChange }} />);
+    fireEvent.keyDown(screen.getByRole('application'), { key: 'Tab' });
+    const toggle = screen.getByTestId('graph-view-on-canvas');
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledWith('src');
+    rerender(<NodeGraphEditor graph={solidGraph()} onEdit={vi.fn()} canvasView={{ nodeId: 'src', onChange }} />);
+    expect(screen.getByTestId('graph-view-on-canvas').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('status').textContent).toContain('Saving and export are unchanged');
+    fireEvent.click(screen.getByTestId('graph-view-on-canvas'));
+    expect(onChange).toHaveBeenLastCalledWith(null);
+    // The output node produces no image of its own: no toggle there.
+    fireEvent.keyDown(screen.getByRole('application'), { key: 'Tab' });
+    expect(screen.queryByTestId('graph-view-on-canvas')).toBeNull();
   });
 });

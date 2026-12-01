@@ -335,6 +335,20 @@
   margin-bottom: 4px;
 }
 
+/* R5.5: "View on canvas" — a pressed state the user can see from across the panel. */
+.viewToggle {
+  width: 100%;
+  height: 22px;
+  font-size: 10px;
+  color: var(--mf-text-primary);
+  background: var(--mf-surface-1);
+  border: 1px solid var(--mf-border);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.viewToggle[aria-pressed='true'] { color: var(--mf-accent); border-color: var(--mf-accent); }
+.viewToggle:focus-visible { outline: 2px solid var(--mf-accent, #4b8ef0); outline-offset: 1px; }
+
 /* R5.1: the keyframe stopwatch beside a number or colour parameter. */
 .stopwatch {
   flex: 0 0 20px;

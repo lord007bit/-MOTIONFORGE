@@ -1,0 +1,38 @@
+[
+  {
+    "theme": "dark",
+    "state": "effects-and-matte",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "dark",
+    "state": "layer-row-matte-menu",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "dark",
+    "state": "graph-stopwatch-view-on-canvas",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "light",
+    "state": "effects-and-matte",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "light",
+    "state": "layer-row-matte-menu",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "light",
+    "state": "graph-stopwatch-view-on-canvas",
+    "violations": [],
+    "incomplete": 2
+  }
+]

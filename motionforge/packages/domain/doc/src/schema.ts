@@ -269,8 +269,8 @@ export type EffectType =
  *
  * `params` is a flat numeric record so every parameter is animatable through the
  * same `@mf/anim` machinery as a transform property: the track path is
- * `effect.<effectId>.<param>`. `color` exists only for effects that need a
- * colour (drop shadow) and is not animatable in v1.
+ * `effect.<effectId>.<param>`. `color` / `secondaryColor` exist only for effects that need a
+ * colour, and animate through typed colour tracks (`effect.<effectId>.color` / `.secondaryColor`).
  */
 export interface Effect {
   readonly id: string;

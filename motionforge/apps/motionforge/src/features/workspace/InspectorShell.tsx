@@ -310,7 +310,12 @@ export function availabilityFor(kind: LayerKind | null): SectionAvailability {
     // `solid`, `image`, `group` and `composition-ref` share the shape editor's blend/mask/effect
     // controls, so they all open it. A solid is a rectangle with no geometry to edit, and the
     // panel itself hides the geometry rows for it.
-    shape: kind === 'shape' || kind === 'solid' || kind === 'image' || kind === 'group' || kind === 'composition-ref',
+    //
+    // `text` and `particle` too (R5, J5): their render nodes carry masks, effects, blend and a
+    // track matte exactly like a shape's, but until R5 the section was withheld from them, so a
+    // text layer's effect stack and matte existed in the renderer and could not be reached. A 3D
+    // scene's node carries none of these, so it still does not get the section.
+    shape: kind === 'shape' || kind === 'solid' || kind === 'image' || kind === 'group' || kind === 'composition-ref' || kind === 'text' || kind === 'particle',
     text: kind === 'text',
     particles: kind === 'particle',
     scene3d: kind === 'scene3d',

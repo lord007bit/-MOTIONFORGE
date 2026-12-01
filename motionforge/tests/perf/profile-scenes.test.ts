@@ -19,7 +19,7 @@ import { arch, cpus, platform, release } from 'node:os';
 import { describe, expect, it } from 'vitest';
 import { evaluateFrame } from '@mf/eval';
 import { compileFrame } from '@mf/render';
-import { evaluateGraphPixels } from '../../apps/motionforge/src/renderer/graph-pixels.js';
+import { createGraphFrameCache, createGraphFrameRenderer } from '../../apps/motionforge/src/renderer/graph-pixels.js';
 import { buildReferenceScenes } from './scenes.js';
 
 const OUT = new URL('../../test-results/perf/', import.meta.url);
@@ -76,20 +76,25 @@ describe('profiling harness — CPU stage', () => {
 
       for (let it = 0; it < ITERATIONS; it += 1) {
         for (const frame of scene.frames) {
-          // A fresh cache each pass: the browser caches graph output by signature, so a cold
-          // execution is the number that matters for a graph edit, the warm one for a scrub.
-          const cache = new Map();
+          // The shipping path since R5.1: graphs run inside `evaluateFrame`, per layer and per frame,
+          // through the same renderer preview and export use. A fresh cache each pass, so every
+          // sample is a cold execution — the cost of a graph edit, and of every frame of an
+          // animated graph (scene c2). The graph callback's time is reported as `graph` and
+          // subtracted from `evaluate`.
+          const renderGraph = createGraphFrameRenderer(scene.document, createGraphFrameCache());
+          let inGraph = 0n;
+          const graphFrame: typeof renderGraph = (request) => {
+            const g0 = process.hrtime.bigint();
+            const result = renderGraph(request);
+            inGraph += process.hrtime.bigint() - g0;
+            if (!result.ok) diagnostics.add(`graph: ${result.reason}`);
+            return result;
+          };
           let t0 = process.hrtime.bigint();
-          const graphResult = evaluateGraphPixels(scene.document, cache as never);
-          graph.push(ms(t0));
-          for (const skip of graphResult.skipped) diagnostics.add(`graph: ${JSON.stringify(skip)}`);
-
-          t0 = process.hrtime.bigint();
-          const evaluated = evaluateFrame(scene.document, frame, {
-            ...(graphResult.pixels.size > 0 ? { imagePixels: graphResult.pixels, graphReasons: graphResult.skipped } : {}),
-            evaluationMode: 'preview',
-          } as never);
-          evaluate.push(ms(t0));
+          const evaluated = evaluateFrame(scene.document, frame, { graphFrame, evaluationMode: 'preview' } as never);
+          const total = process.hrtime.bigint() - t0;
+          graph.push(Number(inGraph) / 1e6);
+          evaluate.push(Number(total - inGraph) / 1e6);
           expect(evaluated.ok, `${scene.id} evaluates at frame ${String(frame)}`).toBe(true);
           if (!evaluated.ok) return;
           for (const skip of evaluated.skipped) diagnostics.add(`skipped ${skip.layerId}: ${skip.reason}`);

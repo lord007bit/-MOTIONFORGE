@@ -25,6 +25,18 @@ Layer = solid | shape | group | composition-reference
 | `group` | Nothing itself; its children render | Provides a transform that composes onto children |
 | `composition-ref` | A nested composition (§6) | Cycle-checked |
 
+Later stages added `image`, `text`, `particle` and `scene3d` layers, plus node-graph content on a
+layer (§8).
+
+**Which layers take masks, effects and track mattes (R5, BUG-38).** Every 2D layer kind does:
+`solid`, `shape`, `image`, `group`, `composition-ref`, `text` and `particle`, and any of them when
+it hosts a graph. Each kind's evaluated node carries `masks`, `effects` and `matte`, and the
+compiler treats them identically (§3, §5). The inspector's *Effects and masks* section is offered
+for exactly these kinds (`availabilityFor`, `tests/unit/inspector-availability.test.ts`).
+`scene3d` layers are excluded: their content is a three.js render with its own lighting model.
+Shape *geometry* rows in that section (fill, stroke, primitive) apply only to `shape` layers;
+other kinds see a one-line explanation instead.
+
 ### 1.1 Transform inheritance
 
 A child's composition-space transform is its own transform composed with every
@@ -155,7 +167,44 @@ still coverage 1 everywhere.
 - When a layer has **no** masks, `coverage(p) = 1` everywhere. An empty mask list
   and a fully-revealing mask must produce identical pixels, and this is tested.
 
-### 3.2 Feather
+### 3.2 Track mattes (schema v7, R5.3)
+
+A layer may name **one other layer of the same composition** as its track matte:
+`layer.matte = { layerId, mode }`. The matte is a stencil, not a mask shape: its *rendered
+pixels* decide where the layer shows.
+
+```
+v(p) = clamp01( alpha:          M.a(p)
+                luma:           0.2126·M.r(p) + 0.7152·M.g(p) + 0.0722·M.b(p) )   // M premultiplied, linear
+v(p) = 1 − v(p)                 for alpha-inverted and luma-inverted
+layer(p) = layer(p) · v(p)      all four premultiplied channels
+```
+
+Rules:
+
+- **Order.** The matte is applied to the layer's surface **after** its masks and its effect stack
+  and **before** it is composited (blend mode, opacity) into its parent. A glow therefore cannot
+  escape its matte.
+- **The source is rendered as a full layer** — transform, masks, effects, blend-independent — at
+  the same frame, whether or not it is visible: hiding the matte layer is the normal state. Its
+  own track matte is ignored while it is a matte source, which is what makes matte references
+  acyclic by construction (a matte's matte can never reach back).
+- **Luma is premultiplied linear Rec. 709.** A half-transparent white matte has luma ½, as its
+  alpha does; an encoded-space luma would make luma and alpha mattes disagree on grey.
+- **A matte that draws nothing** this frame (outside its in/out range, empty, fully transparent)
+  is a transparent matte: an alpha matte hides the layer, an inverted one shows it.
+- **Validation.** `layerId` must exist in the same composition and must not be the layer itself;
+  the four modes are the only accepted values. Commands that delete, ungroup, paste or
+  precompose layers keep references valid: deleting a matte layer removes the matte from the
+  layers that used it (they are shown whole), and a matte copied with its layer follows the copy.
+- **App behaviour.** Choosing a matte hides the matte layer (one undo entry); clearing the matte
+  re-shows it if no other layer still uses it. The layer row shows a badge (`◐ A`, `◐ Ai`, `◐ L`,
+  `◐ Li`) that opens the matte menu, and the source row is tagged `matte`.
+
+Parity: the four modes are exact (max delta 0) on opaque fixtures; the inverted modes and a
+blurred luma matte are within 1 (§5.6, half-float intermediates).
+
+### 3.3 Feather
 
 `feather` is a distance in layer-local units over which coverage ramps linearly
 from 0 at the outside to 1 inside the shape boundary.
@@ -170,7 +219,7 @@ the no-antialiasing rule: it is a mask property with its own explicit
 definition, not a global AA choice. The reference and the GPU must agree on it or
 the case is excluded from comparison — §3.4.
 
-### 3.3 Alpha handling
+### 3.4 Alpha handling
 
 Coverage multiplies the layer's **own** alpha, premultiplied colour included:
 
@@ -181,7 +230,7 @@ a_out = a_layer · coverage
 
 Masks are data, not colour: they are never linearised or encoded.
 
-### 3.4 Explicitly unsupported mask combinations
+### 3.5 Explicitly unsupported mask combinations
 
 Stated rather than approximated:
 
@@ -272,9 +321,11 @@ Deliberately small, each with real semantics:
 | `levels` | `inLow, inHigh, gamma, outLow, outHigh` | `out = outLow + (outHigh−outLow)·clamp01((c−inLow)/(inHigh−inLow))^(1/gamma)` | 1 |
 | `drop-shadow` | `offsetX, offsetY, blur, color, opacity` | Offset, blurred silhouette composited under the source | 2 |
 
-Explicitly **not** shipped in v1: glow, displacement, chromatic aberration,
-particle systems, any effect requiring 3D, and any effect whose semantics are not
-defined above. A shorter honest list beats a longer superficial one.
+Explicitly **not** shipped in v1: displacement, chromatic aberration, particle
+systems, any effect requiring 3D, and any effect whose semantics are not defined
+above. A shorter honest list beats a longer superficial one. (Glow, a gradient ramp,
+fill and tint were added in schema v7 — §5.6 — under the same rule: each has a
+closed-form definition, a reference implementation and a parity case.)
 
 ### 5.3 Colour space behaviour
 
@@ -293,6 +344,55 @@ data, not execution-order convention.
 Resource rule: each pass allocates one intermediate target at composition size
 and releases it when the next pass consumes it. The number of live targets is
 bounded by the chain's peak requirement, not by the number of effects.
+
+### 5.5 Option parameters and effect colours
+
+Some parameters are **switches**, not quantities: `gradient-ramp.shape` is `0` (linear) or `1`
+(radial). The catalogue marks them with `options`; the UI shows labelled buttons, and they are
+**not** in the property registry and **not** animatable — interpolating between "linear" and
+"radial" has no meaning. The renderer reads `≥ 0.5` as radial, so a value off the grid from an
+imported file still renders one of the two.
+
+Effect colours (`color`, `secondaryColor`) are stored sRGB-encoded, like the document's other
+UI-authored colours, and decoded to linear when the frame is evaluated. They are registry properties of type
+`color`, so they key through typed colour tracks (schema v6) and interpolate in linear light.
+
+### 5.6 The v7 additions: glow, gradient ramp, fill, tint
+
+All four operate on the layer's premultiplied linear surface; `L` is Rec. 709 luminance of the
+**straight** colour, `0.2126 r + 0.7152 g + 0.0722 b`. The effect's `opacity` is its mix (§5.1).
+
+| Effect | Parameters | Semantics | Passes |
+|---|---|---|---|
+| `glow` | `radius` px, `threshold` 0..1, `intensity` 0..4 | Bright pass: each premultiplied pixel × `w = clamp01((L − threshold) / max(1e-4, 1 − threshold))`. Blur it with the `gaussian-blur` kernel (sigma = radius/3, clamped edges). `out = min(1, src + intensity · blurred)` per premultiplied channel | 3 (bright; blur H; blur V, which also combines) |
+| `gradient-ramp` | `startX, startY, endX, endY` (composition px), `shape` (switch), `color` (default black), `secondaryColor` (default white) | A **generator**: sampled at pixel centres, `t = clamp01((p − s)·(e − s) / |e − s|²)` (linear) or `clamp01(|p − s| / |e − s|)` (radial); colour = lerp(color, secondaryColor, t) in linear light; alpha = lerp of the two alphas × the layer's alpha (the ramp fills the layer's own silhouette). A zero-length ramp is `color` everywhere. A new ramp spans its composition, (0, 0) → (width, height) | 1 |
+| `fill` | `color` (default opaque white) | Straight colour → `lerp(c, color.rgb, color.a)`; the layer's alpha is unchanged. `color.a` is how much of the colour replaces the layer's own | 1 |
+| `tint` | `color` (maps black, default black), `secondaryColor` (maps white, default white) | Straight colour → `lerp(color.rgb, secondaryColor.rgb, clamp01(L))`; alpha unchanged | 1 |
+
+Colour operations (`fill`, `tint`) un-premultiply, transform and re-premultiply, skipping fully
+transparent pixels, so a translucent edge keeps its coverage.
+
+**Precision.** GPU intermediates are `rgba16float`, evaluated in float32; the reference renderer
+uses float64. Where a value falls on an 8-bit rounding boundary after a half-float store, one
+byte can flip, so the parity suite declares a precision floor of **1** (`halfFloatFloor`) for:
+every glow case, both ramp shapes, soft-edged fill, tint after glow, the inverted and the
+blurred-luma track mattes. Gaussian-based cases keep the existing `blurFloor` of 1. Everything
+else — colour effects, fill and tint on hard edges, alpha and luma mattes — is exact (delta 0).
+Effect parity fixtures contain **no strokes**: the GPU path's stroke caps differ from the
+reference (§2.1, "Unsupported: stroke caps and joins on the GPU path"), which would swamp the
+effect under test.
+
+**Output encoding.** A translucent output pixel is written as `round(255 · encode(straight) · a)`
+— encode the straight colour, then premultiply — on both paths; encoding the premultiplied value
+would darken every soft edge.
+
+**Graph image mattes on the GPU plan.** A node graph's `composite.mask` node multiplies by a
+matte image's alpha (or its inverse) — exactly the track-matte arithmetic — so `render-bridge.ts`
+maps it onto `MattePass` at opacity 1. A partial-opacity image matte has no `MattePass` field and
+stays a declared unsupported case (before R5.3 every image matte was). Layer masks keep their
+own `mask` passes (§3.1). `render-bridge.ts` has no production caller (ARCH-03): shipping graphs
+execute on the CPU (§8). This mapping applies only to the GPU graph path, if R5.6 is ever justified
+(ADR-0021).
 
 ---
 
@@ -335,3 +435,33 @@ Every operation in this document must satisfy:
 These are asserted by tests, not assumed: the reference renderer is run twice per
 case and across reversed frame orders, and the golden suite compares bytes at
 tolerance 0.
+
+---
+
+## 8. Node-graph layers (R5)
+
+A layer with a `graphId` renders the graph's output image as its content. That image then goes
+through the layer's transform, masks, effects, matte and blend exactly as an `image` layer's
+pixels would (ADR-0014 placement).
+
+- **Per-frame evaluation (R5.1).** Preview and export both run graphs inside `evaluateFrame`
+  through `createGraphFrameRenderer`. Results are cached by compiled-plan signature, so a still
+  graph executes once and a timed or animated one once per distinct frame (ADR-0018).
+- **Time.** `value.time` outputs `(frames | seconds) × speed + offset`. The frame is the host
+  layer's local frame (`compositionFrame − startFrame`), and seconds is that frame at the
+  composition's rate.
+- **Animated parameters.** A `number` or `color` parameter animates through tracks on the
+  **host layer** at `graph.<nodeId>.<param>`: scalar tracks for numbers, and typed colour tracks
+  for colours with values in linear RGBA. At each frame the sampled values replace the authored
+  ones, with numbers clamped to the parameter's range. A key of the wrong shape is ignored.
+  `enum`, `boolean` and `string` parameters are not animatable.
+- **Hit-testing.** The viewport selects a graph layer by its geometry, the full-frame rect under
+  the layer transform. `createGraphGeometryRenderer` validates and compiles the graph but does not
+  execute it, so a graph layer is selectable exactly when it would draw.
+- **View on canvas (R5.5).** The editor can show a selected node's output instead of the graph's.
+  Only the preview document is changed (`outputNodeId` retargeted by `withGraphOutputView`), and
+  only while that graph's editor is open. Saving and export always use the authored output.
+- **`input.layer`.** A graph that reads its layer through a Layer Source node renders nothing and
+  reports why. It is an explicit skip in preview and export (ADR-0019).
+- **Where graphs execute.** On the CPU (`@mf/graph` `executeGraph`), on the main thread, and
+  never on the GPU. The GPU graph path (`render-bridge.ts`) is not wired in (ADR-0021).

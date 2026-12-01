@@ -42,9 +42,9 @@ import { activeLayerId, selectedLayerIds as selectedLayerIdsSelector } from './a
 import { propertiesOf, type AnimatableProperty } from '@mf/anim';
 import { TimelineEditor } from './features/timeline/TimelineEditor.js';
 import { GraphEditor } from './features/graph/GraphEditor.js';
-import { NodeGraphEditor, type GraphParamAnimation } from './features/graph/NodeGraphEditor.js';
+import { NodeGraphEditor, type GraphCanvasView, type GraphParamAnimation } from './features/graph/NodeGraphEditor.js';
 import { createElementId } from './features/graph/ids.js';
-import { attachGraph, canHostGraph, detachGraph, findLayer, graphForLayer, replaceGraph } from './features/graph/document-graphs.js';
+import { attachGraph, canHostGraph, detachGraph, findLayer, graphForLayer, replaceGraph, withGraphOutputView } from './features/graph/document-graphs.js';
 import { Viewport } from './features/workspace/Viewport.js';
 import { Viewport3D } from './features/viewport3d/Viewport3D.js';
 import { StatusBar } from './features/workspace/StatusBar.js';
@@ -334,6 +334,23 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       },
     };
   }, [document, selectedGraph, selectedLayerId, composition, playheadFrame, getCurrentDoc, history]);
+
+  /**
+   * "View on canvas" (R5.5): the graph node the preview shows instead of the graph's output. It
+   * applies only while that graph's editor is open and the node exists, so it cannot outlive the
+   * context that explains it — closing the editor or selecting another layer shows the real output.
+   */
+  const [graphViewRequest, setGraphViewRequest] = useState<{ readonly graphId: string; readonly nodeId: string } | null>(null);
+  const graphView = showGraph && selectedGraph && graphViewRequest?.graphId === selectedGraph.id && selectedGraph.nodes.some((n) => n.id === graphViewRequest.nodeId)
+    ? graphViewRequest
+    : null;
+  const previewDocument = useMemo(() => withGraphOutputView(document, graphView), [document, graphView]);
+  const graphCanvasView = useMemo((): GraphCanvasView | undefined => (selectedGraph
+    ? {
+      nodeId: graphView?.nodeId ?? null,
+      onChange: (nodeId) => { setGraphViewRequest(nodeId ? { graphId: selectedGraph.id as string, nodeId } : null); },
+    }
+    : undefined), [selectedGraph, graphView]);
 
   /**
    * Composition actions the command switch reaches (R3.5/R3.6). A ref, because they are defined
@@ -1808,7 +1825,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
               >
               <Viewport
                 onEnterComposition={enterPrecomp}
-                project={document}
+                project={previewDocument}
                 composition={composition}
                 hasProject={document !== null}
                 frame={playheadFrame}
@@ -1990,6 +2007,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                     <NodeGraphEditor
                       graph={selectedGraph}
                       animation={graphAnimation}
+                      canvasView={graphCanvasView}
                       onEdit={(label, transform) => {
                         /**
                          * One graph transform → one undo entry. The transform runs

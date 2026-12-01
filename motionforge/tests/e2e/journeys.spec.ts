@@ -489,8 +489,14 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
 
     // Preview: the GPU canvas, captured as the user sees it.
     const canvas = page.locator('canvas[data-render-status]').first();
+    /**
+     * A point 12 % right of and below the centre, not the centre itself. The layer is selected, and
+     * since R5.1 a graph layer is outlined like any other (viewport hit-testing), so a screenshot
+     * of the canvas includes the anchor ring the transform gizmo draws at the centre. The fill is
+     * uniform, so the offset point tests the same thing in the preview and in the exported file.
+     */
     const centreOf = (png: { width: number; height: number; pixels: Uint8Array }) => {
-      const i = (Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4;
+      const i = (Math.floor(png.height * 0.62) * png.width + Math.floor(png.width * 0.62)) * 4;
       return [png.pixels[i]!, png.pixels[i + 1]!, png.pixels[i + 2]!];
     };
     await expect.poll(async () => centreOf(decodePng(await canvas.screenshot()))[1], { timeout: 15_000 }).toBeGreaterThan(240);
@@ -553,8 +559,15 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
         video.onloadeddata = () => resolve();
         video.onerror = () => reject(new Error(`video decode failed: ${String(video.error?.message)}`));
       });
+      // Wait for the seeked frame to be presented, not just `seeked` (see J5's decode).
+      const presented = new Promise<void>((resolve) => {
+        const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
+        if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => resolve());
+        setTimeout(resolve, 3000);
+      });
       video.currentTime = Math.min(0.5, video.duration / 2 || 0);
       await new Promise<void>((resolve) => { video.onseeked = () => resolve(); });
+      await presented;
       const c = document.createElement('canvas');
       c.width = video.videoWidth;
       c.height = video.videoHeight;
@@ -676,6 +689,56 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     }
   });
 
+  /**
+   * R5.5 "View on canvas": the selected node's output replaces the graph's on the main canvas,
+   * as a preview only. The graph's output node is set to opacity 0, so the canvas shows no green;
+   * viewing the solid node shows it; the document's output is never changed; turning the view off
+   * (or closing the editor) returns to the real output.
+   */
+  test('view a graph node on the canvas without changing the graph output [R5.5]', async ({ page }) => {
+    await buildGreenGraphLayer(page);
+    const inspector = page.locator('aside[aria-label="Node inspector"]');
+    const centreGreen = async () => {
+      const canvas = page.locator('canvas[data-render-status]');
+      await expect(canvas).toHaveAttribute('data-render-status', 'ready', { timeout: 20_000 });
+      const read = () => page.evaluate(() => {
+        const c = document.querySelector('canvas[data-render-status]') as HTMLCanvasElement;
+        const scratch = document.createElement('canvas');
+        scratch.width = c.width;
+        scratch.height = c.height;
+        const ctx = scratch.getContext('2d')!;
+        ctx.drawImage(c, 0, 0);
+        return ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data[1]!;
+      });
+      await waitForPresented(page, async () => String(await read()));
+      return read();
+    };
+    await expect.poll(centreGreen, { timeout: 20_000 }).toBeGreaterThan(240);
+
+    // The output node (second) at opacity 0: nothing of the graph on the canvas.
+    await page.locator('[data-node-id]').nth(1).click({ position: { x: 60, y: 8 } });
+    await expect(inspector.getByTestId('graph-view-on-canvas'), 'the output node has no image of its own to view').toHaveCount(0);
+    await inspector.locator('#param-opacity').fill('0');
+    await expect.poll(centreGreen, { timeout: 20_000 }).toBeLessThan(40);
+
+    // View the solid node: green again, and the document still names the output node.
+    await page.locator('[data-node-id]').first().click({ position: { x: 60, y: 8 } });
+    await inspector.getByTestId('graph-view-on-canvas').click();
+    await expect(inspector.getByTestId('graph-view-on-canvas')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(centreGreen, { timeout: 20_000 }).toBeGreaterThan(240);
+    const doc = (await readDoc(page)) as unknown as { graphs: { outputNodeId: string; nodes: { id: string; type: string }[] }[] };
+    expect(doc.graphs[0]!.nodes.find((n) => n.id === doc.graphs[0]!.outputNodeId)!.type, 'the saved output is unchanged').toBe('output.result');
+
+    // Off again: back to the real (transparent) output.
+    await inspector.getByTestId('graph-view-on-canvas').click();
+    await expect.poll(centreGreen, { timeout: 20_000 }).toBeLessThan(40);
+    // On, then close the editor: the view does not outlive it.
+    await inspector.getByTestId('graph-view-on-canvas').click();
+    await expect.poll(centreGreen, { timeout: 20_000 }).toBeGreaterThan(240);
+    await page.keyboard.press('Control+4');
+    await expect.poll(centreGreen, { timeout: 20_000 }).toBeLessThan(40);
+  });
+
   test.fixme('animated graph parameters through an MP4 export [MP4 R7]', () => {
     // Graph-parameter animation is real since R5.1 (the test above, PNG sequence). Remaining: export
     // MP4 (R7) → decode frames and compare with the preview at the same frames.
@@ -695,9 +758,187 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
 /* ------------------------------------------------------------------------------------------ J5 */
 
 test.describe('J5 · text, mask, effect stack and track matte → WebM and MP4 → decode back', () => {
-  test.fixme('text + mask + effects + track matte export and decode [GAP-07 R5, MP4 R7]', () => {
-    // Steps: text layer with a mask and a two-effect stack (works today) → track matte (GAP-07) →
-    // export WebM, decode it back and compare frames → export MP4 (R7) and do the same.
+  /**
+   * R5.3/R5.4 (GAP-07). A text layer gets a rectangle mask, a two-effect stack (Fill green, then
+   * Glow) and an alpha track matte from a solid covering the left half of the frame — all through
+   * the UI. Each step must change the preview the way it says (the fill turns the glyphs green, the
+   * mask removes some of them, the matte removes everything right of centre), and then a WebM
+   * export, decoded back by the browser at frame 15, must show the same picture.
+   *
+   * What is compared is the count of green pixels in each half rather than exact glyph geometry,
+   * which belongs to the text and parity suites. Tolerances: the decoded right half (beyond a 12 px
+   * guard band for VP9's 4:2:0 chroma and ringing at the matte edge) holds at most 0.5 % green; the
+   * decoded left half's green count is within 35 % of the preview's — lossy compression moves glyph
+   * edges and the glow's soft halo across the colour threshold, but a missing matte (right half
+   * green), missing mask, missing fill (white text) or missing layer each fail by far more.
+   */
+  test('text + mask + fill/glow stack + track matte: preview, then WebM decoded back [GAP-07, BUG-18]', async ({ page }) => {
+    test.setTimeout(360_000);
+    await createProject(page);
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByRole('dialog', { name: /^Composition settings — Composition 1$/ });
+    await dialog.getByLabel('Width', { exact: true }).fill('320');
+    await dialog.getByLabel('Height', { exact: true }).fill('180');
+    await dialog.getByLabel('Duration (frames)', { exact: true }).fill('30');
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect(dialog).toBeHidden();
+
+    /** Select a layer by its row; open its "Effects and masks" section (collapsed for text) if needed. */
+    const selectRow = async (layer: { id: string; name: string }) => {
+      await layersPanel(page).getByRole('row', { name: new RegExp(`${layer.name}(?!\\d)`) }).click();
+      const toggle = page.locator('section[data-section="shape"]').locator('button[aria-expanded]').first();
+      if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+      await expect(page.getByTestId('effects-panel')).toHaveAttribute('data-layer-id', layer.id);
+    };
+    type J5Layer = { id: string; name: string; visible: boolean; matte?: { layerId: string; mode: string }; effects?: { id: string; type: string }[]; masks?: unknown[] };
+    const docLayers = async () => (await readDoc(page)).compositions[0]!.layers as unknown as J5Layer[];
+    const addAndSelect = async (item: string): Promise<J5Layer> => {
+      const before = new Set((await docLayers()).map((l) => l.id));
+      await addFromMenu(page, item);
+      await expect(layersPanel(page).getByRole('row')).toHaveCount(before.size + 1);
+      const added = (await docLayers()).find((l) => !before.has(l.id))!;
+      await selectRow(added);
+      return added;
+    };
+    const setNumber = async (name: string, value: number) => {
+      const f = page.getByRole('spinbutton', { name, exact: true });
+      await f.fill(String(value));
+      await f.press('Enter');
+    };
+
+    /** Green pixels left of x = 148 and right of x = 172 (composition px) in an RGBA frame. */
+    const countGreen = (d: ArrayLike<number>, width: number, height: number) => {
+      const k = width / 320;
+      let left = 0;
+      let right = 0;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const i = (y * width + x) * 4;
+          if (!(d[i + 1]! > 150 && d[i]! < 110 && d[i + 2]! < 110)) continue;
+          if (x < 148 * k) left += 1;
+          else if (x > 172 * k) right += 1;
+        }
+      }
+      return { left, right, half: Math.round(148 * k) * height };
+    };
+    const countGreenSource = countGreen.toString();
+    const canvas = page.locator('canvas[data-render-status]');
+    const previewGreen = async () => {
+      await expect(canvas).toHaveAttribute('data-render-status', 'ready', { timeout: 20_000 });
+      const read = () => page.evaluate((src: string) => {
+        const c = document.querySelector('canvas[data-render-status]') as HTMLCanvasElement;
+        const scratch = document.createElement('canvas');
+        scratch.width = c.width;
+        scratch.height = c.height;
+        const ctx = scratch.getContext('2d')!;
+        ctx.drawImage(c, 0, 0);
+        // eslint-disable-next-line no-new-func
+        const count = new Function(`return (${src})`)() as (d: ArrayLike<number>, w: number, h: number) => { left: number; right: number; half: number };
+        return count(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+      }, countGreenSource);
+      await waitForPresented(page, async () => JSON.stringify(await read()));
+      return read();
+    };
+
+    // The text: large enough to run past the mask's 120 × 80 rectangle and across the centre.
+    const text = await addAndSelect('Text');
+    await page.getByTestId('text-content').fill('MMMM');
+    await page.getByTestId('text-size').fill('96');
+    await setNumber('X', 20);
+    await setNumber('Y', 50);
+
+    // Effect stack: Fill (green) then Glow.
+    const panel = page.getByTestId('effects-panel');
+    await panel.getByTestId('add-effect-fill').click();
+    const fillId = (await docLayers()).find((l) => l.id === text.id)!.effects![0]!.id;
+    await panel.getByTestId(`effect-item-${fillId}`).getByRole('button', { name: 'Fill parameters', exact: true }).click();
+    await panel.getByTestId(`effect-colour-${fillId}-color`).fill('#00ff00');
+    await panel.getByTestId('add-effect-glow').click();
+    expect((await docLayers()).find((l) => l.id === text.id)!.effects!.map((e) => e.type)).toEqual(['fill', 'glow']);
+    let green = await previewGreen();
+    const unmasked = green.left + green.right;
+    expect(green.right, `the green text crosses the centre: ${JSON.stringify(green)}`).toBeGreaterThan(200);
+    expect(green.left).toBeGreaterThan(200);
+
+    // Mask: a rectangle on the text layer removes part of it.
+    await panel.getByTestId('add-mask-rect').click();
+    expect((await docLayers()).find((l) => l.id === text.id)!.masks).toHaveLength(1);
+    await expect.poll(async () => { const g = await previewGreen(); return g.left + g.right; }, { timeout: 20_000, message: 'the mask removes some of the text' }).toBeLessThan(unmasked * 0.9);
+    green = await previewGreen();
+    const masked = green.left + green.right;
+    expect(masked, 'but not all of it').toBeGreaterThan(200);
+
+    // The matte: a solid over the left half (160 × 180, centred at x = 80).
+    const matte = await addAndSelect('Solid');
+    await setNumber('Size X', 160);
+    await setNumber('Size Y', 180);
+    await setNumber('Anchor X', 80);
+    await setNumber('Anchor Y', 90);
+    await setNumber('X', 80);
+    await setNumber('Y', 90);
+    await selectRow(text);
+    await panel.getByTestId('track-matte-layer').selectOption(matte.id);
+    const layersNow = await docLayers();
+    expect(layersNow.find((l) => l.id === text.id)!.matte).toEqual({ layerId: matte.id, mode: 'alpha' });
+    expect(layersNow.find((l) => l.id === matte.id)!.visible, 'the matte layer is hidden').toBe(false);
+    await expect.poll(async () => (await previewGreen()).right, { timeout: 20_000, message: 'nothing of the text right of the matte' }).toBe(0);
+    const preview = await previewGreen();
+    expect(preview.left, `the left half keeps its text: ${JSON.stringify(preview)}`).toBeGreaterThan(100);
+
+    // WebM (VP9), decoded back at frame 15.
+    await page.getByRole('button', { name: 'Export media' }).click();
+    await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
+    const download = page.waitForEvent('download', { timeout: 300_000 });
+    await page.getByRole('button', { name: /^Video — VP9$/ }).click();
+    const queue = page.getByTestId('export-queue');
+    await expect(queue.getByText('Done', { exact: false }).first()).toBeVisible({ timeout: 300_000 });
+    await expect(queue.getByTestId('export-skipped-layers'), 'no layer is skipped').toHaveCount(0);
+    await queue.getByRole('button', { name: 'Save' }).first().click();
+    const bytes = readFileSync((await (await download).path())!);
+    expect(bytes.subarray(0, 4).toString('hex'), 'a WebM (EBML) file').toBe('1a45dfa3');
+
+    const decoded = await page.evaluate(async ({ b64, src }: { b64: string; src: string }) => {
+      const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const video = document.createElement('video');
+      video.muted = true;
+      video.src = URL.createObjectURL(new Blob([raw], { type: 'video/webm' }));
+      await new Promise<void>((resolve, reject) => {
+        video.onloadeddata = () => resolve();
+        video.onerror = () => reject(new Error(`video decode failed: ${String(video.error?.message)}`));
+      });
+      // `seeked` can fire before the seeked frame is ready to draw (headless Chromium), and drawing
+      // then reads an empty canvas. Wait for the frame itself to be presented (bounded), and check
+      // below that a frame was drawn at all, so "no frame" cannot pass or fail as "no green".
+      const presented = new Promise<void>((resolve) => {
+        const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
+        if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => resolve());
+        setTimeout(resolve, 3000);
+      });
+      video.currentTime = 15.5 / 30;
+      await new Promise<void>((resolve) => { video.onseeked = () => resolve(); });
+      await presented;
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth;
+      c.height = video.videoHeight;
+      const ctx = c.getContext('2d')!;
+      ctx.drawImage(video, 0, 0);
+      // eslint-disable-next-line no-new-func
+      const count = new Function(`return (${src})`)() as (d: ArrayLike<number>, w: number, h: number) => { left: number; right: number; half: number };
+      const data = ctx.getImageData(0, 0, c.width, c.height).data;
+      return { width: c.width, cornerAlpha: data[3]!, ...count(data, c.width, c.height) };
+    }, { b64: bytes.toString('base64'), src: countGreenSource });
+
+    expect(decoded.width).toBe(320);
+    expect(decoded.cornerAlpha, 'a decoded frame was drawn (the background is opaque)').toBe(255);
+    // Scale the preview's count to the export's pixel grid (the canvas is at device scale).
+    const expectedLeft = (preview.left * decoded.half) / preview.half;
+    expect(decoded.right, `decoded right half ${JSON.stringify(decoded)}`).toBeLessThanOrEqual(decoded.half * 0.005);
+    expect(Math.abs(decoded.left - expectedLeft), `decoded left ${String(decoded.left)} vs preview ${expectedLeft.toFixed(0)}`).toBeLessThanOrEqual(expectedLeft * 0.35);
+  });
+
+  test.fixme('the same journey through an MP4 export [MP4 R7]', () => {
+    // Text + mask + effects + track matte are real since R5 (the WebM test above). Remaining: export
+    // MP4 (R7), decode it back and compare with the preview the same way.
   });
 });
 

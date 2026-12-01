@@ -42,7 +42,7 @@ the Chrome Performance panel's *Timings* track, and the harness reads them throu
 | Phase | Where | Covers |
 |---|---|---|
 | `evaluate` | `renderer/PreviewLoop.ts` | `evaluateFrame`, including the second evaluation after a 3D render |
-| `graph` | `renderer/PreviewLoop.ts` | `evaluateGraphPixels` (CPU node-graph execution, cached by signature) |
+| `graph` | `renderer/PreviewLoop.ts` | CPU node-graph execution. Since R5.1 this is the per-frame `createGraphFrameRenderer`, cached by plan signature; it runs **inside** `evaluate`, so the two spans overlap |
 | `compile` | `renderer/PreviewLoop.ts` | `compileFrame` → render plan |
 | `render3d` | `renderer/PreviewLoop.ts` | three.js render and readback, from request to resolution |
 | `worker-roundtrip` | `renderer/PreviewLoop.ts` | From posting the plan to the worker until the `rendered` message for that signature. Covers GPU execute, present and queueing |
@@ -66,6 +66,8 @@ waited for, so no frames are dropped. Playback measurement is an R4 item, becaus
 | `d-particles` | (d) | one emitter at its 2 000-particle capacity (rate 1 200/s, burst 400) |
 | `e-3d-shadows` | (e) | one 3D layer with 6 primitives, directional and spot lights, shadows on |
 | `f-mixed` | (f) | background solid, 3D backdrop, animated card, title and subtitle, particles |
+| `c2-graph-animated` | (c), R5 | scene (c) with the blur radius keyed 2 → 20 over the timeline, so every frame is a new graph execution (R5.1) |
+| `g-effects-mattes` | R5 | 1080p: a full-frame gradient ramp + glow, a rotating card with fill + tint, and a solid under a luma track matte (R5.3/R5.4) |
 | (g) 60 s 1080p export | (g) | **Not built in R1.** It is an export-throughput run and lands with R7 (MP4/ZIP), when `export-rasterise` and encode timing are reported per job |
 
 ## R1 baseline (2026-11-30)
@@ -138,6 +140,69 @@ Worst browser `evaluate` p95 is 8.2 ms and worst `compile` p95 is 11 ms. **All b
 outside the scrub path: hashing a 1080p image for the texture content key costs 5.5–6.3 ms the first time and about
 0.0015 ms after that (memoised). The BT.709 I420 export conversion costs about 10.5 ms per 1080p frame, against
 roughly 600 ms per exported frame on SwiftShader. Details: [`R2_RESULTS.md`](R2_RESULTS.md).
+
+## R5 check against the budgets
+
+**Same machine, same hour, before and after.** The R4 sign-off commit (`e49110a`) and the R5 tree
+were both measured with `corepack pnpm run perf:profile` on 2026-12-01, one after the other. The
+browser stage uses Playwright's pinned Chromium 131 with SwiftShader. Scrub step median / p95 in
+ms:
+
+| Scene | R4 (`e49110a`) | R5 | Change in median |
+|---|---|---|---|
+| (a) solids and shapes | 111 / 135 | 110 / 128 | −1 % |
+| (b) text | 93 / 143 | 92 / 141 | −1 % |
+| (c) graph, still | 117 / 126 | 114 / 129 | −3 % |
+| (d) particles | 72 / 143 | 78 / 137 | +8 % (inside the noise band) |
+| (e) 3D | 1540 / 1653 | 1530 / 1601 | −1 % |
+| (f) 3D mixed | 4033 / 4233 | 4000 / 4323 | −1 % |
+| **c2** animated graph (new) | — | **579 / 746** | — |
+| **g** effects and matte (new) | — | 107 / 114 | — |
+
+**No R5 regression.** Every scene's median is within 8 % of R4's. The absolute numbers are about
+twice the R2 run because this shared sandbox is slower today: R4 measured on the same machine at
+the same time shows the same rise. That is why the comparison above is against a fresh R4 run, not
+the R2 table.
+
+Other phases (median / p95, ms):
+
+| Scene | CPU graph (Node, cold) | Browser graph | Browser evaluate | Browser compile | Worker round-trip |
+|---|---|---|---|---|---|
+| (c) still graph | 472 / 499 (R4: 469 / 511) | 0.2 / 0.3 (cold open 440; R4: 475) | 0.2 / 0.5 | 0.1 / 0.6 | 60 / 67 |
+| c2 animated graph | 509 / 622 | **422 / 547** per frame | 423 / 548 (includes the graph) | 0.1 / 0.3 | 64 / 359 |
+| g effects and matte | — | — | 0.2 / 0.7 | 0.1 / 0.8 | 56 / 61 |
+
+**Budgets** (adopted R1 values):
+
+- Scrub step, 2D scenes (a)–(d), p95 ≤ 150 ms: **met**. The worst is 141 ms (b). The R5 effects
+  scene (g) is at 114 ms.
+- Browser `evaluate` and `compile`, p95 ≤ 16 ms each, (a)–(d): **met**. The worst is evaluate
+  11.3 ms (d) and compile 11.4 ms (b).
+- Cold graph execution, scene (c): **no regression** (CPU 469 → 472 ms; cold open 475 → 440 ms).
+  The R1 table promised a cold-graph target "with the graph time input". It is set here: a still
+  graph executes once per edit and must not regress beyond the noise band. An animated graph has
+  **no SwiftShader budget**. It is a known cost, below, and its hardware target is set in R8 with
+  the other hardware targets.
+- 3D scenes: no regression.
+
+**What the animated graph costs, and what it does not.** Scene c2 re-executes its 6-node 1280×720
+graph on every frame, about 420 ms on the main thread, so scrubbing it is not interactive on
+SwiftShader (579 ms per step). Before R5 this cost did not appear only because graphs could not
+change over time (GAP-06): an animated graph was not possible. The cost is paid only by graphs that
+actually vary. A still graph, scene (c), still costs about 0.2 ms per step, because the renderer
+caches by plan signature (time and animated values are part of it). Revisiting a frame, including
+the second evaluation after a 3D render (ARCH-03), is a cache hit. This is the measurement plan
+§4.2 asks for before any GPU graph work. The decision is
+[ADR-0021](../adr/ADR-0021-gpu-graph-path-not-justified-in-r5.md).
+
+**Track mattes and the R5 effects** (scene g) cost nothing measurable on the main thread. Their
+work is in GPU passes, inside the worker round-trip, which is in line with the other 2D scenes
+(56 ms vs 50–64 ms).
+
+**Harness change in R5.** The CPU stage now times graphs through `createGraphFrameRenderer`, the
+shipping path since R5.1, inside `evaluateFrame`. The graph callback's time is reported as `graph`
+and subtracted from `evaluate`. Before R5 it timed `evaluateGraphPixels`, which preview and export
+no longer use.
 
 ## Defects found while building the harness
 

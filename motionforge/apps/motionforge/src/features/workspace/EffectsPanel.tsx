@@ -660,7 +660,7 @@ export function EffectsPanel({ document, layer, onCommand, frame, onCreateShapeL
   const blend = layer.blend ?? 'normal';
 
   return (
-    <div data-testid="effects-panel" data-layer-id={layerId}>
+    <div className={styles['effectsRoot']} data-testid="effects-panel" data-layer-id={layerId}>
       {/* ---- blend ---------------------------------------------------- */}
       <div className={styles['stackSection']}>
         <div className={styles['stackHeader']}>

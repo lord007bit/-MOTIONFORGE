@@ -102,6 +102,17 @@ export interface NodeGraphEditorProps {
    * Absent: the inspector edits authored values only (no host layer, e.g. a detached graph).
    */
   readonly animation?: GraphParamAnimation | undefined;
+  /**
+   * "View on canvas" (R5.5): the node whose output the main canvas shows instead of the graph's
+   * output — preview only, never saved or exported. Absent: the option is not offered.
+   */
+  readonly canvasView?: GraphCanvasView | undefined;
+}
+
+export interface GraphCanvasView {
+  /** The node being viewed, or `null` when the canvas shows the graph's output. */
+  readonly nodeId: string | null;
+  readonly onChange: (nodeId: string | null) => void;
 }
 
 /** The host layer's view of the graph's parameter animation, at the playhead. */
@@ -332,7 +343,7 @@ const portPosition = (
  * The editor
  * ------------------------------------------------------------------ */
 
-export function NodeGraphEditor({ graph, onEdit, onTransaction, animation }: NodeGraphEditorProps) {
+export function NodeGraphEditor({ graph, onEdit, onTransaction, animation, canvasView }: NodeGraphEditorProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<ViewTransform>({ zoom: 1, panX: 24, panY: 24 });
@@ -1022,6 +1033,7 @@ export function NodeGraphEditor({ graph, onEdit, onTransaction, animation }: Nod
               onParam={(name, value) => { edit('Change Parameter', (current) => setParamViaCommands(current, selectedNode.id, name, value)); }}
               onRename={(label) => { edit('Rename Node', (current) => renameViaCommands(current, selectedNode.id, label)); }}
               animation={animation}
+              canvasView={canvasView}
             />
           ) : (
             <DiagnosticList graph={graph} analysis={analysis} onSelect={(id) => { setSelected(new Set([id])); }} />
@@ -1208,7 +1220,7 @@ function Stopwatch({ label, animated, keyed, onToggle }: { readonly label: strin
 }
 
 function NodeInspector({
-  graph, node, definition, issues, onParam, onRename, animation,
+  graph, node, definition, issues, onParam, onRename, animation, canvasView,
 }: {
   readonly graph: NodeGraph;
   readonly node: NodeGraph['nodes'][number];
@@ -1217,6 +1229,7 @@ function NodeInspector({
   readonly onParam: (name: string, value: string | number | boolean | readonly number[]) => void;
   readonly onRename: (label: string) => void;
   readonly animation?: GraphParamAnimation | undefined;
+  readonly canvasView?: GraphCanvasView | undefined;
 }) {
   const [draftName, setDraftName] = useState(node.label ?? '');
   useEffect(() => { setDraftName(node.label ?? ''); }, [node.id, node.label]);
@@ -1242,6 +1255,26 @@ function NodeInspector({
           />
         </div>
       </div>
+
+      {canvasView && definition && definition.outputs.some((p) => p.type === 'image') ? (
+        <div className={styles.inspectorSection}>
+          <button
+            type="button"
+            className={styles.viewToggle}
+            aria-pressed={canvasView.nodeId === node.id}
+            data-testid="graph-view-on-canvas"
+            onClick={() => { canvasView.onChange(canvasView.nodeId === node.id ? null : node.id); }}
+            title="Show this node's output on the canvas while you work. Preview only: saving and export use the graph output."
+          >
+            {canvasView.nodeId === node.id ? '◉ Viewing on canvas' : '○ View on canvas'}
+          </button>
+          {canvasView.nodeId === node.id ? (
+            <p className={styles.hint} role="status">
+              The canvas shows this node, not the graph output. Saving and export are unchanged.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {definition && definition.params.length > 0 ? (
         <div className={styles.inspectorSection}>
