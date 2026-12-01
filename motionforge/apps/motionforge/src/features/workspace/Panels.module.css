@@ -197,6 +197,19 @@
 .layerKindIcon[data-kind='composition-ref'] { color: var(--mf-kind-composition); }
 
 .layerName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mf-text-primary); }
+/* R5.3: the track-matte badge in a matted row. A button, so it has a visible focus ring. */
+.matteBadge {
+  margin-left: var(--mf-space-1);
+  padding: 0 4px;
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: var(--mf-radius-sm);
+  background: var(--mf-surface-2);
+  color: var(--mf-text-secondary);
+  font-size: var(--mf-font-size-xs);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.matteBadge:focus-visible { outline: none; box-shadow: var(--mf-focus-ring); }
 .layerKind { color: var(--mf-text-tertiary); font-size: var(--mf-font-size-xs); text-transform: uppercase; letter-spacing: 0.04em; }
 /*
  * The name gets the room. In the docked panel (about 240 px) the R3.2 toggles left the name track

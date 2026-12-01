@@ -86,6 +86,19 @@ export interface EffectParamSpec {
    */
   readonly below?: string;
   readonly above?: string;
+  /**
+   * A parameter that picks one of a few whole numbers (gradient-ramp `shape`): the editor offers
+   * these labelled choices instead of a slider, and the value is always one of them.
+   */
+  readonly options?: readonly { readonly value: number; readonly label: string }[];
+}
+
+/** An effect colour the editor offers (R5.4), with the default a freshly added effect gets. */
+export interface EffectColorSpec {
+  readonly key: 'color' | 'secondaryColor';
+  readonly label: string;
+  /** In the project's input space, like every authored colour. */
+  readonly default: Rgba;
 }
 
 /**
@@ -117,16 +130,19 @@ export interface EffectSpec {
   readonly label: string;
   readonly description: string;
   readonly params: readonly EffectParamSpec[];
-  /** Effects that take a tint colour (drop shadow). */
-  readonly usesColor?: boolean;
+  /**
+   * The colours the editor offers for this effect (R5.4). Absent: none. Replaces a `usesColor` flag
+   * that no entry set, so the drop shadow's colour was never editable.
+   */
+  readonly colors?: readonly EffectColorSpec[];
 }
 
 /**
  * The supported effect catalogue.
  *
  * Every entry renders on the CPU reference *and* implements in WGSL, so the list contains no
- * effect that would appear in the UI and then be rejected at render time. All six document effect
- * types are listed: `directional-blur` and `drop-shadow` were once excluded because the GPU
+ * effect that would appear in the UI and then be rejected at render time. All ten document effect
+ * types are listed (glow, gradient ramp, fill and tint since R5.4): `directional-blur` and `drop-shadow` were once excluded because the GPU
  * executor lacked them; the executor now implements both (`fs_directional` / `fs_drop_shadow` in
  * `@mf/gpu`), so they are offered like the others. (Comment corrected in renovation stage R1;
  * moved from the app's `stage4Commands.ts` — renamed `effectCommands.ts` in R5.7 — in R4.1.)
@@ -156,6 +172,53 @@ export const EFFECT_CATALOGUE: readonly EffectSpec[] = Object.freeze([
       { key: 'offsetY', label: 'Offset Y', min: -10000, max: 10000, step: 1, default: 8 },
       { key: 'blur', label: 'Blur', min: 0, max: 100, step: 0.5, default: 6, unit: 'px' },
       { key: 'shadowOpacity', label: 'Opacity', min: 0, max: 1, step: 0.01, default: 0.6 },
+    ],
+    colors: [{ key: 'color', label: 'Shadow colour', default: { r: 0, g: 0, b: 0, a: 1 } }],
+  },
+  {
+    type: 'glow',
+    label: 'Glow',
+    description: 'The bright part of the layer (above the threshold), blurred and added back. Spreads past the layer\'s edge.',
+    params: [
+      { key: 'radius', label: 'Radius', min: 0, max: 100, step: 0.5, default: 12, unit: 'px' },
+      { key: 'threshold', label: 'Threshold', min: 0, max: 1, step: 0.01, default: 0.5 },
+      { key: 'intensity', label: 'Intensity', min: 0, max: 4, step: 0.05, default: 1 },
+    ],
+  },
+  {
+    type: 'gradient-ramp',
+    label: 'Gradient Ramp',
+    description: 'Replaces the layer\'s colour with a linear or radial ramp between two colours, inside the layer\'s own shape. Points are in composition pixels.',
+    params: [
+      { key: 'startX', label: 'Start X', min: -10000, max: 10000, step: 1, default: 0, unit: 'px' },
+      { key: 'startY', label: 'Start Y', min: -10000, max: 10000, step: 1, default: 0, unit: 'px' },
+      { key: 'endX', label: 'End X', min: -10000, max: 10000, step: 1, default: 1920, unit: 'px' },
+      { key: 'endY', label: 'End Y', min: -10000, max: 10000, step: 1, default: 1080, unit: 'px' },
+      {
+        key: 'shape', label: 'Shape', min: 0, max: 1, step: 1, default: 0,
+        options: [{ value: 0, label: 'Linear' }, { value: 1, label: 'Radial' }],
+      },
+    ],
+    colors: [
+      { key: 'color', label: 'Start colour', default: { r: 0, g: 0, b: 0, a: 1 } },
+      { key: 'secondaryColor', label: 'End colour', default: { r: 1, g: 1, b: 1, a: 1 } },
+    ],
+  },
+  {
+    type: 'fill',
+    label: 'Fill',
+    description: 'Paints the layer one colour, keeping its shape and transparency. The colour\'s opacity is how much of it replaces the original.',
+    params: [],
+    colors: [{ key: 'color', label: 'Colour', default: { r: 1, g: 1, b: 1, a: 1 } }],
+  },
+  {
+    type: 'tint',
+    label: 'Tint',
+    description: 'Maps the layer\'s brightness from one colour (black) to another (white): a duotone.',
+    params: [],
+    colors: [
+      { key: 'color', label: 'Map black to', default: { r: 0, g: 0, b: 0, a: 1 } },
+      { key: 'secondaryColor', label: 'Map white to', default: { r: 1, g: 1, b: 1, a: 1 } },
     ],
   },
   {
@@ -552,7 +615,8 @@ function effectProps(effect: NonNullable<Layer['effects']>[number]): PropertySpe
   const group = spec?.label ?? effect.type;
   const groupId = `effect.${effect.id}`;
   const effectOf = (layer: Layer) => layer.effects?.find((e) => e.id === effect.id);
-  const out: PropertySpec[] = (spec?.params ?? []).map((p) => ({
+  // A parameter with labelled options is a switch (gradient-ramp shape), not a value to interpolate.
+  const out: PropertySpec[] = (spec?.params ?? []).filter((p) => p.options === undefined).map((p) => ({
     path: `effect.${effect.id}.${p.key}`,
     type: 'scalar' as const,
     label: p.label,
@@ -577,24 +641,33 @@ function effectProps(effect: NonNullable<Layer['effects']>[number]): PropertySpe
         : withEffect(layer, effect.id, (e) => (e.params[p.key] === n ? e : { ...e, params: { ...e.params, [p.key]: n } }));
     },
   }));
-  if (effect.color) {
+  /**
+   * The effect's colours (R5.4: two slots). Each is animatable once the effect has it; the label
+   * comes from the catalogue ("Start colour", "Map white to"), falling back to "Colour".
+   */
+  for (const key of ['color', 'secondaryColor'] as const) {
+    if (!effect[key]) continue;
+    const colorSpec = spec?.colors?.find((c) => c.key === key);
     out.push({
-      path: `effect.${effect.id}.color`,
+      path: `effect.${effect.id}.${key}`,
       type: 'color',
-      label: 'Colour',
+      label: colorSpec?.label ?? 'Colour',
       group,
       groupId,
       unit: '',
-      defaultValue: [0, 0, 0, 0.5],
+      defaultValue: colorSpec ? rgbaOf(colorSpec.default) : [0, 0, 0, 0.5],
       read: (layer) => {
-        const c = effectOf(layer)?.color;
+        const c = effectOf(layer)?.[key];
         return c ? rgbaOf(c) : null;
       },
       write: (layer, value) => {
         const v = asVec(value, 4);
         return !v
           ? layer
-          : withEffect(layer, effect.id, (e) => (!e.color || sameRgba(e.color, v) ? e : { ...e, color: rgbaFrom(v) }));
+          : withEffect(layer, effect.id, (e) => {
+            const current = e[key];
+            return !current || sameRgba(current, v) ? e : { ...e, [key]: rgbaFrom(v) };
+          });
       },
     });
   }

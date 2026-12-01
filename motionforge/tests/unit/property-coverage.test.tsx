@@ -173,7 +173,13 @@ describe('property coverage: every registry entry is reachable and keyable from 
     const types = new Set(covered.map((c) => c.type));
     expect(types).toEqual(new Set(['scalar', 'vec2', 'color']));
     for (const e of EFFECT_CATALOGUE) {
-      for (const p of e.params) expect(covered.some((c) => c.group === e.label && c.label === p.label), `${e.label} › ${p.label}`).toBe(true);
+      for (const p of e.params) {
+        // A switch (gradient-ramp shape) is chosen, not animated, so it is deliberately absent.
+        const animatable = p.options === undefined;
+        expect(covered.some((c) => c.group === e.label && c.label === p.label), `${e.label} › ${p.label}`).toBe(animatable);
+      }
+      // R5.4: every effect colour (drop shadow, ramp, fill, tint) is animatable too.
+      for (const c of e.colors ?? []) expect(covered.some((x) => x.group === e.label && x.label === c.label && x.type === 'color'), `${e.label} › ${c.label}`).toBe(true);
     }
     expect(covered.filter((c) => c.path.startsWith('mask.')).length).toBeGreaterThanOrEqual(GEOMETRIES.length);
   });
@@ -193,7 +199,8 @@ describe('property coverage: every registry entry is reachable and keyable from 
       ...covered.map((c) => `| ${c.kind} | ${c.group} | ${c.label} | \`${c.path}\` | ${c.type} | ✓ | ✓ | ✓ |`),
       '',
       'The shape layer carries every effect in `EFFECT_CATALOGUE` and a mask of every geometry kind, so every',
-      'effect parameter and mask property is in the table. 3D scene objects are keyed in the 3D panel (R6), not here.',
+      'effect parameter, effect colour and mask property is in the table — except a switch (Gradient Ramp › Shape), which',
+      'is chosen rather than animated. 3D scene objects are keyed in the 3D panel (R6), not here.',
       '',
     ];
     const report = lines.join('\n');

@@ -154,7 +154,11 @@ export type EffectType =
   | 'brightness-contrast'
   | 'hue-saturation'
   | 'levels'
-  | 'drop-shadow';
+  | 'drop-shadow'
+  | 'glow'
+  | 'gradient-ramp'
+  | 'fill'
+  | 'tint';
 
 /**
  * A resolved effect.

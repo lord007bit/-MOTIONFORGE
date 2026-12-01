@@ -24,10 +24,20 @@
  *   for the context menu. Handled keys stop here, so F2 renames the layer rather than the project.
  * - **Rows are listed bottom-first** (document order), so moving a row *down* the list brings the
  *   layer *forward* in paint order. The insertion line shows exactly where a drop lands.
+ *
+ * ## R5.3: track mattes
+ *
+ * The context menu (and Shift+F10) offers the four matte modes; the matte is the layer directly
+ * above in paint order — the After Effects convention — or the layer's current matte if it has
+ * one. A matted row shows a badge naming the mode and the matte layer; pressing the badge opens the
+ * same choices. A layer used as a matte is tagged "matte" (it is hidden: a matte is a stencil).
+ * Picking any other layer as the matte is done in the Inspector's Effects section.
  */
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { ContextMenu, EmptyState, Menu, Panel, type MenuItem } from '@mf/ui';
 import { formatChord } from '../../commands/registry.js';
+import { TRACK_MATTE_MODES } from '../../commands/matteCommands.js';
+import type { TrackMatteMode } from '@mf/doc';
 import { Icon, type IconName } from '../../lib/icons.js';
 import styles from './Panels.module.css';
 
@@ -65,6 +75,8 @@ export interface LayerRowData {
   readonly parentName?: string;
   readonly inPoint?: number;
   readonly outPoint?: number;
+  /** The layer's track matte (R5.3). */
+  readonly matte?: { readonly layerId: string; readonly mode: TrackMatteMode } | undefined;
 }
 
 /** Where a drop lands, in paint order: `below` the target draws under it, `above` over it. */
@@ -110,6 +122,8 @@ export interface LayersPanelProps {
   readonly onPrecompose?: (ids: readonly string[]) => void;
   /** Enter the composition a precomp layer shows (R3.6). */
   readonly onOpenComposition?: (layerId: string) => void;
+  /** Set or clear a layer's track matte (R5.3). Without it the panel offers no matte actions. */
+  readonly onSetMatte?: (layerId: string, matte: { readonly layerId: string; readonly mode: TrackMatteMode } | null) => void;
 }
 
 const isMod = (e: { ctrlKey: boolean; metaKey: boolean }) => e.ctrlKey || e.metaKey;
@@ -118,10 +132,10 @@ export function LayersPanel(props: LayersPanelProps) {
   const {
     layers, selectedIds, onSelectionChange, anchorId, onAddLayer, addLayerItems, durationFrames,
     onToggleVisibility, onToggleLock, onSetVisible, onRename, onDelete, onDuplicate, onCopy, onPaste, canPaste, onStep, onMove, onGroup, onUngroup,
-    onPrecompose, onOpenComposition,
+    onPrecompose, onOpenComposition, onSetMatte,
   } = props;
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; rowId: string } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; rowId: string; matteOnly?: boolean } | null>(null);
   const [drop, setDrop] = useState<{ targetId: string; edge: 'before' | 'after' } | null>(null);
   const dragIds = useRef<readonly string[] | null>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
@@ -153,6 +167,39 @@ export function LayersPanel(props: LayersPanelProps) {
     setMenu({ x, y, rowId });
   };
 
+  /**
+   * The matte a mode choice would use for `rowId`: its current matte, else the layer directly
+   * above it in paint order, else the one directly below. `undefined` for a lone layer.
+   */
+  const matteSourceFor = (rowId: string): LayerRowData | undefined => {
+    const index = layers.findIndex((l) => l.id === rowId);
+    const row = layers[index];
+    if (!row) return undefined;
+    const current = row.matte ? layers.find((l) => l.id === row.matte!.layerId) : undefined;
+    return current ?? layers[index + 1] ?? layers[index - 1];
+  };
+
+  const matteItems = (rowId: string, separate: boolean): MenuItem[] => {
+    const row = layers.find((l) => l.id === rowId);
+    const source = matteSourceFor(rowId);
+    if (!onSetMatte || !row || !source) return [];
+    const mark = (on: boolean) => (on ? '✓ ' : '');
+    return [
+      {
+        id: 'matte-none',
+        label: `${mark(!row.matte)}No track matte`,
+        separatorBefore: separate,
+        disabled: !row.matte,
+        onSelect: () => { onSetMatte(rowId, null); },
+      },
+      ...TRACK_MATTE_MODES.map((m) => ({
+        id: `matte-${m.mode}`,
+        label: `${mark(row.matte?.mode === m.mode)}${m.label} from “${source.name}”`,
+        onSelect: () => { onSetMatte(rowId, { layerId: source.id, mode: m.mode }); },
+      })),
+    ];
+  };
+
   const menuItems = (rowId: string): MenuItem[] => {
     const ids = targetsFrom(rowId);
     const rows = layers.filter((l) => ids.includes(l.id));
@@ -175,6 +222,7 @@ export function LayersPanel(props: LayersPanelProps) {
       { id: 'backward', label: 'Send backward', shortcut: formatChord('Mod+['), onSelect: () => { onStep(ids, 'down'); } },
       { id: 'lock', label: allLocked ? 'Unlock' : 'Lock', shortcut: formatChord('Mod+L'), separatorBefore: true, onSelect: () => { onToggleLock(ids); } },
       { id: 'visibility', label: allHidden ? 'Show' : 'Hide', onSelect: () => { onSetVisible(ids, allHidden); } },
+      ...(many ? [] : matteItems(rowId, true)),
       { id: 'delete', label: many ? `Delete ${String(ids.length)} layers` : 'Delete layer', shortcut: 'Del', separatorBefore: true, onSelect: () => { onDelete(ids); } },
     ];
   };
@@ -358,6 +406,26 @@ export function LayersPanel(props: LayersPanelProps) {
                     <>
                       {layer.name}
                       {layer.parentName ? <span className="mf-visually-hidden">, in {layer.parentName}</span> : null}
+                      {layers.some((other) => other.matte?.layerId === layer.id) ? (
+                        <span className={styles['rowTag']} data-testid={`layer-matte-source-${layer.id}`} title="Used as a track matte">matte</span>
+                      ) : null}
+                      {layer.matte && onSetMatte ? (
+                        <button
+                          type="button"
+                          className={styles['matteBadge']}
+                          data-testid={`layer-matte-${layer.id}`}
+                          aria-label={`Track matte: ${TRACK_MATTE_MODES.find((m) => m.mode === layer.matte!.mode)?.label ?? layer.matte.mode} from ${layers.find((l) => l.id === layer.matte!.layerId)?.name ?? 'a missing layer'}. Change`}
+                          title="Change the track matte"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setMenu({ x: rect.left, y: rect.bottom, rowId: layer.id, matteOnly: true });
+                          }}
+                          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+                        >
+                          <span aria-hidden="true">◐ {layer.matte.mode.startsWith('luma') ? 'L' : 'A'}{layer.matte.mode.endsWith('inverted') ? 'i' : ''}</span>
+                        </button>
+                      ) : null}
                     </>
                   )}
                 </span>
@@ -370,8 +438,8 @@ export function LayersPanel(props: LayersPanelProps) {
       )}
       {menu && (
         <ContextMenu
-          label="Layer actions"
-          items={menuItems(menu.rowId)}
+          label={menu.matteOnly ? 'Track matte' : 'Layer actions'}
+          items={menu.matteOnly ? matteItems(menu.rowId, false) : menuItems(menu.rowId)}
           at={{ x: menu.x, y: menu.y }}
           onClose={() => { setMenu(null); }}
           returnFocusTo={rowRefs.current.get(menu.rowId) ?? null}

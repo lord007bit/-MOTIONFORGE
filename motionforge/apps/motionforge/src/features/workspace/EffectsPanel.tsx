@@ -20,16 +20,18 @@
  * forbids, so the limitation is stated in the panel and in the report instead.
  */
 import { useState } from 'react';
-import type { BlendMode, Effect, Layer, Mask, ProjectDocument } from '@mf/doc';
+import type { BlendMode, Effect, Layer, Mask, ProjectDocument, Rgba } from '@mf/doc';
 import {
   BLEND_MODE_LABELS,
   EFFECT_CATALOGUE,
+  EFFECT_PRESETS,
   MASK_MODES,
   defaultGeometry,
   effectSpec,
   nextSubId,
   effectCommands,
 } from '../../commands/effectCommands.js';
+import { matteCandidates, setLayerMatte, TRACK_MATTE_MODES } from '../../commands/matteCommands.js';
 import styles from './Panels.module.css';
 
 export interface EffectsPanelProps {
@@ -51,6 +53,19 @@ export interface EffectsPanelProps {
    * existing markup and test contracts untouched.
    */
   readonly onCreateShapeLayer?: (kind: 'rect' | 'ellipse' | 'polygon' | 'line' | 'path') => void;
+}
+
+/** `#rrggbb` for a colour input, ignoring alpha (which the input cannot show). Same mapping as the Text panel. */
+function toHex(color: Rgba): string {
+  const channel = (v: number): string => Math.round(Math.min(Math.max(v, 0), 1) * 255).toString(16).padStart(2, '0');
+  return `#${channel(color.r)}${channel(color.g)}${channel(color.b)}`;
+}
+
+function fromHex(hex: string, alpha: number): Rgba | null {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) return null;
+  const part = (offset: number): number => Number.parseInt(match[1]!.slice(offset, offset + 2), 16) / 255;
+  return { r: part(0), g: part(2), b: part(4), a: alpha };
 }
 
 /** Format a number for display without trailing zeros. */
@@ -163,6 +178,33 @@ function EffectRow({
               <p className={styles['hintLine']}>{spec.description}</p>
               {spec.params.map((param) => {
                 const value = effect.params[param.key] ?? param.default;
+                if (param.options) {
+                  // A switch (gradient-ramp shape): labelled choices, one pressed.
+                  return (
+                    <div key={param.key} className={styles['paramRow']}>
+                      <span className={styles['paramLabel']} id={`fx-${effect.id}-${param.key}`}>{param.label}</span>
+                      <div role="group" aria-labelledby={`fx-${effect.id}-${param.key}`} style={{ display: 'flex', gap: 4 }}>
+                        {param.options.map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            className={styles['addButton']}
+                            aria-pressed={value === option.value}
+                            data-testid={`param-option-${effect.id}-${param.key}-${option.value}`}
+                            disabled={disabled}
+                            onClick={() => {
+                              onCommand(`Set ${label} ${param.label} to ${option.label}`, (doc) =>
+                                effectCommands.setEffectParam(doc, layerId, effect.id, param.key, option.value),
+                              );
+                            }}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }
                 return (
                   <div key={param.key}>
                     <div className={styles['paramRow']}>
@@ -207,6 +249,55 @@ function EffectRow({
                         }}
                       />
                     </div>
+                  </div>
+                );
+              })}
+              {(spec.colors ?? []).map((colorSpec) => {
+                const colour = effect[colorSpec.key] ?? colorSpec.default;
+                const inputId = `fx-${effect.id}-${colorSpec.key}`;
+                return (
+                  <div key={colorSpec.key}>
+                    <div className={styles['paramRow']}>
+                      <label className={styles['paramLabel']} htmlFor={inputId}>{colorSpec.label}</label>
+                      <input
+                        id={inputId}
+                        type="color"
+                        className={styles['colourInput']}
+                        data-testid={`effect-colour-${effect.id}-${colorSpec.key}`}
+                        value={toHex(colour)}
+                        disabled={disabled}
+                        onChange={(e) => {
+                          const next = fromHex(e.currentTarget.value, colour.a);
+                          if (!next) return;
+                          onCommand(`Set ${label} ${colorSpec.label}`, (doc) =>
+                            effectCommands.setEffectColor(doc, layerId, effect.id, colorSpec.key, next),
+                          );
+                        }}
+                      />
+                    </div>
+                    {effect.type === 'fill' ? (
+                      // A fill's colour opacity is how much of the colour replaces the layer's own.
+                      <div className={styles['sliderLine']}>
+                        <input
+                          className={styles['slider']}
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          value={colour.a}
+                          aria-label={`${label} ${colorSpec.label} opacity`}
+                          data-testid={`effect-colour-alpha-${effect.id}-${colorSpec.key}`}
+                          disabled={disabled}
+                          onChange={(e) => {
+                            const a = Number(e.currentTarget.value);
+                            onCommand(`Set ${label} ${colorSpec.label} opacity`, (doc) =>
+                              effectCommands.setEffectColor(doc, layerId, effect.id, colorSpec.key, { ...colour, a }),
+                            );
+                          }}
+                        />
+                        <span className={styles['paramValue']}>{Math.round(colour.a * 100)}%</span>
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
@@ -457,7 +548,81 @@ function ShapeKindButtons({
   );
 }
 
-export function EffectsPanel({ layer, onCommand, frame, onCreateShapeLayer }: EffectsPanelProps) {
+/**
+ * Track matte (R5.3): which layer of the composition mattes this one, and how. The Layers panel
+ * offers the same modes against the layer directly above; this picks any layer.
+ */
+function TrackMatteSection({
+  document,
+  layer,
+  onCommand,
+}: {
+  readonly document: ProjectDocument | null;
+  readonly layer: Layer;
+  readonly onCommand: EffectsPanelProps['onCommand'];
+}) {
+  const layerId = layer.id as string;
+  const candidates = document ? matteCandidates(document, layerId) : [];
+  const matte = layer.matte;
+  const missing = matte !== undefined && !candidates.some((l) => l.id === matte.layerId);
+  return (
+    <div className={styles['stackSection']} data-testid="track-matte-section">
+      <div className={styles['stackHeader']}>
+        <span className={styles['stackTitle']}>Track matte</span>
+      </div>
+      {candidates.length === 0 ? (
+        <p className={styles['stackEmpty']} data-testid="track-matte-empty">
+          A track matte is another layer of this composition. Add a second layer to use one.
+        </p>
+      ) : (
+        <>
+          <select
+            className={styles['select']}
+            value={matte ? (matte.layerId as string) : ''}
+            aria-label="Track matte layer"
+            data-testid="track-matte-layer"
+            onChange={(e) => {
+              const source = e.currentTarget.value;
+              onCommand(source ? 'Set track matte' : 'Remove track matte', (doc) =>
+                setLayerMatte(doc, layerId, source ? { layerId: source, mode: matte?.mode ?? 'alpha' } : null),
+              );
+            }}
+          >
+            <option value="">None</option>
+            {candidates.map((l) => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </select>
+          <select
+            className={styles['select']}
+            value={matte?.mode ?? 'alpha'}
+            aria-label="Track matte mode"
+            data-testid="track-matte-mode"
+            disabled={!matte}
+            onChange={(e) => {
+              const mode = e.currentTarget.value;
+              if (!matte) return;
+              onCommand('Set track matte mode', (doc) => setLayerMatte(doc, layerId, { layerId: matte.layerId as string, mode }));
+            }}
+          >
+            {TRACK_MATTE_MODES.map((m) => (
+              <option key={m.mode} value={m.mode}>{m.label}</option>
+            ))}
+          </select>
+          <p className={missing ? styles['warnLine'] : styles['hintLine']}>
+            {missing
+              ? 'The matte layer no longer exists, so nothing of this layer is shown. Pick another matte or None.'
+              : matte
+                ? `${TRACK_MATTE_MODES.find((m) => m.mode === matte.mode)?.description ?? ''} The matte layer is hidden; it is used only as a stencil.`
+                : 'Show this layer only where another layer is opaque or bright. Choosing a matte hides that layer.'}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function EffectsPanel({ document, layer, onCommand, frame, onCreateShapeLayer }: EffectsPanelProps) {
   if (!layer) {
     return (
       <div className={styles['stackSection']} data-testid="effects-panel">
@@ -520,6 +685,9 @@ export function EffectsPanel({ layer, onCommand, frame, onCreateShapeLayer }: Ef
           {blend !== 'normal' && ' A non-normal blend isolates this layer onto its own surface.'}
         </p>
       </div>
+
+      {/* ---- track matte (R5.3) --------------------------------------- */}
+      <TrackMatteSection document={document} layer={layer} onCommand={onCommand} />
 
       {/* ---- shape geometry ------------------------------------------- */}
       <div className={styles['stackSection']}>
@@ -668,6 +836,24 @@ export function EffectsPanel({ layer, onCommand, frame, onCreateShapeLayer }: Ef
               }}
             >
               + {spec.label}
+            </button>
+          ))}
+        </div>
+        <p className={styles['hintLine']}>Presets add a ready-made stack you can then edit:</p>
+        <div className={styles['addRow']} role="group" aria-label="Effect presets">
+          {EFFECT_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className={styles['addButton']}
+              data-testid={`add-preset-${preset.id}`}
+              title={preset.description}
+              aria-label={`Add the ${preset.label} preset`}
+              onClick={() => {
+                onCommand(`Add ${preset.label} preset`, (doc) => effectCommands.applyEffectPreset(doc, layerId, preset.id));
+              }}
+            >
+              ✦ {preset.label}
             </button>
           ))}
         </div>

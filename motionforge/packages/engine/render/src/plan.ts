@@ -176,10 +176,15 @@ export interface EffectOp {
     | 'brightness-contrast'
     | 'hue-saturation'
     | 'levels'
-    | 'drop-shadow';
+    | 'drop-shadow'
+    | 'glow'
+    | 'gradient-ramp'
+    | 'fill'
+    | 'tint';
   readonly opacity: number;
   readonly params: Readonly<Record<string, number>>;
   readonly color?: { readonly r: number; readonly g: number; readonly b: number; readonly a: number };
+  readonly secondaryColor?: { readonly r: number; readonly g: number; readonly b: number; readonly a: number };
 }
 
 /** Rasterise triangles into a target. */
@@ -298,7 +303,21 @@ export interface CompositePass {
   readonly backdropOffset: { readonly x: number; readonly y: number };
 }
 
-export type RenderPass = RasterPass | CopyPass | MaskPass | EffectPass | CompositePass;
+/**
+ * Apply a track matte (R5.3, spec §3.2): `target` ← `source` × f(`matte`), where f is the matte's
+ * alpha or premultiplied Rec. 709 luminance, or one minus either. `matte` holds the matte layer,
+ * rendered into a target of its own; source, matte and target are three distinct targets.
+ */
+export interface MattePass {
+  readonly kind: 'matte';
+  readonly id: string;
+  readonly source: string;
+  readonly matte: string;
+  readonly target: string;
+  readonly mode: 'alpha' | 'alpha-inverted' | 'luma' | 'luma-inverted';
+}
+
+export type RenderPass = RasterPass | CopyPass | MaskPass | EffectPass | CompositePass | MattePass;
 
 export interface RenderPlan {
   readonly rasterOrigin?: { readonly x: number; readonly y: number };

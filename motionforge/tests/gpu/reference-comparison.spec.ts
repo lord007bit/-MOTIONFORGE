@@ -55,6 +55,7 @@ test.describe('GPU output against the independent CPU reference', () => {
         maxChannelDelta: c.maxChannelDelta,
         differingPixels: c.differingPixels,
         precisionBound: c.precisionBound === true,
+        ...(c.maxChannelDelta > 0 ? { samples: c.samples.slice(0, 4) } : {}),
       }));
       writeFileSync(out, `${JSON.stringify({ vendor: shared.vendor, cases: rows }, null, 2)}\n`);
     }
@@ -149,18 +150,38 @@ test.describe('GPU output against the independent CPU reference', () => {
 
   test('every effect is compared at full and partial effect opacity (R5: BUG-33, BUG-34)', () => {
     const effectCases = shared.cases.filter((c) => c.name.startsWith('effect:'));
-    const types = ['brightness-contrast', 'hue-saturation', 'levels', 'gaussian-blur', 'directional-blur', 'drop-shadow'];
+    const types = ['brightness-contrast', 'hue-saturation', 'levels', 'gaussian-blur', 'directional-blur', 'drop-shadow', 'glow', 'gradient-ramp', 'fill', 'tint'];
     for (const type of types) {
       const partial = effectCases.find((c) => c.name === `effect: ${type} at 50% effect opacity`);
       expect(partial, `${type} has a partial-opacity case`).toBeDefined();
       // The mix is exact arithmetic on both sides; only the blur family may carry its declared floor.
       expect(partial!.maxChannelDelta, `${type} at 50% effect opacity`).toBeLessThanOrEqual(partial!.precisionBound ? 1 : 0);
     }
-    for (const name of ['effect: directional blur', 'effect: directional blur on exact half-pixel offsets', 'effect: drop shadow']) {
+    for (const name of [
+      'effect: directional blur',
+      'effect: directional blur on exact half-pixel offsets',
+      'effect: drop shadow',
+      // R5.4: each new effect at full opacity, too.
+      'effect: glow',
+      'effect: gradient ramp (linear)',
+      'effect: gradient ramp (radial) at 60%',
+      'effect: fill',
+      'effect: tint',
+    ]) {
       const c = effectCases.find((x) => x.name === name);
       expect(c, name).toBeDefined();
       expect(c!.maxChannelDelta, name).toBeLessThanOrEqual(c!.precisionBound ? 1 : 0);
     }
+  });
+
+  test('every track-matte mode is compared, and alpha and luma are exact (R5.3)', () => {
+    for (const mode of ['alpha', 'alpha-inverted', 'luma', 'luma-inverted']) {
+      const c = shared.cases.find((x) => x.name === `matte: ${mode}`);
+      expect(c, mode).toBeDefined();
+      expect(c!.maxChannelDelta, mode).toBeLessThanOrEqual(c!.precisionBound ? 1 : 0);
+    }
+    expect(shared.cases.find((x) => x.name === 'matte: alpha')!.maxChannelDelta).toBe(0);
+    expect(shared.cases.find((x) => x.name === 'matte: luma')!.maxChannelDelta).toBe(0);
   });
 
   test('the comparison is repeatable', async ({ page }) => {

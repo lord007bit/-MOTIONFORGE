@@ -353,6 +353,11 @@ export function precomposeLayers(
     if (target !== undefined && moving.has(l.id as string) !== moving.has(target)) {
       return { refused: `${quoted(l.name)} is placed in a 3D scene that would end up in a different composition. Precompose the scene and the layers placed in it together.` };
     }
+    // A track matte must be in its layer's composition (R5.3).
+    const matte = l.matte?.layerId as string | undefined;
+    if (matte !== undefined && moving.has(l.id as string) !== moving.has(matte)) {
+      return { refused: `${quoted(l.name)} uses ${quoted(byId.get(matte)?.name ?? 'a layer')} as its track matte, and they would end up in different compositions. Precompose them together.` };
+    }
   }
 
   const roots = comp.layers.filter((l) => moving.has(l.id as string) && !(l.parentId && moving.has(l.parentId as string)));

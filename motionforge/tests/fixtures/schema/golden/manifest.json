@@ -42,7 +42,15 @@
       "15": "7454252a2794b69aa951b0a2e6b0578f04b095ccb41e836ee9ff938c03c3ca51",
       "29": "031134a1c9e35b1f0469c1ae1a4d76f9b324850dbe52516c487b99dd0663bef1",
       "45": "dc6534eca350941ffce021ead42d9bd9699f71c1d629c783d49d6fae121000b8"
+    },
+    "v6": {
+      "0": "009bc120b86a5e0264d06e13967985015911931bcf22814e649dece65eeefb62",
+      "7": "a0f62b62f7c41674c45452bbb9f36150ded7ec973d2fcd980b117b6247f3b9d8",
+      "15": "c944c29798b289c7e8199ac50480503a4db2e90e7d87156e8a3ef182077f7fca",
+      "29": "b323e77cbccf7ae030905f50f70709ab4aaf3d71871edde6217e84caf507450f",
+      "45": "0987c712013cabf4a73a1f0ad4b32b1fa9244154ae4b8882fd9b32e37e0094f9"
     }
   },
-  "capturedWithV5": "schema v5 evaluator + @mf/render-ref at 23a3527 (R3 signed off), before any R4 change"
+  "capturedWithV5": "schema v5 evaluator + @mf/render-ref at 23a3527 (R3 signed off), before any R4 change",
+  "capturedWithV6": "schema v6 evaluator + @mf/render-ref at e49110a (R4 signed off), before any R5 change"
 }

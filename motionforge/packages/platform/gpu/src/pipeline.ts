@@ -431,16 +431,25 @@ export type MaskKernelMode = 'multiply';
  */
 export const EFFECT_WGSL = FULLSCREEN_VERTEX + /* wgsl */ `
 struct EffectParams {
-  // x: mode (0 brightness/contrast, 1 hue/saturation, 2 levels)
+  // x: mode (0 brightness/contrast, 1 hue/saturation, 2 levels, 3 glow bright pass,
+  //    4 gradient ramp, 5 fill, 6 tint)
   // y: effect opacity — the result is mixed with the source by it; z,w unused
   head: vec4f,
   // brightness, contrast, hueDeg, saturation
   a: vec4f,
   // lightness, inLow, inHigh, gamma
   b: vec4f,
-  // outLow, outHigh, unused, unused
+  // outLow, outHigh, glow threshold, ramp shape (0 linear, 1 radial)
   c: vec4f,
+  // ramp start x, start y, end x, end y — composition pixels (R5.4)
+  d: vec4f,
+  // first colour: ramp start, fill colour, tint "map black to" — linear straight RGBA
+  e: vec4f,
+  // second colour: ramp end, tint "map white to"
+  f: vec4f,
 };
+
+const LUMA = vec3f(0.2126, 0.7152, 0.0722);
 
 @group(0) @binding(0) var srcTex: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> p : EffectParams;
@@ -487,9 +496,36 @@ fn fs_effect(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
   if (a <= 0.000000001) { return texel; }
   let straight = texel.rgb / a;
   let mode = u32(p.head.x + 0.5);
+  let t = clamp(p.head.y, 0.0, 1.0);
+
+  if (mode == 3u) {
+    // Glow bright pass (spec §5.6): the premultiplied texel scaled by the luminance key. No mix:
+    // the effect's opacity is applied by the combine on the vertical blur pass.
+    let w = clamp((dot(LUMA, straight) - p.c.z) / max(0.0001, 1.0 - p.c.z), 0.0, 1.0);
+    return texel * w;
+  }
+  if (mode == 4u) {
+    // Gradient ramp (spec §5.6): a generator sampled at the pixel centre in composition pixels.
+    let px = vec2f(floor(fragCoord.x) + 0.5, floor(fragCoord.y) + 0.5) - p.d.xy;
+    let dir = p.d.zw - p.d.xy;
+    let len2 = dot(dir, dir);
+    var r = 0.0;
+    if (len2 > 0.000000000001) {
+      if (p.c.w >= 0.5) { r = clamp(sqrt(dot(px, px) / len2), 0.0, 1.0); }
+      else { r = clamp(dot(px, dir) / len2, 0.0, 1.0); }
+    }
+    let ramp = mix(p.e, p.f, r);
+    let ra = ramp.a * a;
+    return mix(texel, vec4f(ramp.rgb * ra, ra), t);
+  }
 
   var out = straight;
-  if (mode == 0u) {
+  if (mode == 5u) {
+    out = mix(straight, p.e.rgb, clamp(p.e.a, 0.0, 1.0));
+  } else if (mode == 6u) {
+    let l = clamp(dot(LUMA, straight), 0.0, 1.0);
+    out = mix(p.e.rgb, p.f.rgb, l);
+  } else if (mode == 0u) {
     let brightness = clamp(p.a.x, -1.0, 1.0);
     let contrast = clamp(p.a.y, -1.0, 1.0);
     var k = 0.0;
@@ -516,7 +552,35 @@ fn fs_effect(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
   }
   // Effect mix (spec §5.1): out = mix(input, effected, opacity), premultiplied, as the reference's
   // \`mixWithOriginal\` does. Before R5 the opacity was packed into head.y and never read (BUG-33).
-  return mix(texel, vec4f(out * a, a), clamp(p.head.y, 0.0, 1.0));
+  return mix(texel, vec4f(out * a, a), t);
+}
+`;
+
+/**
+ * Track matte (R5.3, spec §3.2): the layer × the matte's alpha or premultiplied Rec. 709
+ * luminance, or one minus either. Integer texel reads, as every fullscreen pass here.
+ */
+export const MATTE_WGSL = FULLSCREEN_VERTEX + /* wgsl */ `
+struct MatteParams {
+  // x: 0 alpha, 1 alpha-inverted, 2 luma, 3 luma-inverted; y,z,w unused
+  mode: vec4f,
+};
+
+@group(0) @binding(0) var srcTex: texture_2d<f32>;
+@group(0) @binding(1) var<uniform> p : MatteParams;
+@group(0) @binding(2) var matteTex: texture_2d<f32>;
+
+@fragment
+fn fs_matte(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
+  let px = vec2i(vec2f(fragCoord.x, fragCoord.y));
+  let texel = textureLoad(srcTex, px, 0);
+  let m = textureLoad(matteTex, px, 0);
+  let mode = u32(p.mode.x + 0.5);
+  var v = m.a;
+  if (mode >= 2u) { v = dot(vec3f(0.2126, 0.7152, 0.0722), m.rgb); }
+  v = clamp(v, 0.0, 1.0);
+  if (mode == 1u || mode == 3u) { v = 1.0 - v; }
+  return texel * v;
 }
 `;
 
@@ -531,9 +595,10 @@ fn fs_effect(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
  */
 export const BLUR_WGSL = FULLSCREEN_VERTEX + /* wgsl */ `
 struct BlurParams {
-  // x,y: texel step (1/w,0) or (0,1/h); z: radius; w: unused
+  // x,y: texel step (1/w,0) or (0,1/h); z: radius; w: 1 = glow combine (R5.4), else 0
   step: vec4f,
-  // x: sample count; y: effect opacity, applied against mixTex (1 on every pass but the last)
+  // x: sample count; y: effect opacity, applied against mixTex (1 on every pass but the last);
+  // z: glow intensity
   counts: vec4f,
 };
 
@@ -560,6 +625,13 @@ fn fs_blur(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
     acc = acc + textureLoad(srcTex, clamped, 0) * weights[i];
   }
   let t = clamp(p.counts.y, 0.0, 1.0);
+  if (p.step.w >= 0.5) {
+    // Glow combine (spec §5.6): the effect's input plus the blurred bright pass, clamped per
+    // premultiplied channel, then the effect mix.
+    let original = textureLoad(mixTex, base, 0);
+    let glowed = min(original + acc * p.counts.z, vec4f(1.0));
+    return mix(original, glowed, t);
+  }
   if (t >= 1.0) { return acc; }
   return mix(textureLoad(mixTex, base, 0), acc, t);
 }

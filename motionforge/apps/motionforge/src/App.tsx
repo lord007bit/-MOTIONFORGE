@@ -34,6 +34,7 @@ import { useWorkspaceLayout, LEFT_MIN, RIGHT_MIN, BOTTOM_MIN, GRAPH_MIN, GRAPH_M
 import { EffectsPanel } from './features/workspace/EffectsPanel.js';
 import { Scene3DPanel } from './features/workspace/Scene3DPanel.js';
 import { effectCommands } from './commands/effectCommands.js';
+import { setLayerMatte } from './commands/matteCommands.js';
 import { useCoordination, useCoordinationStore, useDispatch } from './app/coordination/store.js';
 import { createAudioPlayback } from './platform/audio-playback.js';
 import { activeLayerId, selectedLayerIds as selectedLayerIdsSelector } from './app/coordination/selectors.js';
@@ -1637,6 +1638,12 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                   onUngroup={ungroupSelected}
                   onPrecompose={precomposeLayers}
                   onOpenComposition={enterPrecomp}
+                  onSetMatte={(layerId, matte) => {
+                    const current = boot.session.current();
+                    if (!current) return;
+                    const next = setLayerMatte(current, layerId, matte);
+                    if (next !== current) history.run(matte ? 'Set track matte' : 'Remove track matte', next);
+                  }}
                 />
               )}
               {activePanel === 'appearance' && (

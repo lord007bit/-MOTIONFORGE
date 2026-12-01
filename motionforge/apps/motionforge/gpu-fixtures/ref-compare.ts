@@ -169,6 +169,40 @@ function buildShapeProject(spec: {
 }
 
 /**
+ * R5.3: a shape matted by a second, hidden shape. The matte is a soft-edged ellipse (feathered
+ * mask, 80% opacity) in a colour whose luminance is neither 0 nor 1, so every mode sees partial
+ * values and the inverted modes differ from the plain ones everywhere.
+ */
+function buildMatteProject(mode: NonNullable<Layer['matte']>['mode'], options: { matteVisible?: boolean; matteEffects?: NonNullable<Layer['effects']> } = {}): ProjectDocument {
+  let doc = createProject({ name: 'R5.3 matte comparison', ids, now, width: W, height: H });
+  doc = addLayer(doc, { ids, name: 'Matte', kind: 'shape' });
+  doc = addLayer(doc, { ids, name: 'Content', kind: 'shape' });
+  const comp = primaryComposition(doc)!;
+  const matteLayer = comp.layers.find((l) => l.name === 'Matte')!;
+  const layers = comp.layers.map((layer): Layer => {
+    if (layer.id === matteLayer.id) {
+      return {
+        ...layer,
+        visible: options.matteVisible ?? false,
+        shape: { kind: 'ellipse', x: 20, y: 10, width: 120, height: 76 },
+        fill: { r: 0.6, g: 0.3, b: 0.9, a: 1 },
+        masks: [{ id: 'mm', name: 'Soft', mode: 'add', inverted: false, feather: 6, geometry: { kind: 'rect', x: 0, y: 0, width: 110, height: 96, cornerRadius: 0 } }],
+        ...(options.matteEffects ? { effects: options.matteEffects } : {}),
+        transform: { ...layer.transform, opacity: 0.8 },
+      };
+    }
+    return {
+      ...layer,
+      shape: { kind: 'rect', x: 8, y: 6, width: 144, height: 84, cornerRadius: 0 },
+      fill: { r: 0.95, g: 0.55, b: 0.1, a: 1 },
+      matte: { layerId: matteLayer.id, mode },
+      transform: { ...layer.transform },
+    };
+  });
+  return { ...doc, compositions: doc.compositions.map((c) => (c.id === comp.id ? { ...c, layers } : c)) };
+}
+
+/**
  * Count differing pixels that touch another differing pixel.
  *
  * The complement of this number — differing pixels with no differing neighbour —
@@ -733,6 +767,18 @@ async function run(): Promise<CompareReport> {
     6,
     blurFloor,
   );
+  /**
+   * Partial values held in rgba16float. The GPU keeps every intermediate (a matte, a masked layer,
+   * a ramp) in half floats and computes in float32; the reference computes in float64 and rounds to
+   * binary16 at fixed points. A value such as `1 − m` or an interpolated ramp channel can land on
+   * the other side of a byte boundary — one byte, never more, which the declaration enforces.
+   */
+  const halfFloatFloor = {
+    note:
+      'Partial coverage and interpolated colours are held in rgba16float and computed in float32 on ' +
+      'the GPU, float64 in the reference; one byte can flip where a value sits on a rounding boundary.',
+  };
+  const twoColours = { color: { r: 0.1, g: 0.2, b: 0.9, a: 1 }, secondaryColor: { r: 1, g: 0.9, b: 0.3, a: 1 } };
   for (const [type, params] of [
     ['brightness-contrast', { brightness: 0.3, contrast: 0.2 }],
     ['hue-saturation', { hueDeg: 120, saturation: 0, lightness: 0 }],
@@ -740,15 +786,30 @@ async function run(): Promise<CompareReport> {
     ['gaussian-blur', { radius: 6 }],
     ['directional-blur', { angleDeg: 0, length: 14 }],
     ['drop-shadow', { offsetX: 6, offsetY: 5, blur: 4, shadowOpacity: 0.7 }],
+    // R5.4
+    ['glow', { radius: 6, threshold: 0, intensity: 1 }],
+    ['gradient-ramp', { startX: 0, startY: 0, endX: 160, endY: 96, shape: 0 }],
+    ['fill', {}],
+    ['tint', {}],
   ] as const) {
     await compositionCompare(
       `effect: ${type} at 50% effect opacity`,
       buildShapeProject({
         geometry: rect,
-        effects: [{ id: 'e1', type, enabled: true, opacity: 0.5, params, ...(type === 'drop-shadow' ? { color: { r: 0, g: 0, b: 0.2, a: 1 } } : {}) }],
+        effects: [
+          {
+            id: 'e1', type, enabled: true, opacity: 0.5, params,
+            ...(type === 'drop-shadow' ? { color: { r: 0, g: 0, b: 0.2, a: 1 } } : {}),
+            ...(type === 'gradient-ramp' || type === 'fill' || type === 'tint' ? twoColours : {}),
+          },
+        ],
       }),
       6,
-      type === 'gaussian-blur' || type === 'directional-blur' || type === 'drop-shadow' ? blurFloor : undefined,
+      type === 'gaussian-blur' || type === 'directional-blur' || type === 'drop-shadow' || type === 'glow'
+        ? blurFloor
+        : type === 'gradient-ramp'
+          ? halfFloatFloor
+          : undefined,
     );
   }
 
@@ -827,6 +888,127 @@ async function run(): Promise<CompareReport> {
       ],
     }),
     0,
+  );
+
+  /*
+   * R5.3: track mattes, every mode, plus a visible matte that carries an effect of its own (the
+   * matte is a full layer: its blur applies before it is used).
+   */
+  await compositionCompare('matte: alpha', buildMatteProject('alpha'), 0);
+  await compositionCompare('matte: luma', buildMatteProject('luma'), 0);
+  await compositionCompare('matte: alpha-inverted', buildMatteProject('alpha-inverted'), 1, halfFloatFloor);
+  await compositionCompare('matte: luma-inverted', buildMatteProject('luma-inverted'), 1, halfFloatFloor);
+  await compositionCompare(
+    'matte: visible, blurred luma matte',
+    buildMatteProject('luma', { matteVisible: true, matteEffects: [{ id: 'mb', type: 'gaussian-blur', enabled: true, opacity: 1, params: { radius: 6 } }] }),
+    1,
+    blurFloor,
+  );
+
+  /*
+   * R5.4: glow, gradient ramp, fill, tint. No strokes here: the GPU's butt-ended stroke joins are a
+   * documented divergence (see "shape: line stroke"), and a glow would spread it. The glow keys a
+   * ramp from dark to bright laid down by the effect before it, so the threshold passes part of the
+   * layer only; a feathered mask gives partial alpha; partial opacity checks each effect's mix.
+   */
+  const fxShape = { kind: 'rect', x: 30, y: 20, width: 100, height: 56, cornerRadius: 0 } as const;
+  const softMask = [{ id: 'sm', name: 'Soft', mode: 'add' as const, inverted: false, feather: 8, geometry: { kind: 'ellipse' as const, x: 22, y: 12, width: 116, height: 72 } }];
+  const darkToBright = {
+    id: 'r0', type: 'gradient-ramp' as const, enabled: true, opacity: 1,
+    params: { startX: 30, startY: 0, endX: 130, endY: 0, shape: 0 },
+    color: { r: 0.05, g: 0.02, b: 0.1, a: 1 },
+    secondaryColor: { r: 1, g: 0.9, b: 0.6, a: 1 },
+  };
+  await compositionCompare(
+    'effect: glow',
+    buildShapeProject({
+      geometry: fxShape,
+      effects: [darkToBright, { id: 'g1', type: 'glow', enabled: true, opacity: 1, params: { radius: 8, threshold: 0.4, intensity: 1.5 } }],
+    }),
+    1,
+    blurFloor,
+  );
+  await compositionCompare(
+    'effect: glow at 50%, soft edge',
+    buildShapeProject({
+      geometry: fxShape,
+      masks: softMask,
+      effects: [darkToBright, { id: 'g1', type: 'glow', enabled: true, opacity: 0.5, params: { radius: 5, threshold: 0, intensity: 1 } }],
+    }),
+    1,
+    blurFloor,
+  );
+  await compositionCompare(
+    'effect: gradient ramp (linear)',
+    buildShapeProject({
+      geometry: fxShape,
+      effects: [
+        {
+          id: 'r1', type: 'gradient-ramp', enabled: true, opacity: 1,
+          params: { startX: 30, startY: 20, endX: 130, endY: 76, shape: 0 },
+          color: { r: 0.1, g: 0.2, b: 0.9, a: 1 },
+          secondaryColor: { r: 1, g: 0.8, b: 0.1, a: 0.5 },
+        },
+      ],
+    }),
+    1,
+    halfFloatFloor,
+  );
+  await compositionCompare(
+    'effect: gradient ramp (radial) at 60%',
+    buildShapeProject({
+      geometry: { kind: 'ellipse', x: 30, y: 10, width: 100, height: 76 },
+      effects: [
+        {
+          id: 'r1', type: 'gradient-ramp', enabled: true, opacity: 0.6,
+          params: { startX: 80, startY: 48, endX: 130, endY: 48, shape: 1 },
+          color: { r: 1, g: 1, b: 1, a: 1 },
+          secondaryColor: { r: 0, g: 0.3, b: 0.2, a: 1 },
+        },
+      ],
+    }),
+    1,
+    halfFloatFloor,
+  );
+  await compositionCompare(
+    'effect: fill, soft edge',
+    buildShapeProject({
+      geometry: fxShape,
+      masks: softMask,
+      effects: [{ id: 'f1', type: 'fill', enabled: true, opacity: 1, params: {}, color: { r: 0.2, g: 0.8, b: 0.4, a: 0.7 } }],
+    }),
+    1,
+    halfFloatFloor,
+  );
+  // The same fill on a hard-edged layer: no partial alpha, so it must be exact.
+  await compositionCompare(
+    'effect: fill',
+    buildShapeProject({
+      geometry: fxShape,
+      effects: [{ id: 'f1', type: 'fill', enabled: true, opacity: 1, params: {}, color: { r: 0.2, g: 0.8, b: 0.4, a: 0.7 } }],
+    }),
+    0,
+  );
+  await compositionCompare(
+    'effect: tint',
+    buildShapeProject({
+      geometry: fxShape,
+      effects: [{ id: 't1', type: 'tint', enabled: true, opacity: 1, params: {}, color: { r: 0.05, g: 0, b: 0.2, a: 1 }, secondaryColor: { r: 1, g: 0.85, b: 0.4, a: 1 } }],
+    }),
+    0,
+  );
+  await compositionCompare(
+    'effect: tint at 80% after glow',
+    buildShapeProject({
+      geometry: fxShape,
+      effects: [
+        darkToBright,
+        { id: 'g1', type: 'glow', enabled: true, opacity: 1, params: { radius: 4, threshold: 0.5, intensity: 1 } },
+        { id: 't1', type: 'tint', enabled: true, opacity: 0.8, params: {}, color: { r: 0.05, g: 0, b: 0.2, a: 1 }, secondaryColor: { r: 1, g: 0.85, b: 0.4, a: 1 } },
+      ],
+    }),
+    1,
+    blurFloor,
   );
 
   device.destroy();

@@ -29,7 +29,25 @@ const EFFECT_TYPES = [
   'hue-saturation',
   'levels',
   'drop-shadow',
+  'glow',
+  'gradient-ramp',
+  'fill',
+  'tint',
 ] as const;
+const MATTE_MODES = ['alpha', 'alpha-inverted', 'luma', 'luma-inverted'] as const;
+
+/** An optional effect colour: four finite channels within 0..1. */
+function validateEffectColor(raw: unknown, path: string, issues: DomainIssue[]): void {
+  if (raw === undefined) return;
+  if (!isRecord(raw)) {
+    issues.push({ path, message: 'colour must be an object { r, g, b, a }' });
+    return;
+  }
+  for (const k of ['r', 'g', 'b', 'a'] as const) {
+    const v = raw[k];
+    if (!isFiniteNumber(v) || v < 0 || v > 1) issues.push({ path: `${path}.${k}`, message: 'must be within 0..1' });
+  }
+}
 
 /* ------------------------------------------------------------------ *
  * Colour configuration
@@ -230,6 +248,8 @@ export function validateEffect(raw: unknown, path: string, issues: DomainIssue[]
   for (const [key, value] of Object.entries(params)) {
     if (!isFiniteNumber(value)) issues.push({ path: `${path}.params.${key}`, message: 'finite number required' });
   }
+  validateEffectColor(raw['color'], `${path}.color`, issues);
+  validateEffectColor(raw['secondaryColor'], `${path}.secondaryColor`, issues);
 
   // Range checks per effect type. A parameter outside its documented range is a
   // validation error, not something the renderer silently clamps: clamping hides
@@ -278,6 +298,26 @@ export function validateEffect(raw: unknown, path: string, issues: DomainIssue[]
       requireRange('blur', 0, COMPOSITION_LIMITS.maxBlurRadius);
       requireRange('shadowOpacity', 0, 1);
       break;
+    case 'glow':
+      requireRange('radius', 0, COMPOSITION_LIMITS.maxBlurRadius);
+      requireRange('threshold', 0, 1);
+      requireRange('intensity', 0, 4);
+      break;
+    case 'gradient-ramp':
+      requireRange('startX', -10000, 10000);
+      requireRange('startY', -10000, 10000);
+      requireRange('endX', -10000, 10000);
+      requireRange('endY', -10000, 10000);
+      requireRange('shape', 0, 1);
+      if (isFiniteNumber(params['shape']) && !Number.isInteger(params['shape'])) {
+        issues.push({ path: `${path}.params.shape`, message: 'must be 0 (linear) or 1 (radial)' });
+      }
+      break;
+    case 'fill':
+    case 'tint':
+      // Colour-only effects: the colours are optional (white / black-to-white defaults) and the
+      // amount is the effect's own opacity, so there is no parameter to require.
+      break;
   }
 }
 
@@ -311,6 +351,26 @@ export function validateCompositionGraph(
 
     if (layer.blend !== undefined && !(BLEND_MODES as readonly string[]).includes(layer.blend)) {
       issues.push({ path: `${lp}.blend`, message: `blend must be one of ${BLEND_MODES.join(', ')}` });
+    }
+
+    // --- track matte (v7) ---
+    const matte = (layer as { matte?: unknown }).matte;
+    if (matte !== undefined) {
+      if (!isRecord(matte)) {
+        issues.push({ path: `${lp}.matte`, message: 'matte must be an object { layerId, mode }' });
+      } else {
+        if (typeof matte['mode'] !== 'string' || !(MATTE_MODES as readonly string[]).includes(matte['mode'])) {
+          issues.push({ path: `${lp}.matte.mode`, message: `mode must be one of ${MATTE_MODES.join(', ')}` });
+        }
+        const matteId = matte['layerId'];
+        if (typeof matteId !== 'string' || matteId.length === 0) {
+          issues.push({ path: `${lp}.matte.layerId`, message: 'required layerId' });
+        } else if (matteId === layer.id) {
+          issues.push({ path: `${lp}.matte.layerId`, message: 'a layer cannot be its own matte' });
+        } else if (!byId.has(matteId)) {
+          issues.push({ path: `${lp}.matte.layerId`, message: `matte layer "${matteId}" does not exist in this composition` });
+        }
+      }
     }
 
     // --- parent link ---

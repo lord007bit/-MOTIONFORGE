@@ -695,6 +695,9 @@ function resolveEffects(layer: Layer, frame: number, tracks: ReadonlyMap<string,
       opacity: effect.opacity,
       params,
       ...(effect.color ? { color: linearFromSrgb(effect.color.r, effect.color.g, effect.color.b, effect.color.a) } : {}),
+      ...(effect.secondaryColor
+        ? { secondaryColor: linearFromSrgb(effect.secondaryColor.r, effect.secondaryColor.g, effect.secondaryColor.b, effect.secondaryColor.a) }
+        : {}),
     };
   });
 }
@@ -889,7 +892,46 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
    */
   type BuildOutcome = { readonly ok: true; readonly node: SceneNode | null } | { readonly ok: false; readonly failure: EvaluateFailure };
 
+  /**
+   * Track mattes (v7, R5.3). `matteDepth > 0` while a matte source is being built: inside it no
+   * layer gets a matte of its own (which is what makes matte references acyclic — a matte's matte
+   * would otherwise be able to reach back to the layer), and visibility is each layer's own flag
+   * only, because the matte root is used whether or not it, or its group, is shown.
+   */
+  let matteDepth = 0;
+
   const build = (raw: Layer): BuildOutcome => {
+    const outcome = buildBase(raw, false);
+    if (!outcome.ok || outcome.node === null || matteDepth > 0) return outcome;
+    const layer = byId.get(raw.id as string) ?? raw;
+    const matte = layer.matte;
+    if (!matte) return outcome;
+    const source = byId.get(matte.layerId as string);
+    // Validation rejects both; a document that slipped past it draws the layer unmatted.
+    if (!source || source.id === layer.id) return outcome;
+    matteDepth += 1;
+    const built = buildBase(source, true);
+    matteDepth -= 1;
+    if (!built.ok) return built;
+    /**
+     * A matte that draws nothing this frame (outside its in/out range, fully transparent, empty)
+     * is an empty container: zero alpha and zero luminance, so `alpha`/`luma` hide the layer and the
+     * inverted modes show all of it — the same answer the per-pixel rule gives.
+     */
+    const matteNode: SceneNode = built.node ?? {
+      kind: 'group',
+      id: source.id as string,
+      transform: mat3FromTRS(0, 0, 1, 1, 0),
+      opacity: 1,
+      blend: 'normal',
+      masks: [],
+      effects: [],
+      children: [],
+    };
+    return { ok: true, node: { ...outcome.node, matte: { mode: matte.mode, source: matteNode } } as SceneNode };
+  };
+
+  const buildBase = (raw: Layer, asMatte: boolean): BuildOutcome => {
     const layer = byId.get(raw.id as string) ?? raw;
     /**
      * In and out points (v5). Outside `[inPoint, outPoint)` the layer does not exist: nothing is
@@ -898,7 +940,8 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
      */
     if (!isLayerActiveAt(layer, ctx.frame)) return { ok: true, node: null };
     const resolved = resolveLayer(layer, byId, ctx.frame, tracks);
-    if (resolved.hidden) return { ok: true, node: null };
+    const hidden = asMatte ? false : matteDepth > 0 ? !layer.visible : resolved.hidden;
+    if (hidden) return { ok: true, node: null };
 
     ctx.nodeCount.value += 1;
     if (ctx.nodeCount.value > IR_LIMITS.maxNodes) {
