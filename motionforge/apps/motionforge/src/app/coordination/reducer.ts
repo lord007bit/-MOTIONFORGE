@@ -54,6 +54,13 @@ export type Intent =
   // --- focus ---
   | { readonly type: 'setFocus'; readonly surface: FocusSurface }
   | { readonly type: 'toggleExpanded'; readonly layerId: string }
+  // --- compositions (R3) ---
+  /** Show a composition, starting a new breadcrumb trail. Clears the selection and the playhead. */
+  | { readonly type: 'openComposition'; readonly compositionId: string }
+  /** Step into a nested composition from the one being shown, extending the trail. */
+  | { readonly type: 'enterComposition'; readonly compositionId: string }
+  /** Go back up the trail to a composition already on it. */
+  | { readonly type: 'exitToComposition'; readonly compositionId: string }
   /** Restore everything to its initial state (project closed). */
   | { readonly type: 'reset' };
 
@@ -280,9 +287,53 @@ export function reduce(state: CoordinationState, intent: Intent): CoordinationSt
       };
     }
 
+    case 'openComposition': {
+      if (state.drag) return state;
+      if (state.activeCompositionId === intent.compositionId && state.compositionTrail.length <= 1) return state;
+      return switchComposition(state, intent.compositionId, [intent.compositionId]);
+    }
+
+    case 'enterComposition': {
+      if (state.drag) return state;
+      // A trail that is empty means "the first composition, opened implicitly"; entering from it
+      // still has to leave a way back, so the caller's current composition is recorded first.
+      const trail = state.compositionTrail.includes(intent.compositionId)
+        ? state.compositionTrail.slice(0, state.compositionTrail.indexOf(intent.compositionId) + 1)
+        : [...state.compositionTrail, intent.compositionId];
+      return switchComposition(state, intent.compositionId, trail);
+    }
+
+    case 'exitToComposition': {
+      if (state.drag) return state;
+      const at = state.compositionTrail.indexOf(intent.compositionId);
+      if (at < 0) return switchComposition(state, intent.compositionId, [intent.compositionId]);
+      return switchComposition(state, intent.compositionId, state.compositionTrail.slice(0, at + 1));
+    }
+
     case 'reset':
       return INITIAL_STATE;
   }
+}
+
+/**
+ * Change the shown composition.
+ *
+ * The selection, hover, key selection and expanded rows all name layers of the composition being
+ * left, so they are cleared rather than carried into a composition where those ids mean nothing.
+ * The playhead returns to 0, because a frame number in one composition is not the same moment in
+ * another (they can differ in frame rate and duration).
+ */
+function switchComposition(state: CoordinationState, compositionId: string, trail: readonly string[]): CoordinationState {
+  return {
+    ...state,
+    activeCompositionId: compositionId,
+    compositionTrail: trail,
+    selection: EMPTY_SELECTION,
+    hoverLayerId: null,
+    expandedLayers: [],
+    playhead: 0,
+    playback: { ...state.playback, playing: false },
+  };
 }
 
 /** Convenience for tests and for the store's initial value. */

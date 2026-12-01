@@ -82,12 +82,20 @@ export interface CreateLayerOptions {
    * should pass an offset so each one is visible.
    */
   readonly transform?: Layer['transform'];
+  /**
+   * The composition to add to (R3). Omitted means the first composition, which is what every
+   * caller meant before compositions could be managed from the UI. An id that matches no
+   * composition is a no-op, like every other command given a missing target.
+   */
+  readonly compositionId?: string;
 }
 
-/** Append a layer to the first composition. Kept tiny on purpose: layer editing is Stage 3+. */
+/** Append a layer (on top of the paint order) to a composition, the first one by default. */
 export function addLayer(project: ProjectDocument, options: CreateLayerOptions): ProjectDocument {
-  const [first, ...rest] = project.compositions;
-  if (!first) return project;
+  const target = options.compositionId === undefined
+    ? project.compositions[0]
+    : project.compositions.find((c) => c.id === options.compositionId);
+  if (!target) return project;
 
   const layer: Layer = {
     id: options.ids.next() as Layer['id'],
@@ -100,7 +108,7 @@ export function addLayer(project: ProjectDocument, options: CreateLayerOptions):
 
   return freezeDocument({
     ...project,
-    compositions: [{ ...first, layers: [...first.layers, layer] }, ...rest],
+    compositions: project.compositions.map((c) => (c === target ? { ...c, layers: [...c.layers, layer] } : c)),
   });
 }
 
