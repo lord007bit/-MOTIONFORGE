@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { addLayer, createProject, type ProjectDocument, type TextContent } from '@mf/doc';
 import { sequentialIdSource } from '@mf/core';
 import { evaluateFrame } from '@mf/eval';
-import { frameSignature, signatureOfNode, type EvaluatedFrame, type ParticleNode, type SolidNode } from '@mf/ir';
+import { frameSignature, signatureOfNode, type CompositionRefNode, type EvaluatedFrame, type GroupNode, type ParticleNode, type SolidNode } from '@mf/ir';
 import { BUNDLED_FONTS, loadFontFromBytes } from '@mf/text';
 import { effectCommands } from '../../apps/motionforge/src/commands/effectCommands.js';
 
@@ -142,5 +142,57 @@ describe('BUG-32: text and particle nodes are part of the signature', () => {
 
   it('no node kind the evaluator emits is signed as unknown', () => {
     expect(signatureOfNode(particles())).not.toMatch(/^unknown:/);
+  });
+});
+
+describe('BUG-37: everything a solid or a container draws is signed', () => {
+  /**
+   * The preview skips a frame whose signature equals the last one at the same frame, and the worker
+   * skips a plan whose signature equals the last one drawn. A solid's masks, effects and blend, and
+   * every child of a group or precomp, were outside the signature: editing them on a paused frame
+   * left the old picture on screen.
+   */
+  const identity = { m: [1, 0, 0, 0, 1, 0, 0, 0, 1] } as const;
+  const solid = (extra: Partial<SolidNode> = {}): SolidNode => ({
+    kind: 'solid-rect',
+    id: 's',
+    rect: { x: 0, y: 0, width: 10, height: 10 },
+    transform: identity,
+    paint: { kind: 'solid', color: { r: 1, g: 0, b: 0, a: 1 } },
+    opacity: 1,
+    ...extra,
+  });
+  const sig = (n: SolidNode | GroupNode | CompositionRefNode) => frameSignature(frameOf([n]));
+  const blur = (radius: number) => [{ id: 'e', type: 'gaussian-blur' as const, enabled: true, opacity: 1, params: { radius } }];
+  const rectMask = (feather: number) => [
+    { id: 'm', mode: 'add' as const, inverted: false, feather, geometry: { kind: 'rect' as const, x: 0, y: 0, width: 5, height: 5, cornerRadius: 0 } },
+  ];
+  const group = (child: SolidNode): GroupNode => ({
+    kind: 'group', id: 'g', transform: identity, opacity: 1, blend: 'normal', masks: [], effects: [], children: [child],
+  });
+  const ref = (child: SolidNode): CompositionRefNode => ({
+    kind: 'composition-ref', id: 'r', compositionId: 'c2', width: 10, height: 10, transform: identity, opacity: 1, blend: 'normal', masks: [], effects: [], children: [child],
+  } as unknown as CompositionRefNode);
+
+  it("a solid's effect parameters change its signature", () => {
+    expect(sig(solid({ effects: blur(2) }))).not.toBe(sig(solid({ effects: blur(9) })));
+  });
+  it("a solid's masks change its signature", () => {
+    expect(sig(solid({ masks: rectMask(0) }))).not.toBe(sig(solid({ masks: rectMask(4) })));
+  });
+  it("a solid's blend mode changes its signature", () => {
+    expect(sig(solid({ blend: 'normal' }))).not.toBe(sig(solid({ blend: 'screen' })));
+  });
+  it('a v1 solid (no masks, effects or blend) keeps the signature it always had', () => {
+    expect(signatureOfNode(solid())).toBe(signatureOfNode(solid({ masks: [], effects: [], blend: 'normal' })));
+    expect(signatureOfNode(solid())).toBe('s:rect:0,0,10,10:1.00000,0.00000,0.00000,1.00000:1.0000:1.0000,0.0000,0.0000,0.0000,1.0000,0.0000,0.0000,0.0000,1.0000');
+  });
+  it("a group's child content changes the group's signature, not just the child count", () => {
+    const green = solid({ paint: { kind: 'solid', color: { r: 0, g: 1, b: 0, a: 1 } } });
+    expect(sig(group(solid()))).not.toBe(sig(group(green)));
+    expect(sig(group(solid()))).not.toBe(sig(group(solid({ effects: blur(3) }))));
+  });
+  it("a precomp's child content changes its signature", () => {
+    expect(sig(ref(solid()))).not.toBe(sig(ref(solid({ opacity: 0.5 }))));
   });
 });
