@@ -386,9 +386,13 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
                 </div>
 
                 <div style={{ display: 'flex', gap: 'var(--mf-space-1)', alignItems: 'center' }}>
-                  {job.artifacts.length === 1 ? (
+                  {/* BUG-25: this was `length === 1`, so a finished image sequence (N files) had no
+                      Save button at all and could never leave the browser, although `useExport`
+                      saves N files (staggered). Present since the first commit; no test had saved
+                      a sequence until the R3 J2 journey. */}
+                  {job.artifacts.length > 0 ? (
                     <button type="button" className={styles.layerToggle} onClick={() => onDownload(job.id, job.artifacts[0]!.fileName)}>
-                      Save
+                      {job.artifacts.length === 1 ? 'Save' : `Save ${String(job.artifacts.length)} files`}
                     </button>
                   ) : null}
                   {job.state === 'queued' || job.state === 'running' ? (

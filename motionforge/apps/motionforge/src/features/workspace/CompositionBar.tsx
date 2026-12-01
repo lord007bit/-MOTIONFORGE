@@ -122,7 +122,7 @@ export function CompositionBar(props: CompositionBarProps) {
 
       <div className={styles['actions']} role="group" aria-label="Composition actions">
         <button type="button" className={styles['action']} onClick={props.onCreate} title="New composition with this composition’s settings">
-          <span aria-hidden="true">＋</span> New composition
+          <span aria-hidden="true">+</span> New composition
         </button>
         <button type="button" className={styles['action']} onClick={props.onSettings} title="Size, frame rate, duration and background (Ctrl/⌘+K)">
           Composition settings

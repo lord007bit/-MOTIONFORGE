@@ -220,6 +220,7 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
    * offset of the 1:1 placement, which is zero because the precomp is the host's size).
    */
   test('precompose, animate inside, nest at 29.97 in 30 fps, export the outer comp as PNGs [GAP-03, BUG-12, BUG-23]', async ({ page }) => {
+    test.setTimeout(240_000); // a 12-frame sequence export on SwiftShader, plus the UI journey
     await createProject(page);
 
     // A small, short host keeps the sequence cheap on SwiftShader: 320×180, 12 frames at 30 fps.
@@ -297,7 +298,7 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
 
     const downloads: Download[] = [];
     page.on('download', (d) => { downloads.push(d); });
-    await queue.getByRole('button', { name: 'Save' }).first().click();
+    await queue.getByRole('button', { name: 'Save 12 files' }).click(); // BUG-25: there was no button
     await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(12);
     const named = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
     named.sort((a, b) => a.name.localeCompare(b.name));

@@ -288,7 +288,7 @@ export function LayersPanel(props: LayersPanelProps) {
           The composition is empty. Add a solid layer to populate the document and exercise save/load.
         </EmptyState>
       ) : (
-        <ul role="grid" aria-label="Composition layers" aria-multiselectable="true" onDragEnd={endDrag}>
+        <ul role="grid" aria-label="Composition layers" aria-multiselectable="true" className={styles['layerGrid']} onDragEnd={endDrag}>
           {layers.map((layer, index) => (
             <li key={layer.id} role="presentation">
               <div
