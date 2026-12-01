@@ -1,5 +1,5 @@
 /**
- * The canonical MOTIONFORGE project document (schema v3).
+ * The canonical MOTIONFORGE project document (schema v5).
  *
  * This module is the single source of truth for creative project data. It is
  * plain data: no React, no DOM, no storage, no GPU. Everything downstream
@@ -35,11 +35,20 @@
  * graph output, where v3 readers ignored it. The same data would render differently, so the
  * version changes and the v3→v4 migration resets the previously inert transform of graph
  * layers (see `migrate.ts`). Nothing else differs between v3 and v4.
+ *
+ * **v5 (R3, ADR-0015).** Three layer fields:
+ * - `solid` — a solid's own colour and size. Required on solid layers: before v5 the colour was
+ *   derived from the layer's index (BUG-11), so a v4 reader and a v5 reader would draw the same
+ *   data differently. The migration bakes the colour and the 100×100 size each solid was drawn
+ *   with (decision D9 = A).
+ * - `inPoint` / `outPoint` — the frames a layer exists in. Optional; absent means always.
+ * - `anchor` — the layer-local point that the transform's position places and that scale and
+ *   rotation pivot about. Optional; absent means the origin, which is what every v4 layer did.
  */
 import type { CompositionId, LayerId, ProjectId } from '@mf/core';
 import type { NodeGraph } from './graph-schema.js';
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 export const DOCUMENT_KIND = 'motionforge.project' as const;
 
 export interface Rgba {
@@ -357,6 +366,21 @@ export interface DepthPlacement {
   readonly cameraDistance: number;
 }
 
+/** A solid layer's own colour and size (v5). */
+export interface SolidContent {
+  /** Authored in the project's input space, like every document colour. */
+  readonly color: Rgba;
+  /** Layer-local pixels; the rectangle spans (0,0)–(width,height) before the anchor applies. */
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A point in a layer's own pixel space. */
+export interface Vec2 {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface Layer {
   readonly depthPlacement?: DepthPlacement;
   readonly id: LayerId;
@@ -367,6 +391,21 @@ export interface Layer {
   readonly transform: Transform2D;
   /** Parent group layer id, or `null`. A parent must be a `group`. */
   readonly parentId?: LayerId | null;
+  /** Present iff `kind === 'solid'` (v5). Colour and size belong to the layer, not its index. */
+  readonly solid?: SolidContent;
+  /**
+   * The first frame the layer exists in, inclusive, in its composition's frames (v5). Absent means
+   * from the start. Outside `[inPoint, outPoint)` a layer is neither drawn nor simulated, and a
+   * group's range bounds its children.
+   */
+  readonly inPoint?: number;
+  /** The first frame the layer no longer exists in, exclusive (v5). Absent means to the end. */
+  readonly outPoint?: number;
+  /**
+   * The layer-local point the position places and scale/rotation pivot about (v5). Absent means
+   * (0, 0), the layer's origin, which is how every layer behaved before v5.
+   */
+  readonly anchor?: Vec2;
   /** Present iff `kind === 'shape'`. */
   readonly shape?: ShapeGeometry;
   /** Present iff `kind === 'shape'`. */

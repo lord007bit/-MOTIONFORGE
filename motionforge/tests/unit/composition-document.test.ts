@@ -20,6 +20,7 @@ import {
   type Composition,
   type Layer,
   type ProjectDocument,
+  legacySolid,
 } from '@mf/doc';
 import { evaluateFrame } from '@mf/eval';
 import { COMPOSITION_LIMITS, RENDER_IR_VERSION, flattenScene, frameSignature } from '@mf/ir';
@@ -82,9 +83,9 @@ const refLayer = (id: string, compositionId: string, over: Partial<Layer> = {}):
 describe('schema v3', () => {
   it('is the current version and creation seeds the default colour config', () => {
     // v4 (R2) changed only graph-layer placement; everything this block checks is v3 structure.
-    expect(CURRENT_SCHEMA_VERSION).toBe(4);
+    expect(CURRENT_SCHEMA_VERSION).toBe(5);
     const doc = base();
-    expect(doc.schemaVersion).toBe(4);
+    expect(doc.schemaVersion).toBe(5);
     expect(doc.settings.colorConfig).toEqual(DEFAULT_COLOR_CONFIG);
   });
 
@@ -116,7 +117,7 @@ describe('schema v3', () => {
     const result = migrateToCurrent(JSON.parse(JSON.stringify(v2)) as Record<string, unknown>);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document['schemaVersion']).toBe(4);
+    expect(result.document['schemaVersion']).toBe(5);
     const settings = result.document['settings'] as { colorConfig: Record<string, unknown> };
     expect(settings.colorConfig).toEqual({
       inputSpace: 'srgb',
@@ -160,8 +161,10 @@ describe('schema v3', () => {
     if (!result.ok) return;
     const comps = result.document['compositions'] as { layers: Record<string, unknown>[] }[];
     // No `masks: []` / `effects: []` injected: absence means "none", and adding
-    // empty arrays would change every document hash for no behavioural gain.
-    expect(comps[0]!.layers[0]).toEqual(v2.compositions[0]!.layers[0]);
+    // empty arrays would change every document hash for no behavioural gain. The one
+    // addition is v5's `solid` content, which states the colour and size the solid was
+    // already drawn with (the index hue, 100×100).
+    expect(comps[0]!.layers[0]).toEqual({ ...v2.compositions[0]!.layers[0], solid: legacySolid(0, 'srgb') });
   });
 
   it('round-trips a v3 document through validation unchanged', () => {

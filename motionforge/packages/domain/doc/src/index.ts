@@ -3,6 +3,7 @@ export * from './graph-schema.js';
 export * from './validate.js';
 export * from './migrate.js';
 export * from './factory.js';
+export * from './solid.js';
 export * from './serialize.js';
 export * from './sim-schema.js';
 export * from './audio-schema.js';

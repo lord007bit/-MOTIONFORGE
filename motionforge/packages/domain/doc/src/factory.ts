@@ -20,7 +20,9 @@ import {
   type CompositionSettings,
   type Layer,
   type ProjectDocument,
+  type SolidContent,
 } from './schema.js';
+import { legacySolid } from './solid.js';
 
 export const DEFAULT_PROJECT_NAME = 'Untitled Project';
 export const DEFAULT_COMPOSITION_NAME = 'Composition 1';
@@ -88,6 +90,12 @@ export interface CreateLayerOptions {
    * composition is a no-op, like every other command given a missing target.
    */
   readonly compositionId?: string;
+  /**
+   * A solid's colour and size (v5). Omitted for a solid means the appearance a solid added at this
+   * position always had — the index hue and 100×100 — so creating a layer looks as it did before
+   * v5; the colour then belongs to the layer and survives reordering. Ignored for other kinds.
+   */
+  readonly solid?: SolidContent;
 }
 
 /** Append a layer (on top of the paint order) to a composition, the first one by default. */
@@ -97,13 +105,17 @@ export function addLayer(project: ProjectDocument, options: CreateLayerOptions):
     : project.compositions.find((c) => c.id === options.compositionId);
   if (!target) return project;
 
+  const kind = options.kind ?? 'solid';
   const layer: Layer = {
     id: options.ids.next() as Layer['id'],
     name: trimName(options.name, 'New Layer'),
-    kind: options.kind ?? 'solid',
+    kind,
     visible: true,
     locked: false,
     transform: options.transform ?? IDENTITY_TRANSFORM,
+    ...(kind === 'solid'
+      ? { solid: options.solid ?? legacySolid(target.layers.length, project.settings.colorConfig.inputSpace) }
+      : {}),
   };
 
   return freezeDocument({

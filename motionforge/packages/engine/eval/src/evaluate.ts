@@ -15,7 +15,7 @@ import { placeDepthLayers } from './depth-placement.js';
  * built from that same array. Two evaluations of one frame are byte-identical,
  * and `evaluateFrame` is callable in any order without changing any result.
  */
-import type { Composition, EmitterSettings, Layer, ProjectDocument, SimulationSettings } from '@mf/doc';
+import { isLayerActiveAt, type Composition, type EmitterSettings, type Layer, type ProjectDocument, type SimulationSettings } from '@mf/doc';
 import { buildSnapshot, simulateParticles } from '@mf/sim';
 import { animateCluster } from './kinetic.js';
 import { cachedGlyphOutline, layoutText, loadedFont } from '@mf/text';
@@ -254,6 +254,15 @@ function resolveLayer(
     const node = chain[i]!;
     const t = resolveTransform(node.id as string, node.transform, tracks, frame);
     transform = multiplyMat3(transform, mat3FromTRS(t.x, t.y, t.scaleX, t.scaleY, t.rotationDeg * DEG_TO_RAD));
+    /**
+     * The anchor (v5): the position places the anchor, and scale and rotation pivot about it, so
+     * the layer's own content is shifted by −anchor *inside* the TRS. Applied for every link in the
+     * chain, because a child lives in its parent's layer space, which the parent's anchor shifts.
+     * Absent means (0, 0) and multiplies by nothing, keeping every v4 layer bit-identical.
+     */
+    if (node.anchor && (node.anchor.x !== 0 || node.anchor.y !== 0)) {
+      transform = multiplyMat3(transform, mat3FromTRS(-node.anchor.x, -node.anchor.y, 1, 1, 0));
+    }
     opacity *= t.opacity;
     if (i === chain.length - 1) ownOpacity = t.opacity;
     if (!node.visible) hidden = true;
@@ -350,7 +359,7 @@ function buildParticleNode(
   const result = simulateParticles({
     emitter,
     simulation,
-    frame: context.frame,
+    frame: context.frame - (context.simulationStart ?? 0),
     fpsNumerator: context.fpsNumerator,
     fpsDenominator: context.fpsDenominator,
   });
@@ -393,6 +402,13 @@ function buildParticleNode(
 
 export interface ParticleBuildContext {
   readonly frame: number;
+  /**
+   * The composition frame the simulation starts at: the layer's in point (v5), else 0. A layer
+   * is not simulated before it exists, so its first visible frame shows what an emitter that
+   * started then would show — the same picture as the layer had at frame 0 before it was trimmed.
+   * Effects and other keyframed values still read `frame`, which is composition time.
+   */
+  readonly simulationStart?: number;
   readonly fpsNumerator: number;
   readonly fpsDenominator: number;
   readonly mode: EvaluationMode;
@@ -437,7 +453,7 @@ function buildTrails(
   context: ParticleBuildContext,
 ): ParticleTrail | null {
   const count = heads.count;
-  const frame = context.frame;
+  const frame = context.frame - (context.simulationStart ?? 0);
   const { fpsNumerator, fpsDenominator } = context;
   const length = Math.max(2, Math.min(TRAIL_SAMPLES, Math.floor(emitter.trails?.length ?? TRAIL_SAMPLES)));
   const spacing = Math.max(1, Math.floor(emitter.trails?.spacingFrames ?? 2));
@@ -674,7 +690,10 @@ function resolveNumberTrack(track: Track, frame: number, fallback: number): numb
  */
 const BLEND_OF = (layer: Layer): BlendMode => layer.blend ?? 'normal';
 
-/** Deterministic per-layer colour, preserved from Stage 3 so old projects look the same. */
+/**
+ * The Stage 3 per-index colour, now only the fallback for a solid without `solid` content (which
+ * validation rejects from v5). The migration bakes the same value via `legacySolidColor`.
+ */
 function layerFallbackColor(index: number): ReturnType<typeof linearFromSrgb> {
   const hue = ((index * 47) % 360) / 360;
   const f = (n: number): number => {
@@ -777,6 +796,12 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
   type BuildOutcome = { readonly ok: true; readonly node: SceneNode | null } | { readonly ok: false; readonly failure: EvaluateFailure };
 
   const build = (layer: Layer): BuildOutcome => {
+    /**
+     * In and out points (v5). Outside `[inPoint, outPoint)` the layer does not exist: nothing is
+     * resolved, simulated, drawn or reported as skipped, and a group takes its children with it.
+     * Checked first so an out-of-range particle layer costs nothing.
+     */
+    if (!isLayerActiveAt(layer, ctx.frame)) return { ok: true, node: null };
     const resolved = resolveLayer(layer, byId, ctx.frame, tracks);
     if (resolved.hidden) return { ok: true, node: null };
 
@@ -798,6 +823,7 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
     if (layer.kind === 'particle') {
       const built = buildParticleNode(layer, resolved, {
         frame: ctx.frame,
+        simulationStart: layer.inPoint ?? 0,
         fpsNumerator: ctx.fpsNumerator,
         fpsDenominator: ctx.fpsDenominator,
         mode: ctx.evaluationMode,
@@ -1004,18 +1030,24 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
     }
 
     if (layer.kind === 'solid') {
-      // Stage 3 behaviour, unchanged: a 100×100 `solid-rect` whose colour is a
-      // deterministic hue from document position, so existing projects, baselines
-      // and the Stage 2 compiler path all keep their exact meaning. Masks, effects
-      // and blend are additive fields on the same node kind.
+      /**
+       * From v5 a solid's colour and size are its own (BUG-11); the migration baked the index hue
+       * and 100×100 into every older solid, in the project's input space, so decoding it here gives
+       * the same linear colour the Stage 3 path produced. The index fallback remains only for a
+       * document that bypassed validation, so evaluation stays total.
+       */
+      const solid = layer.solid;
       return {
         ok: true,
         node: {
           kind: 'solid-rect',
           id: layer.id as string,
-          rect: { x: 0, y: 0, width: 100, height: 100 },
+          rect: { x: 0, y: 0, width: solid?.width ?? 100, height: solid?.height ?? 100 },
           transform: resolved.transform,
-          paint: { kind: 'solid', color: layerFallbackColor(composition.layers.indexOf(layer)) },
+          paint: {
+            kind: 'solid',
+            color: solid ? decodeColor(solid.color, ctx.inputSpace) : layerFallbackColor(composition.layers.indexOf(layer)),
+          },
           opacity: resolved.opacity,
           masks: resolveMasks(layer),
           effects: resolveEffects(layer, ctx.frame, tracks),

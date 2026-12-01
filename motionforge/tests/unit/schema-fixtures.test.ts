@@ -1,14 +1,27 @@
 /**
- * Schema policy (plan §6.4) for the R2 bump to v4: fixture projects for **every** prior version,
- * round-trip, and visual preservation.
+ * Schema policy (plan §6.4): fixture projects for **every** prior version, round-trip, and visual
+ * preservation — extended for the R3 bump to v5.
  *
  * `tests/fixtures/schema/v{1,2,3}-project.json` are the same small project — a graph layer with a
  * non-identity (and, before v4, inert) transform and transform keyframes, plus a moving solid —
  * as each schema version stored it. v1 has no tracks, so it is compared at frame 0 only.
+ * `v4-project.json` is a richer v4 project (seven layers: solids at several indices including a
+ * hidden one, a group with a parented child, an ellipse, animated layers).
+ *
+ * The visual-preservation reference is `golden/manifest.json`: SHA-256 of the RGBA8 frames the
+ * **v4** evaluator rendered for each fixture, captured in a commit made before any v5 change. A
+ * migrated document must reproduce every one of them exactly.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { CURRENT_SCHEMA_VERSION, deserializeProject, serializeProject, type ProjectDocument } from '@mf/doc';
+import {
+  CURRENT_SCHEMA_VERSION,
+  deserializeProject,
+  legacySolid,
+  serializeProject,
+  type ProjectDocument,
+} from '@mf/doc';
 import { evaluateFrame } from '@mf/eval';
 import { renderComposition } from '@mf/render-ref';
 import { evaluateGraphPixels } from '../../apps/motionforge/src/renderer/graph-pixels.js';
@@ -41,14 +54,21 @@ function v3Reference(frame: number): Buffer {
     }
   }
   comp.tracks = comp.tracks.filter((t) => !(graphLayerIds.has(t.layerId) && t.property !== 'transform.opacity'));
-  (raw as unknown as Record<string, unknown>)['schemaVersion'] = CURRENT_SCHEMA_VERSION;
+  // The v3→v4 change is applied by hand above; the remaining steps (v4→v5) run as normal.
+  (raw as unknown as Record<string, unknown>)['schemaVersion'] = 4;
   const r = deserializeProject(JSON.stringify(raw));
   if (!r.ok) throw new Error(r.error.message);
   return render(r.document, frame);
 }
 
-describe('schema fixtures for every prior version (v1, v2, v3 → v4)', () => {
-  for (const v of [1, 2, 3]) {
+const golden = JSON.parse(readFileSync('tests/fixtures/schema/golden/manifest.json', 'utf8')) as {
+  readonly frames: readonly number[];
+  readonly sha256OfRenderedRgba8: Record<string, Record<string, string>>;
+};
+const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+
+describe(`schema fixtures for every prior version (v1–v4 → v${String(CURRENT_SCHEMA_VERSION)})`, () => {
+  for (const v of [1, 2, 3, 4]) {
     it(`v${String(v)} opens, migrates to v${String(CURRENT_SCHEMA_VERSION)} and validates`, () => {
       const r = deserializeProject(fixture(v));
       expect(r.ok).toBe(true);
@@ -66,6 +86,16 @@ describe('schema fixtures for every prior version (v1, v2, v3 → v4)', () => {
       expect(serializeProject(again.document)).toBe(serializeProject(once));
     });
 
+    it(`v${String(v)} renders every golden frame of the v4 evaluator, byte for byte`, () => {
+      const doc = open(v);
+      const expected = golden.sha256OfRenderedRgba8[`v${String(v)}`]!;
+      for (const frame of golden.frames) {
+        expect({ frame, sha: sha256(render(doc, frame)) }).toEqual({ frame, sha: expected[String(frame)] });
+      }
+    });
+  }
+
+  for (const v of [1, 2, 3]) {
     it(`v${String(v)} renders exactly as v3 did at frame 0`, () => {
       expect(render(open(v), 0).equals(v3Reference(0))).toBe(true);
     });
@@ -77,5 +107,68 @@ describe('schema fixtures for every prior version (v1, v2, v3 → v4)', () => {
     expect(render(open(2), 15).equals(reference)).toBe(true);
     // And the solid really moved, so the comparison is not of two static frames.
     expect(reference.equals(v3Reference(0))).toBe(false);
+  });
+});
+
+describe('the v4 → v5 migration (solids own their colour and size)', () => {
+  it('bakes the index colour and 100×100 into every solid, at its stored index, hidden ones included', () => {
+    const raw = JSON.parse(fixture(4)) as { compositions: { layers: { id: string; kind: string }[] }[] };
+    const doc = open(4);
+    const migratedComps = doc.compositions;
+    raw.compositions.forEach((comp, ci) => {
+      comp.layers.forEach((layer, index) => {
+        const migrated = migratedComps[ci]!.layers[index]!;
+        expect(migrated.id).toBe(layer.id);
+        if (layer.kind === 'solid') expect(migrated.solid).toEqual(legacySolid(index, 'srgb'));
+        else expect(migrated.solid).toBeUndefined();
+      });
+    });
+    expect(migratedComps.flatMap((c) => c.layers).filter((l) => l.kind === 'solid').length).toBeGreaterThan(1);
+  });
+
+  it('reordering a migrated solid no longer recolours it (BUG-11)', () => {
+    const doc = open(4);
+    const comp = doc.compositions[0]!;
+    const solid = comp.layers.find((l) => l.kind === 'solid' && l.visible && !l.parentId)!;
+    const others = comp.layers.filter((l) => l !== solid);
+    // Move it to the other end of the stack, so its index really changes.
+    const layers = comp.layers.indexOf(solid) === 0 ? [...others, solid] : [solid, ...others];
+    expect(layers.indexOf(solid)).not.toBe(comp.layers.indexOf(solid));
+    const reordered: ProjectDocument = { ...doc, compositions: [{ ...comp, layers }, ...doc.compositions.slice(1)] };
+    const paintOf = (d: ProjectDocument) => {
+      const e = evaluateFrame(d, 0, { imagePixels: evaluateGraphPixels(d, new Map()).pixels });
+      if (!e.ok) throw new Error(e.detail);
+      const find = (nodes: readonly { id: string; kind: string; children?: unknown }[]): unknown => {
+        for (const n of nodes) {
+          if (n.id === (solid.id as string)) return (n as unknown as { paint: unknown }).paint;
+          const inner = n.children ? find(n.children as never) : undefined;
+          if (inner) return inner;
+        }
+        return undefined;
+      };
+      return find(e.frame.nodes as never);
+    };
+    expect(paintOf(reordered)).toEqual(paintOf(doc));
+  });
+
+  it('a linear-input project keeps its exact colour (the bake is in the input space)', () => {
+    const raw = JSON.parse(fixture(4)) as { settings: { colorConfig: { inputSpace: string } } };
+    raw.settings.colorConfig.inputSpace = 'linear';
+    const asV4 = deserializeProject(JSON.stringify(raw));
+    if (!asV4.ok) throw new Error(asV4.error.message);
+    // The v4 evaluator decoded the index hue as sRGB regardless of input space; reproduce that by
+    // stripping the baked content (the evaluator's fallback is the v4 code path).
+    const v4Path: ProjectDocument = {
+      ...asV4.document,
+      compositions: asV4.document.compositions.map((c) => ({
+        ...c,
+        layers: c.layers.map((l) => {
+          if (l.kind !== 'solid') return l;
+          const { solid: _baked, ...rest } = l;
+          return rest as typeof l;
+        }),
+      })),
+    };
+    for (const frame of [0, 29]) expect(render(asV4.document, frame).equals(render(v4Path, frame))).toBe(true);
   });
 });

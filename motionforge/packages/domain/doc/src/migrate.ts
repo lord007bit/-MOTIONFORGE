@@ -4,10 +4,12 @@
  * A migration is a pure function from schema N to schema N+1. The runner walks
  * the chain in order and re-validates afterwards, so a broken migration is a
  * test failure rather than a corrupt document. Steps registered: v1→v2 (tracks),
- * v2→v3 (colour config), v3→v4 (graph-layer placement, R2).
+ * v2→v3 (colour config), v3→v4 (graph-layer placement, R2), v4→v5 (solid colour and size,
+ * R3).
  */
 import type { DomainError } from '@mf/core';
-import { CURRENT_SCHEMA_VERSION } from './schema.js';
+import { CURRENT_SCHEMA_VERSION, type ColorSpaceName } from './schema.js';
+import { legacySolid } from './solid.js';
 
 export interface Migration {
   readonly from: number;
@@ -123,6 +125,46 @@ export const MIGRATIONS: readonly Migration[] = Object.freeze([
             )
           : comp['tracks'];
         return { ...comp, layers: nextLayers, ...(tracks === undefined ? {} : { tracks }) };
+      });
+      return migrated;
+    },
+  },
+  {
+    from: 4,
+    to: 5,
+    describe: 'Solid layers: bake the colour and 100×100 size each solid was drawn with into the layer, so reordering no longer recolours it (schema v5).',
+    migrate(input) {
+      /**
+       * Before v5 a solid's colour was a hue from its index in the composition's layer list and its
+       * size was always 100×100 (BUG-11). Both are written into the layer exactly as they were
+       * drawn (D9 = A), in the project's input space so the decoded colour is bit-identical — see
+       * `legacySolidColor`. The index is the position in the stored `layers` array, which is the
+       * one the old evaluator used, groups and every other kind included.
+       *
+       * `inPoint`, `outPoint` and `anchor` are optional and their absence means what every v4
+       * layer did (always present, origin anchor), so nothing is written for them.
+       */
+      const settings = input['settings'];
+      const colorConfig = typeof settings === 'object' && settings !== null ? (settings as Record<string, unknown>)['colorConfig'] : undefined;
+      const declared = typeof colorConfig === 'object' && colorConfig !== null ? (colorConfig as Record<string, unknown>)['inputSpace'] : undefined;
+      const inputSpace: ColorSpaceName = declared === 'linear' || declared === 'rec709' ? declared : 'srgb';
+      const compositions = input['compositions'];
+      const migrated: Record<string, unknown> = { ...input, schemaVersion: 5 };
+      if (!Array.isArray(compositions)) return migrated;
+      migrated['compositions'] = compositions.map((c) => {
+        if (typeof c !== 'object' || c === null) return c;
+        const comp = c as Record<string, unknown>;
+        const layers = comp['layers'];
+        if (!Array.isArray(layers)) return comp;
+        let changed = false;
+        const nextLayers = layers.map((layer: unknown, index: number) => {
+          if (typeof layer !== 'object' || layer === null) return layer;
+          const l = layer as Record<string, unknown>;
+          if (l['kind'] !== 'solid' || l['solid'] !== undefined) return layer;
+          changed = true;
+          return { ...l, solid: legacySolid(index, inputSpace) };
+        });
+        return changed ? { ...comp, layers: nextLayers } : comp;
       });
       return migrated;
     },

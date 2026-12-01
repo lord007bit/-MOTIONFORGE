@@ -154,6 +154,9 @@ importers:
       '@mf/core':
         specifier: workspace:*
         version: link:../../foundation/core
+      '@mf/ir':
+        specifier: workspace:*
+        version: link:../../foundation/ir
 
   packages/engine/anim:
     dependencies:
