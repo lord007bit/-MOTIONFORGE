@@ -187,7 +187,8 @@ describe('LayersPanel — inline rename', () => {
   it('Escape cancels; a blank or unchanged name commits nothing', () => {
     const onRename = vi.fn();
     render(<Host spies={{ onRename }} />);
-    fireEvent.doubleClick(screen.getByText('Glow'));
+    // Double-click anywhere on the row, not only on the name's text.
+    fireEvent.doubleClick(row(/Glow/));
     let input = screen.getByRole('textbox', { name: 'Layer name' });
     fireEvent.change(input, { target: { value: 'Nope' } });
     fireEvent.keyDown(input, { key: 'Escape' });
@@ -199,6 +200,12 @@ describe('LayersPanel — inline rename', () => {
     fireEvent.doubleClick(screen.getByText('Glow'));
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Layer name' }), { key: 'Enter' });
     expect(onRename).not.toHaveBeenCalled();
+  });
+
+  it('double-clicking a toggle button does not open the editor', () => {
+    render(<Host spies={{}} />);
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'Lock Glow' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
   it('row keys are inert while renaming, so Delete edits the text instead of the document', () => {

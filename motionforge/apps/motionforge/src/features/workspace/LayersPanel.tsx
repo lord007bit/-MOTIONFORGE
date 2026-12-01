@@ -272,6 +272,12 @@ export function LayersPanel(props: LayersPanelProps) {
                 tabIndex={layer.id === (anchorId ?? layers[0]?.id) ? 0 : -1}
                 draggable={renaming !== layer.id}
                 onClick={(e: MouseEvent<HTMLDivElement>) => { select(layer.id, e); }}
+                onDoubleClick={(e) => {
+                  // Anywhere on the row renames, as in every layer list — except the toggle buttons,
+                  // where a quick double press means "toggle twice", and the open editor itself.
+                  if ((e.target as Element).closest('button, input')) return;
+                  setRenaming(layer.id);
+                }}
                 onContextMenu={(e) => { e.preventDefault(); openMenuAt(layer.id, e.clientX, e.clientY); }}
                 onKeyDown={(e) => { onRowKeyDown(e, layer.id, index); }}
                 onDragStart={(e) => { onDragStart(e, layer.id); }}
@@ -318,7 +324,7 @@ export function LayersPanel(props: LayersPanelProps) {
                       onCancel={() => { setRenaming(null); focusRow(layer.id); }}
                     />
                   ) : (
-                    <span onDoubleClick={(e) => { e.stopPropagation(); setRenaming(layer.id); }}>{layer.name}</span>
+                    layer.name
                   )}
                 </span>
                 <span role="gridcell" className={styles['layerKind']}>{layer.kind}</span>
