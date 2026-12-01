@@ -129,8 +129,15 @@ source.
 ### 3.1 Semantics
 
 ```
-coverage(p) = combine over masks in order, starting from 1 (fully visible)
+coverage(p) = combine over masks in order, starting from
+              0 if the first mask's mode is `add`, and 1 (fully visible) otherwise
 ```
+
+The starting value follows the convention compositors share (After Effects among them): a first
+`add` mask reveals only where it is, a first `subtract` hides only where it is. Until R5 this
+section said "starting from 1" for every chain, which made a lone `add` mask — the UI's default
+mode — change nothing in the reference while the GPU clipped to it (BUG-36). An empty mask list is
+still coverage 1 everywhere.
 
 | Mode | Operation | Meaning |
 |---|---|---|
@@ -140,6 +147,10 @@ coverage(p) = combine over masks in order, starting from 1 (fully visible)
 
 - Order matters for `add`/`subtract`; `intersect` is order-independent but is
   evaluated in order for determinism.
+- `add` after the first mask is a union, which a GPU pass that only multiplies its source cannot
+  express. The GPU plan keeps the layer's unmasked pixels in a target of its own for such a chain
+  (`MaskPass.unmaskedSource`) and recovers the coverage so far as the ratio of masked to unmasked
+  alpha.
 - `inverted: true` replaces `m` with `1 − m` **before** combination.
 - When a layer has **no** masks, `coverage(p) = 1` everywhere. An empty mask list
   and a fully-revealing mask must produce identical pixels, and this is tested.

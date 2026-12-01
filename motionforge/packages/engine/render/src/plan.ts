@@ -219,6 +219,14 @@ export interface MaskPass {
   readonly source: string;
   readonly target: string;
   readonly masks: readonly MaskOp[];
+  /**
+   * The layer **before any mask**, for an `add` mask that is not the first in its chain (R5, BUG-36).
+   *
+   * `add` is a union (`coverage = min(1, coverage + m)`), which a pass that only multiplies its
+   * source cannot express. When this is set the shader recovers the coverage so far as
+   * `source.a / unmasked.a` and writes `unmasked × min(1, coverage + m)`.
+   */
+  readonly unmaskedSource?: string;
 }
 
 /**

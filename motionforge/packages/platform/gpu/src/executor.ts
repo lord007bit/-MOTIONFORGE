@@ -213,8 +213,6 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
 
   let uniformBuffer: GPUBuffer | null = null;
   let uniformCapacity = 0;
-  let storageBuffer: GPUBuffer | null = null;
-  let storageCapacity = 0;
 
   let pool: TargetPool | null = null;
 
@@ -274,18 +272,31 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
     return uniformBuffer;
   };
 
-  const ensureStorageBuffer = (bytes: number): GPUBuffer => {
-    if (storageBuffer && storageCapacity >= bytes) return storageBuffer;
-    if (storageBuffer) storageBuffer.destroy();
-    let capacity = 4096;
-    while (capacity < bytes) capacity *= 2;
-    storageBuffer = device.createBuffer({
-      label: 'mf-storage-buffer',
-      size: capacity,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    });
-    storageCapacity = capacity;
-    return storageBuffer;
+  /**
+   * Storage data (mask points, blur and shadow kernels) gets **one buffer per pass** (R5, BUG-35).
+   *
+   * Every pass of a frame is recorded into one command encoder and submitted once, and
+   * `queue.writeBuffer` runs before that submit. A single shared storage buffer written at offset 0
+   * by each pass therefore held only the **last** pass's data when the GPU ran: a layer with two
+   * blurs of different radii blurred twice with the second kernel (209/255 off the reference), and
+   * a buffer grown mid-frame was destroyed under the bind groups already recorded. Uniforms never
+   * had the problem — they are packed into per-pass slots and written once.
+   *
+   * The buffers are small (a kernel is at most a few hundred floats) and live for one frame: they
+   * are released when the next frame starts, or on dispose. `destroy()` on a buffer that submitted
+   * work still uses is deferred by WebGPU until that work completes.
+   */
+  let frameStorage: GPUBuffer[] = [];
+  const releaseFrameStorage = (): void => {
+    for (const b of frameStorage) b.destroy();
+    frameStorage = [];
+  };
+  const uploadStorage = (data: Float32Array, label: string): GPUBuffer => {
+    const bytes = Math.max(16, Math.ceil(data.byteLength / 4) * 4);
+    const buffer = device.createBuffer({ label, size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(buffer, 0, data.buffer, data.byteOffset, data.byteLength);
+    frameStorage.push(buffer);
+    return buffer;
   };
 
   /**
@@ -639,7 +650,9 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
                 ? [pass.destination, pass.source, pass.backdrop]
                 : pass.kind === 'effect' && pass.mixSource !== undefined
                   ? [pass.target, pass.source, pass.mixSource]
-                  : [pass.target, pass.source];
+                  : pass.kind === 'mask' && pass.unmaskedSource !== undefined
+                    ? [pass.target, pass.source, pass.unmaskedSource]
+                    : [pass.target, pass.source];
             for (const id of ids) {
               if (!id || id === presentableId) continue;
               const desc = descOf(id);
@@ -656,6 +669,8 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
       const uniforms = ensureUniformBuffer(uniformSlotCount * UNIFORM_STRIDE);
       const uniformData = new Float32Array((uniformSlotCount * UNIFORM_STRIDE) / 4);
 
+      // The previous frame's storage buffers: its submit (if any) has been issued, so they can go.
+      releaseFrameStorage();
       const encoder = device.createCommandEncoder({ label: 'mf-frame' });
       /** Byte cursor into the packed vertex buffer, advanced per draw. */
       let drawCursor = 0;
@@ -987,7 +1002,8 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
           const desc = descOf(maskPass.target);
           const view = viewOf(maskPass.target);
           const srcView = viewOf(maskPass.source);
-          if (!desc || !view || !srcView) {
+          const unmaskedView = maskPass.unmaskedSource === undefined ? srcView : viewOf(maskPass.unmaskedSource);
+          if (!desc || !view || !srcView || !unmaskedView) {
             return { ok: false, stats: lastStats, message: `Mask pass "${pass.id}" has a missing source or target.` };
           }
           const op = maskPass.masks[0];
@@ -997,8 +1013,7 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
           }
 
           const pointFloats = op.points ? [...op.points] : [0, 0];
-          const storeBuf = ensureStorageBuffer(Math.max(16, pointFloats.length * 4));
-          device.queue.writeBuffer(storeBuf, 0, new Float32Array([...pointFloats, 0, 0, 0, 0]).buffer, 0, Math.max(16, pointFloats.length * 4));
+          const storeBuf = uploadStorage(new Float32Array([...pointFloats, 0, 0, 0, 0]), `mf-mask-points-${pass.id}`);
 
           const base = slot * (UNIFORM_STRIDE / 4);
           const geom =
@@ -1019,7 +1034,7 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
             desc.height,
             // Point count for a path mask; the shader reads it from `size.z`.
             op.kind === 'path' ? pointFloats.length / 2 : 0,
-            0,
+            maskPass.unmaskedSource !== undefined ? 1 : 0,
             ...geom,
             // `inv0`/`inv1`/`inv2` are three separate vec4 members in the WGSL
             // struct, so each column occupies FOUR floats. Writing the six useful
@@ -1066,6 +1081,7 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
               { binding: 0, resource: srcView },
               { binding: 1, resource: { buffer: uniforms, offset: uniformOffset, size: MASK_STRUCT_BYTES } },
               { binding: 2, resource: { buffer: storeBuf, offset: 0, size: Math.max(16, pointFloats.length * 4) } },
+              { binding: 3, resource: unmaskedView },
             ],
           });
           // Writing a different target than it reads, so a clear would only throw
@@ -1143,8 +1159,7 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
               : [1];
             const count = kernel.length;
             const floats = new Float32Array(kernel);
-            const storeBuf = ensureStorageBuffer(Math.max(16, floats.byteLength));
-            device.queue.writeBuffer(storeBuf, 0, floats.buffer, 0, floats.byteLength);
+            const storeBuf = uploadStorage(floats, `mf-kernel-${pass.id}`);
             const tint = effectPass.effect.color ?? { r: 0, g: 0, b: 0, a: 1 };
             uniformData.set(
               packFloats(
@@ -1189,8 +1204,7 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
           if (isBlur && effectPass.kind === 'effect' && effectPass.kernel) {
             const kernel = effectPass.kernel;
             const floats = new Float32Array(kernel);
-            const storeBuf = ensureStorageBuffer(Math.max(16, floats.byteLength));
-            device.queue.writeBuffer(storeBuf, 0, floats.buffer, 0, floats.byteLength);
+            const storeBuf = uploadStorage(floats, `mf-kernel-${pass.id}`);
             const base = slot * (UNIFORM_STRIDE / 4);
             const horizontal = effectPass.axis === 'horizontal';
             // Integer texel steps: the shader walks whole pixels, and a float step
@@ -1424,9 +1438,7 @@ export function createPlanExecutor(device: GPUDevice, tracker: ResourceTracker):
       uniformBuffer?.destroy();
       uniformBuffer = null;
       uniformCapacity = 0;
-      storageBuffer?.destroy();
-      storageBuffer = null;
-      storageCapacity = 0;
+      releaseFrameStorage();
       pool?.dispose();
       pool = null;
       fullscreenCache.clear();

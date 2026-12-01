@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 type Report = Awaited<ReturnType<NonNullable<Window['__refCompare']>['run']>>;
@@ -45,6 +46,18 @@ test.describe('GPU output against the independent CPU reference', () => {
     const page = await browser.newPage();
     shared = await run(page);
     await page.close();
+    // Opt-in: write the measured deltas for a results document (`MF_PARITY_REPORT=<file>`).
+    const out = process.env['MF_PARITY_REPORT'];
+    if (out) {
+      const rows = shared.cases.map((c) => ({
+        name: c.name,
+        tolerance: c.tolerance,
+        maxChannelDelta: c.maxChannelDelta,
+        differingPixels: c.differingPixels,
+        precisionBound: c.precisionBound === true,
+      }));
+      writeFileSync(out, `${JSON.stringify({ vendor: shared.vendor, cases: rows }, null, 2)}\n`);
+    }
   });
 
   test('every comparison case agrees within tolerance', () => {

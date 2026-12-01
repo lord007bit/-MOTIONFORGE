@@ -559,8 +559,14 @@ export function compileFrame(frame: EvaluatedFrame, options: CompileOptions = {}
     let current = startTarget;
     let other = spare;
     let currentDeps = deps;
+    /**
+     * A later `add` mask needs the unmasked layer (BUG-36), so the chain must not overwrite it:
+     * a third target takes its place in the ping-pong and `startTarget` stays intact.
+     */
+    const needsUnmasked = masks.some((m, i) => i > 0 && m.mode === 'add');
+    const scratch = needsUnmasked ? newTarget() : null;
 
-    for (const mask of masks) {
+    for (const [index, mask] of masks.entries()) {
       const op = maskToOp(mask, transform);
       if (!op) {
         diagnostics.push({
@@ -574,12 +580,18 @@ export function compileFrame(frame: EvaluatedFrame, options: CompileOptions = {}
       passSeq += 1;
       // Read from `current`, write to `other`: the ping-pong keeps source and
       // destination distinct, which WebGPU requires.
-      pushPass({ kind: 'mask', id, source: current, target: other, masks: [op] }, currentDeps);
+      const union = index > 0 && mask.mode === 'add';
+      pushPass(
+        { kind: 'mask', id, source: current, target: other, masks: [op], ...(union ? { unmaskedSource: startTarget } : {}) },
+        currentDeps,
+      );
       currentDeps = [...currentDeps, id];
       const swap = current;
       current = other;
-      other = swap;
+      other = scratch !== null && swap === startTarget ? scratch : swap;
     }
+    // The extra target is released here; the caller releases the pair it handed in.
+    if (scratch !== null) dropTarget();
     return { target: current, spare: other, deps: currentDeps };
   };
 

@@ -195,7 +195,7 @@ struct MaskParams {
   // z: inverted (0/1)
   // w: feather
   shape: vec4f,
-  // x,y: target size; z,w: unused
+  // x,y: target size; z: path point count; w: 1 for a union (a non-first add mask, BUG-36)
   size: vec4f,
   // rect: x,y,w,h; ellipse: x,y,w,h; polygon: sides,radius,rotationDeg
   geom: vec4f,
@@ -212,6 +212,8 @@ struct MaskParams {
 @group(0) @binding(0) var srcTex: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> p : MaskParams;
 @group(0) @binding(2) var<storage, read> pts : array<vec2f>;
+// The layer before any mask, read only for a union (size.w = 1). Otherwise the source is bound.
+@group(0) @binding(3) var unmaskedTex: texture_2d<f32>;
 
 /**
  * Path point count.
@@ -394,11 +396,17 @@ fn fs_mask(@builtin(position) fragCoord: vec4f) -> @location(0) vec4f {
   let seeded = select(0.0, 1.0, p.seed.w > 0.0);
   let texel = textureLoad(srcTex, vec2i(px), 0) * (1.0 - seeded) + p.seed * seeded;
   let mode = u32(p.shape.y + 0.5);
+  if (mode == 0u && p.size.w > 0.5) {
+    // A non-first add is a union: coverage = min(1, coverage + m). The coverage so far is the
+    // ratio of the masked alpha to the unmasked alpha (every channel was scaled by it alike).
+    let o = textureLoad(unmaskedTex, vec2i(px), 0);
+    var so_far = 0.0;
+    if (o.a > 0.000001) { so_far = clamp(texel.a / o.a, 0.0, 1.0); }
+    return o * min(1.0, so_far + m);
+  }
   var factor = 1.0;
   if (mode == 0u) {
-    // add: coverage accumulates toward 1. Because the CPU accumulates coverage
-    // before applying it, a single add mask scales the layer by m; for chains the
-    // compiler emits one pass per mask and the accumulate happens in the target.
+    // The first add: coverage starts at 0 (spec §3.1), so the layer is scaled by m.
     factor = m;
   } else if (mode == 1u) {
     factor = 1.0 - m;

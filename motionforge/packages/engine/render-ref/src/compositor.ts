@@ -828,7 +828,12 @@ function applyMasks(s: LinearSurface, masks: readonly IrMask[], transform: Mat3,
   const inverse = invertAffine(transform.m);
   if (!inverse) return;
 
-  const coverage = new Float64Array(s.width * s.height).fill(1);
+  /**
+   * Coverage starts at 0 when the first mask is `add`, and at 1 otherwise (spec §3.1, R5 BUG-36).
+   * Starting at 1 unconditionally made a lone `add` mask a no-op here, while the GPU clipped to it —
+   * so the preview and this reference disagreed on the default mask mode.
+   */
+  const coverage = new Float64Array(s.width * s.height).fill(masks[0]!.mode === 'add' ? 0 : 1);
 
   for (const mask of masks) {
     if (mask.feather > COMPOSITION_LIMITS.maxBlurRadius) {

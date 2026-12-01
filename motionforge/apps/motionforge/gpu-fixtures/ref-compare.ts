@@ -717,13 +717,19 @@ async function run(): Promise<CompareReport> {
     blurFloor,
   );
   /*
-   * Length 13 makes the step exactly 1 and every offset `k − 6.5` a half: each sample sits on an
-   * exact .5, where JavaScript's Math.round (the reference) and WGSL's round (half to even)
-   * disagree on every other pixel. BUG-34's rounding half is only observable here.
+   * Length 3 takes ceil(3) = 3 samples at step 3 / 2 = 1.5, so the offsets are −1.5, 0 and +1.5:
+   * two of every three samples sit on an exact .5, where JavaScript's Math.round (the reference)
+   * and WGSL's round (half to even) disagree for every other pixel column. BUG-34's rounding half
+   * is only observable on such offsets. (An integer length L ≥ 2 never gives a step of exactly 1,
+   * because the step is L / (ceil(L) − 1).)
+   *
+   * The two roundings of n + 0.5 differ only for even n (n + 1 against n), and that is visible only
+   * where pixels n and n + 1 straddle an edge, so the rectangle's vertical edges sit after even
+   * columns: x = 51 (between 50 and 51) and x = 89 (between 88 and 89).
    */
   await compositionCompare(
     'effect: directional blur on exact half-pixel offsets',
-    buildShapeProject({ geometry: rect, effects: [{ id: 'e1', type: 'directional-blur', enabled: true, opacity: 1, params: { angleDeg: 0, length: 13 } }] }),
+    buildShapeProject({ geometry: { kind: 'rect', x: 51, y: 30, width: 38, height: 30, cornerRadius: 0 }, effects: [{ id: 'e1', type: 'directional-blur', enabled: true, opacity: 1, params: { angleDeg: 0, length: 3 } }] }),
     6,
     blurFloor,
   );
@@ -745,6 +751,83 @@ async function run(): Promise<CompareReport> {
       type === 'gaussian-blur' || type === 'directional-blur' || type === 'drop-shadow' ? blurFloor : undefined,
     );
   }
+
+  /*
+   * R5: two passes in one frame that each upload a storage buffer (blur kernels, shadow kernels,
+   * mask points). Every case above has at most one such pass per frame, so a frame whose passes
+   * overwrite one another's storage data would pass all of them.
+   */
+  await compositionCompare(
+    'storage: two gaussian blurs of different radii',
+    buildShapeProject({
+      geometry: rect,
+      effects: [
+        { id: 'e1', type: 'gaussian-blur', enabled: true, opacity: 1, params: { radius: 2 } },
+        { id: 'e2', type: 'gaussian-blur', enabled: true, opacity: 1, params: { radius: 9 } },
+      ],
+    }),
+    6,
+    blurFloor,
+  );
+  await compositionCompare(
+    'storage: gaussian blur then drop shadow',
+    buildShapeProject({
+      geometry: rect,
+      effects: [
+        { id: 'e1', type: 'gaussian-blur', enabled: true, opacity: 1, params: { radius: 8 } },
+        { id: 'e2', type: 'drop-shadow', enabled: true, opacity: 1, params: { offsetX: 7, offsetY: 6, blur: 2, shadowOpacity: 0.8 }, color: { r: 0, g: 0, b: 0.2, a: 1 } },
+      ],
+    }),
+    6,
+    blurFloor,
+  );
+  await compositionCompare(
+    'storage: two polygon masks',
+    buildShapeProject({
+      geometry: { kind: 'rect', x: 10, y: 8, width: 140, height: 80, cornerRadius: 0 },
+      masks: [
+        { id: 'm1', name: 'Triangle', mode: 'add', inverted: false, feather: 0, geometry: { kind: 'path', closed: true, points: [{ x: 20, y: 80 }, { x: 80, y: 10 }, { x: 140, y: 80 }] } },
+        { id: 'm2', name: 'Band', mode: 'intersect', inverted: false, feather: 0, geometry: { kind: 'path', closed: true, points: [{ x: 0, y: 30 }, { x: 160, y: 30 }, { x: 160, y: 70 }, { x: 0, y: 70 }, { x: 0, y: 50 }] } },
+      ],
+    }),
+    0,
+  );
+
+  /*
+   * R5, BUG-36: mask-mode combinations. A first `add` starts from zero coverage; a later `add` is a
+   * union, which a multiply-only pass cannot express.
+   */
+  const bigRect = { kind: 'rect', x: 10, y: 8, width: 140, height: 80, cornerRadius: 0 } as const;
+  const leftBox = { kind: 'rect', x: 20, y: 20, width: 50, height: 50, cornerRadius: 0 } as const;
+  const rightDisc = { kind: 'ellipse', x: 60, y: 30, width: 60, height: 50 } as const;
+  await compositionCompare(
+    'mask: a single add',
+    buildShapeProject({ geometry: bigRect, masks: [{ id: 'm1', name: 'A', mode: 'add', inverted: false, feather: 0, geometry: rightDisc }] }),
+    0,
+  );
+  await compositionCompare(
+    'mask: add then add (union)',
+    buildShapeProject({
+      geometry: bigRect,
+      masks: [
+        { id: 'm1', name: 'A', mode: 'add', inverted: false, feather: 0, geometry: leftBox },
+        { id: 'm2', name: 'B', mode: 'add', inverted: false, feather: 0, geometry: rightDisc },
+      ],
+    }),
+    0,
+  );
+  await compositionCompare(
+    'mask: subtract then add',
+    buildShapeProject({
+      geometry: bigRect,
+      masks: [
+        { id: 'm1', name: 'A', mode: 'subtract', inverted: false, feather: 0, geometry: leftBox },
+        { id: 'm2', name: 'B', mode: 'add', inverted: false, feather: 0, geometry: rightDisc },
+        { id: 'm3', name: 'C', mode: 'intersect', inverted: true, feather: 0, geometry: { kind: 'rect', x: 0, y: 70, width: 160, height: 26, cornerRadius: 0 } },
+      ],
+    }),
+    0,
+  );
 
   device.destroy();
   void W;
