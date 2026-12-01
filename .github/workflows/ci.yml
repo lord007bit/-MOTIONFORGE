@@ -1,0 +1,98 @@
+# MotionForge CI (renovation R1.2, decision D7).
+#
+# - Every push and pull request: frozen install, typecheck, unit + integration tests,
+#   dependency-layer lint, production build.
+# - Pushes to main, nightly, manual runs, and pushes with "[ci browser]" in the commit message: additionally the Playwright e2e suite and the
+#   GPU suite. GitHub-hosted runners have no GPU, so WebGPU runs on SwiftShader (a CPU
+#   rasteriser); results are correctness evidence, not hardware performance (D7).
+#
+# Toolchain is pinned to the repository's own pins: Node 20 (`motionforge/.nvmrc`) and
+# pnpm 9.15.9 through corepack (`packageManager` in `motionforge/package.json`).
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '30 2 * * *' # nightly, 02:30 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: motionforge
+
+jobs:
+  verify:
+    name: Typecheck · unit/integration · layers · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: motionforge/.nvmrc
+      - name: Enable corepack (pnpm 9.15.9 from packageManager)
+        run: corepack enable && corepack pnpm --version
+      - name: Install (frozen lockfile)
+        run: corepack pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: corepack pnpm run typecheck
+      - name: Dependency layers
+        run: corepack pnpm run lint:layers
+      - name: Unit and integration tests
+        run: corepack pnpm run test
+      - name: Build
+        run: corepack pnpm run build
+      - name: Scorecards are reproducible
+        run: |
+          python3 tools/recompute_stage3_scorecard.py --check
+          python3 tools/recompute_stage12_scorecard.py --check
+      - name: Documentation links (current docs)
+        run: node tools/check-links.mjs
+      - name: Tests left the tree clean
+        run: git status --porcelain && test -z "$(git status --porcelain)"
+
+  browser:
+    name: E2E and GPU (SwiftShader)
+    # Also on any push whose head commit message contains "[ci browser]", so a working branch can
+    # get a full browser run before it reaches main (workflow_dispatch only works once the workflow
+    # is on the default branch).
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || contains(github.event.head_commit.message, '[ci browser]')))
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: motionforge/.nvmrc
+      - run: corepack enable
+      - name: Install (frozen lockfile)
+        run: corepack pnpm install --frozen-lockfile
+      - name: Install pinned Playwright Chromium
+        run: corepack pnpm exec playwright install --with-deps chromium
+      - name: E2E suite
+        run: corepack pnpm run test:e2e
+      - name: GPU suite (SwiftShader)
+        if: always()
+        run: corepack pnpm run test:gpu
+      - name: Tests left the tree clean
+        if: always()
+        run: git status --porcelain && test -z "$(git status --porcelain)"
+      - name: Upload traces and failure screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: motionforge/test-results
+          retention-days: 14
+          if-no-files-found: ignore

@@ -12,13 +12,13 @@
 import { defineConfig, mergeConfig } from 'vitest/config';
 import base from './vitest.config.js';
 
-export default mergeConfig(
-  base,
-  defineConfig({
-    test: {
-      include: ['tests/evidence/**/*.test.ts'],
-      exclude: ['node_modules/**'],
-      testTimeout: 120_000,
-    },
-  }),
-);
+/**
+ * `mergeConfig` concatenates arrays, so merging `include`/`exclude` into the base config
+ * produced the base's unit-test globs plus the base's `tests/perf/**` exclusion — the harness
+ * selected the wrong files (found and fixed in renovation R1). The globs are therefore
+ * replaced after the merge instead of merged.
+ */
+const merged = mergeConfig(base, defineConfig({ test: { testTimeout: 120_000 } }));
+merged.test = { ...merged.test, include: ['tests/evidence/**/*.test.ts'], exclude: ['node_modules/**'] };
+
+export default merged;

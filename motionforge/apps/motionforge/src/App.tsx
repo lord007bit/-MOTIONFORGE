@@ -1,3 +1,5 @@
+import { skipReasonFor, type SkipEntry } from './features/workspace/skip-presentation.js';
+import { applyDeltaAboutPivot } from './features/viewport/gizmo.js';
 import { ProjectConflictNotice } from './features/workspace/ProjectConflictNotice.js';
 import { DepthPlacementPanel } from './features/workspace/DepthPlacementPanel.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,7 +27,7 @@ import { defaultGeometry, stage4Commands } from './commands/stage4Commands.js';
 import { useCoordination, useDispatch } from './app/coordination/store.js';
 import { createAudioPlayback } from './platform/audio-playback.js';
 import { activeLayerId } from './app/coordination/selectors.js';
-import { animCommands } from './commands/animCommands.js';
+import { animatedPropertiesOf, animCommands } from './commands/animCommands.js';
 import { addSceneCamera, addSceneLight, addSceneObject } from './commands/scene3dCommands.js';
 import { ANIMATABLE_PROPERTIES, resolveTransform, type AnimatableProperty } from '@mf/anim';
 import { TimelineEditor } from './features/timeline/TimelineEditor.js';
@@ -138,6 +140,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
    * previewed has never been proven to render at all.
    */
   const [rendererClient, setRendererClient] = useState<RendererClient | null>(null);
+  /** The preview's not-drawn layers, lifted from the Viewport so the inspector can name them too. */
+  const [previewSkips, setPreviewSkips] = useState<readonly SkipEntry[]>([]);
 
   /**
    * The export queue.
@@ -1017,11 +1021,28 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
    * is what makes `Ctrl+Z` after a drag restore the pre-drag reading.
    */
   const commitTransform = useCallback(
-    (delta: { x: number; y: number; scaleX: number; scaleY: number; rotationDeg: number }) => {
+    (delta: { x: number; y: number; scaleX: number; scaleY: number; rotationDeg: number; pivot?: { x: number; y: number } }) => {
       if (!document || !composition || !selectedLayerId) return;
       const layer = composition.layers.find((l) => l.id === selectedLayerId);
       if (!layer) return;
       if (layer.locked) return; // Locked layers are not transformable.
+
+      /**
+       * Scale and rotate pivot about the selection's centre — what the gizmo measured and what
+       * its ghost showed — for every layer kind (R2.3). Without a parent the layer's transform is
+       * in composition space, so the compensation is exact; a parented layer (no UI creates one
+       * yet, GAP-01) keeps the plain factors.
+       */
+      const placeFrom = (current: { x: number; y: number; scaleX: number; scaleY: number; rotationDeg: number }) =>
+        delta.pivot && !layer.parentId
+          ? applyDeltaAboutPivot(current, delta, delta.pivot)
+          : {
+              x: current.x + delta.x,
+              y: current.y + delta.y,
+              scaleX: current.scaleX * delta.scaleX,
+              scaleY: current.scaleY * delta.scaleY,
+              rotationDeg: current.rotationDeg + delta.rotationDeg,
+            };
 
       const fields: { property: AnimatableProperty; factor: number }[] = [
         { property: 'transform.x', factor: delta.x },
@@ -1030,7 +1051,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         { property: 'transform.scaleY', factor: delta.scaleY },
         { property: 'transform.rotationDeg', factor: delta.rotationDeg },
       ];
-      const animated = new Set(composition.tracks.map((t) => t.property));
+      // Only **this** layer's tracks decide keying (BUG-16).
+      const animated = animatedPropertiesOf(composition.tracks, selectedLayerId);
       const isAnimated = fields.some((f) => animated.has(f.property));
 
       if (isAnimated) {
@@ -1044,11 +1066,11 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
           });
         }
         const resolved = resolveTransform(selectedLayerId, layer.transform, tracks, playheadFrame);
+        const placed = placeFrom(resolved);
         let next = document;
-        for (const { property, factor } of fields) {
-          const field = property.split('.')[1] as keyof typeof resolved;
-          const current = resolved[field];
-          const value = field === 'scaleX' || field === 'scaleY' ? current * factor : current + factor;
+        for (const { property } of fields) {
+          const field = property.split('.')[1] as keyof typeof placed;
+          const value = placed[field];
           const keyedHere = composition.tracks
             .find((t) => t.layerId === selectedLayerId && t.property === property)
             ?.keys.some((k) => k.frame === playheadFrame) ?? false;
@@ -1065,14 +1087,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       }
 
       const t = layer.transform;
-      const next = {
-        ...t,
-        x: t.x + delta.x,
-        y: t.y + delta.y,
-        scaleX: t.scaleX * delta.scaleX,
-        scaleY: t.scaleY * delta.scaleY,
-        rotationDeg: t.rotationDeg + delta.rotationDeg,
-      };
+      const next = { ...t, ...placeFrom(t) };
       history.run(`Transform ${layer.name}`, documentCommands.patchLayer(document, selectedLayerId, { transform: next }));
     },
     [document, composition, selectedLayerId, playheadFrame, history],
@@ -1275,6 +1290,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
           onBeginScrub={beginPropertyScrub}
           onEndScrub={endPropertyScrub}
           layerGraph={selectedGraph ? { id: selectedGraph.id, name: selectedGraph.name, nodes: selectedGraph.nodes.length } : null}
+          skipReason={skipReasonFor(previewSkips, selectedLayerId)}
           onCreateGraph={() => { runCommand('graph.createForLayer'); }}
           onDetachGraph={() => { runCommand('graph.detachFromLayer'); }}
           chrome="bare"
@@ -1628,6 +1644,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                   capabilities={exporter.capabilities}
                   capabilitiesError={exporter.capabilitiesError}
                   jobs={exporter.jobs}
+                  layerName={(id) => composition?.layers.find((l) => l.id === id)?.name}
                   activeJobId={exporter.activeJobId}
                   compositionName={document?.name ?? 'no project'}
                   compositionWidth={composition?.settings.width ?? 0}
@@ -1718,6 +1735,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                 frame={playheadFrame}
                 selectedLayerId={selectedLayerId}
                 onTransformCommit={commitTransform}
+                onSkippedLayers={setPreviewSkips}
                 onSelectionChange={(id) => {
                   if (id) dispatch({ type: 'selectLayer', layerId: id });
                   else dispatch({ type: 'clearSelection' });
@@ -1872,6 +1890,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                     // Resolve against the live document, then commit one entry.
                     if (document) history.run(label, fn(document));
                   }}
+                  onNotice={(message) => { store.notify('warning', message); }}
                 />
                 {showGraph && (
                   <div className={workspace['graphSplit']}>
@@ -1926,6 +1945,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                       if (document) history.run(label, fn(document));
                     }}
                     onKeyPosition={keySelectedPosition}
+                    onNotice={(message) => { store.notify('warning', message); }}
                   />
                 )}
               </div>

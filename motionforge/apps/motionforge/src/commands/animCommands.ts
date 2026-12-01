@@ -163,6 +163,45 @@ export interface AnimCommands {
   ) => ProjectDocument;
 }
 
+/**
+ * Frames a key move would land on that are held by keys which are not moving.
+ *
+ * `moveKeys` refuses such a move (overwriting would lose a key undo cannot rebuild). Before R2.7 the
+ * refusal was silent: the drag snapped back and nothing said why. Surfaces call this first and show
+ * a notice when it is non-empty (BUG-10).
+ */
+/**
+ * The properties of **one layer** that have keyframes — the ones a viewport drag must key rather
+ * than set statically (BUG-16). Reading every layer's tracks, as before R2, made a drag on a static
+ * layer write keyframes whenever any other layer happened to be animated.
+ */
+export function animatedPropertiesOf(tracks: readonly DocumentTrack[], layerId: LayerId | string): Set<string> {
+  return new Set(tracks.filter((t) => t.layerId === layerId).map((t) => t.property));
+}
+
+export function keyMoveCollisions(
+  composition: { readonly tracks: readonly DocumentTrack[] },
+  layerId: string,
+  property: string,
+  frames: readonly number[],
+  delta: number,
+): readonly number[] {
+  if (delta === 0) return [];
+  const track = composition.tracks.find((t) => t.layerId === layerId && t.property === property);
+  if (!track) return [];
+  const moving = new Set(frames);
+  const occupied = new Set(track.keys.filter((k) => !moving.has(k.frame)).map((k) => k.frame));
+  return frames.map((f) => f + delta).filter((f) => occupied.has(f));
+}
+
+/** The notice shown when a key move is refused. */
+export function keyCollisionMessage(collisions: readonly number[]): string {
+  const list = collisions.slice(0, 3).map(String).join(', ');
+  return collisions.length === 1
+    ? `Key not moved: frame ${list} already has a key on this property.`
+    : `Keys not moved: frames ${list}${collisions.length > 3 ? '…' : ''} already have keys on this property.`;
+}
+
 export const animCommands: AnimCommands = {
   setKey(doc, layerId, property, key) {
     const found = findTrack(doc, layerId, property);
@@ -305,13 +344,23 @@ export const animCommands: AnimCommands = {
     if (!found || found.index < 0) return doc;
     const target = found.track.keys.find((k) => k.frame === frame);
     if (!target) return doc;
+    // Clamp the handle's time into its segment (R2.7, BUG-10): an in-handle lives between the
+    // previous key and this one, an out-handle between this key and the next. Outside that range
+    // the curve folds back in time and stops being a function of the frame.
+    const index = found.track.keys.indexOf(target);
+    const prev = found.track.keys[index - 1];
+    const next = found.track.keys[index + 1];
+    const lo = which === 'in' ? (prev?.frame ?? Number.NEGATIVE_INFINITY) : frame;
+    const hi = which === 'in' ? frame : (next?.frame ?? Number.POSITIVE_INFINITY);
+    if (!Number.isFinite(handle.frame) || !Number.isFinite(handle.value)) return doc;
+    const clamped = { frame: Math.min(hi, Math.max(lo, handle.frame)), value: handle.value };
     const current = which === 'in' ? target.inHandle : target.outHandle;
-    if (current && current.frame === handle.frame && current.value === handle.value) return doc;
+    if (current && current.frame === clamped.frame && current.value === clamped.value) return doc;
     const keys = found.track.keys.map((k) =>
       k.frame === frame
         ? which === 'in'
-          ? { ...k, inHandle: handle }
-          : { ...k, outHandle: handle }
+          ? { ...k, inHandle: clamped }
+          : { ...k, outHandle: clamped }
         : k,
     );
     const nextTrack: DocumentTrack = { ...found.track, keys };

@@ -145,7 +145,11 @@ export interface MaskOp {
 export interface ImageOp {
   readonly kind: 'image';
   readonly assetId: string;
-  /** SHA-256 of the pixels, so an unchanged image is not re-uploaded. */
+  /**
+   * Content key for upload deduplication: the pixel producer's revision when it issued one,
+   * otherwise a 64-bit non-cryptographic hash of **every** byte, computed once per buffer
+   * (`pixelContentKey` in `@mf/ir`). Any change to the pixels changes the key (BUG-03, fixed in R2).
+   */
   readonly contentHash: string;
   readonly width: number;
   readonly height: number;

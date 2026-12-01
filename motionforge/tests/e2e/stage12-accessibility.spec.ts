@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
+import { evidencePath } from '../support/evidence-path.js';
 const OUT='docs/evidence/stage12/finalization';
 test.use({launchOptions:{args:['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-vulkan=swiftshader','--use-angle=swiftshader','--no-sandbox']},viewport:{width:1600,height:1000}});
 test.setTimeout(120000);
@@ -18,6 +19,6 @@ for(const theme of ['dark','light']) test(`WCAG automated scan: first run, works
   const result=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();
   records.push({state,violations:result.violations,incomplete:result.incomplete,passes:result.passes.map(p=>p.id)});
  }
- mkdirSync(OUT,{recursive:true});writeFileSync(`${OUT}/axe-${theme}.json`,JSON.stringify(records,null,2));
+ writeFileSync(evidencePath(`${OUT}/axe-${theme}.json`),JSON.stringify(records,null,2));
  expect(records.flatMap(r=>r.violations.map(v=>({state:r.state,id:v.id,impact:v.impact,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))})))).toEqual([]);
 });

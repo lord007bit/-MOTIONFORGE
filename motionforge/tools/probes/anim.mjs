@@ -32,5 +32,5 @@ console.log('X@60:', await xVal());
 await seek(30);
 const mid = await xVal();
 console.log('X@30:', mid, '-> interpolating:', Number(mid) > 80 && Number(mid) < 600);
-await p.screenshot({ path:'/home/user/timeline-anim.png' });
+await p.screenshot({ path:'tmp/probes/timeline-anim.png' });
 await b.close();

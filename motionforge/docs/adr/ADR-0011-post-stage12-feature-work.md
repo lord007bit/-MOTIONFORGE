@@ -1,6 +1,6 @@
 # ADR-0011 — Owner-authorised implementation order and fix target
 
-Status: owner-approved, 2026-11-04.
+Status: owner-approved, 2026-11-04. **Implementation order superseded by ADR-0013 (2026-11-30)**; retained as a historical record.
 
 The owner explicitly requested: finish Stage 12; then reopen the previously deferred **video layers and GPU particles**; then complete partially implemented features; then other missing features. This supersedes treating those two deferrals as permanent exclusions from subsequent implementation work. It does not describe either feature as implemented, authorize a rendering fallback, relax exact particle parity, or start Stage 13.
 

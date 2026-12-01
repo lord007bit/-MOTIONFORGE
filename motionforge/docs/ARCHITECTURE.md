@@ -1,8 +1,10 @@
 # MOTIONFORGE — Architecture
 
-**Status:** Stages 1–11 implemented; **Stage 12 in progress**, WebGPU-only approved (ADR-0009;
-`docs/stage12/STAGE12_IMPLEMENTATION_REPORT.md`) · **Schema:** project document v1
-**Last updated:** Stage 12 decision/lifecycle addendum (2026-11-04)
+**Status:** Stages 1–12 implemented; **renovation stages R1–R8 in progress** under
+`../../MotionForge - Audit and Renovation Plan.md` (ADR-0013). WebGPU-only (ADR-0009) · **Schema:** project document **v3**
+(migrations v1→v2→v3 registered in `packages/domain/doc/src/migrate.ts`)
+**Last updated:** R1 documentation truth pass (2026-11-30). Sections below that describe an earlier stage are marked as
+historical; the renovation plan's §3 lists the current, code-verified state.
 
 **Revised 2026-11-02 (Correction Stage 2)** to describe Stages 2–11 rather than Stage 2 alone.
 The substantive additions are §1's render path and second-device section, §2's layer-kind table
@@ -82,7 +84,7 @@ Two consumers share one pipeline: the **preview** (interactive, canvas-sized, 2-
 last step only.
 
 ```
-project document (v1)
+project document (v3)
    │  @mf/eval.evaluateFrame(doc, frame)          pure function of (doc, frame) — no clock, no random
    ▼
 evaluated IR (nodes in paint order, plus `skipped[]` with reasons)
@@ -170,7 +172,7 @@ no DOM, no storage, no GPU.
 ```
 ProjectDocument
 ├── kind            "motionforge.project"
-├── schemaVersion   1
+├── schemaVersion   4
 ├── id              ProjectId (branded)
 ├── createdAt / updatedAt   ISO-8601
 ├── name            string
@@ -234,10 +236,16 @@ Design decisions and their reasons:
 ### Migration infrastructure
 
 `migrateToCurrent` walks a registered chain of pure `N → N+1` functions, re-stamps the version
-after each step, and refuses gaps, backwards moves and future documents. **No migrations are
-registered because v1 is the first schema.** The chain, the runner and the guards exist so that
-adding v2 cannot become an ad-hoc `if` inside the save path. Tested: chain walking, missing step,
-throwing step, future document.
+after each step, and refuses gaps, backwards moves and future documents. Three migrations are
+registered: **v1→v2** (adds an empty `tracks` list to every composition), **v2→v3** (adds the project
+colour configuration and the layer/effect fields used by composition) and **v3→v4** (R2, ADR-0014: a
+graph layer's transform now places its output, so the previously inert placement is reset to identity
+and existing projects render unchanged). *(When this section was first written
+no migrations existed; corrected in R1.)* The chain, the runner and the guards exist so that
+a new version cannot become an ad-hoc `if` inside the save path. Tested: chain walking, missing step,
+throwing step, future document; and, since R2, fixture projects for every prior version
+(`tests/fixtures/schema/v{1,2,3}-project.json`) that must open, round-trip and render pixel-identically
+(`tests/unit/schema-fixtures.test.ts`).
 
 ### The subsystem packages, added in Stages 3–11
 
@@ -247,7 +255,7 @@ every case: **the package that computes something cannot own a device or a clock
 | Package | Responsibility | The boundary it holds |
 |---|---|---|
 | `@mf/anim` | Keyframe tracks, interpolation, easing, per-property resolution at a frame | Pure function of `(tracks, frame, fps)`. Never advances a playhead — it is *asked* for a value. |
-| `@mf/graph` | Visual-effect graph: node DAG, evaluation to pixel buffers | Executes on the CPU reference and records draw ops for the GPU path. Does not know what a layer is. |
+| `@mf/graph` | Visual-effect graph: node DAG, evaluation to pixel buffers | Executes on the CPU, which is the only path the app uses: `renderer/graph-pixels.ts` for preview **and** export, and `preview.ts` for node thumbnails. The GPU bridge (`render-bridge.ts`) is tested but has no production call site. Procedural sources (gradient, noise) are generated from the draws the compiler emits (BUG-15, R2). Does not know what a layer is. |
 | `@mf/sim` | Particle simulation: emitter, forces, integration, seeded | **Deterministic from a seed and a step index.** The GPU compute kernel exists and is tested; it has **no production call site** — the shipped path is CPU, so no "GPU-accelerated particles" claim is made anywhere. |
 | `@mf/text` | Font loading, shaping, glyph outlines, kinetic presets | Owns font bytes and their embedding policy. Refuses to substitute a face silently: an unavailable font becomes a named skip. |
 | `@mf/audio` | Decode metadata, offline FFT, feature grids, bindings | Analysis is **offline and deterministic** — baked once from samples, never from a live audio device. Playback is not in this package. |
@@ -287,6 +295,100 @@ half-fixed in one.
 `tests/unit/audio-preview-export-parity.test.ts` states the property directly: **the set of clips
 the preview sounds equals the set of clips the export mixes.** A per-side test can drift; a parity
 test cannot.
+
+### Behaviour corrected in R2 (2026-11-30)
+
+Each rule below is enforced by a test, named in brackets. The defect it closes is listed in the
+renovation plan (§3.1).
+
+**Graph layers in export (BUG-01, BUG-14).** `renderer/graph-pixels.ts` is the one module that turns
+document graphs into `graph:<id>` pixels. The preview loop and the export frame source
+(`app/export-runtime.ts` `prepare`) both call it, so a graph that can't run gives the same skip
+reason in both. The export frame source now forwards the evaluator's own skip reasons too; before
+R2 it read a field that doesn't exist, and a dropped layer finished as plain `Done`.
+[`tests/unit/export-graph-layers.test.ts`, `tests/unit/graph-export-parity.test.ts`, e2e J3]
+
+**Graph-layer placement (schema v4).** A graph layer's transform places its output exactly as it
+places an image: native size, layer transform, parent transform. Opacity, masks, effects and blend
+mode applied before R2 and still do. [`tests/unit/graph-layer-migration.test.ts`, ADR-0014]
+
+**Texture cache key (BUG-03).** The GPU executor caches image textures by `assetId:contentHash`.
+`contentHash` used to sample one byte in 32, so a change confined to the green channel reused a
+stale texture. It is now `pixelContentKey` (`@mf/ir` `content-key.ts`):
+- `r:<revision>` when the producer issues a revision;
+- otherwise `h:<64-bit two-lane hash of every byte>:<w>x<h>`, computed once per buffer object and
+  memoised in a `WeakMap`.
+
+The memo is sound only if no producer mutates a buffer after publishing it. The R2 audit found
+none that do:
+- image decode (`project-store` `decodeImage`) returns a fresh `getImageData` buffer per decode;
+- the scene3d readback (`threeRenderer.ts`), the renderer client and the material texture copy all
+  allocate fresh arrays;
+- graph pixels are a new encoding per execution;
+- export rasteriser output is never fed back in as a texture. [`tests/unit/texture-cache-key.test.ts`, `tests/gpu/texture-invalidation.spec.ts`]
+
+**Hit-testing (BUG-02).** `features/viewport/hitTest.ts` tests the evaluated IR (what is actually
+drawn), not the document.
+- Footprints:
+  - rect and image: their rect;
+  - shape: its geometry plus half the stroke;
+  - text: its laid-out bounds;
+  - particle: emitter bounds while particles exist;
+  - scene3d: the rendered footprint;
+  - composition-ref: its frame.
+- Groups are transparent: their children are hit individually.
+- Order is reverse painter order. An **exact** pass runs first. Only if it misses does a pass with
+  4 CSS px of slack (converted to composition pixels) run, and slack applies only to targets that
+  are hard to hit: unfilled shapes, lines, open paths, or anything thinner than twice the slack.
+  So a near miss on the top layer never steals a direct hit on the layer underneath.
+- Scale and rotate pivot about the selection's bounds centre, for every kind, through the same
+  `Transform2D` commit. A drag keys only properties that are animated **on that layer** (BUG-16).
+[`tests/unit/viewport-hit-test-kinds.test.ts`, `tests/unit/gizmo.test.ts`, e2e J1]
+
+**Timeline viewport (BUG-06/07).** `features/timeline/timeline-viewport.ts` holds the pure maths.
+- Scroll is the fractional frame at the lane's left edge, clamped so the last frame plus 48 px of
+  padding can reach the right edge.
+- The visible range is measured with a `ResizeObserver`.
+- Wheel:
+  - vertical scrolls the layer list (over the ruler it scrolls time);
+  - horizontal or Shift+wheel scrolls time;
+  - Ctrl/⌘+wheel (or a pinch) zooms about the pointer.
+- Keyboard: arrows, PageUp/PageDown, Home and End.
+- Playback pages the view to follow the playhead. Zoom-to-fit and the scrollbar share the same
+  clamps.
+[`tests/unit/timeline-viewport.test.ts`, e2e J8]
+
+**Keyframe integrity (BUG-10, partial).**
+- `setHandle` clamps a handle's time to its own segment and keeps its value.
+- The bezier solver clamps handles stored out of range too, so the curve stays a function of time.
+  Unclamped, it jumped by up to about 49 units within a quarter frame.
+- A key move that would land on an existing key is still refused, but now raises a warning notice
+  naming the frames.
+[`tests/unit/keyframe-integrity.test.ts`]
+
+**Skip presentation.** `features/workspace/skip-presentation.ts` is the only formatter.
+- Empty reasons are dropped (a particle emitter before its start frame is not a fault).
+- Layers are named as `“Name”: reason`.
+- The viewport banner shows at most three, then "and K more".
+- The inspector reads `Not drawn on this frame: <reason>`.
+- The export queue uses the same text.
+[`tests/unit/skip-presentation.test.ts`]
+
+**Fonts and the selection evaluation (BUG-19).** The viewport evaluates every frame twice: the
+worker renders it, and the main thread evaluates it again for hit-testing and the selection outline.
+Both must re-run when `fontVersion` changes (a font face finished loading), because nothing else in
+their inputs changes. Otherwise a text layer evaluated before its face arrived is drawn but can't be
+selected.
+
+**Video colour (BUG-18).** The encoder is given BT.709 limited-range **I420** that the export
+converts itself (`export/src/colour-convert.ts`, about 10 ms per 1080p frame), tagged with that
+colour space. It is never given `RGBA`, because Chromium converts RGBA with BT.601 while decoders
+read VP8/VP9 as BT.709, which shifted every saturated colour: pure green decoded as (0, 215, 1).
+[`tests/unit/video-colour-convert.test.ts`, e2e J3 WebM]
+
+**Evaluator drop paths (BUG-04/05, BUG-17).** Every path that drops a node reports a reason,
+including exceeding `IR_LIMITS.maxNodes` and zero-width kinetic text. Effect tracks are pushed
+once. [`tests/unit/evaluator-drop-paths.test.ts`, `tests/unit/evaluator-drop-paths-text-3d.test.ts`]
 
 ---
 
@@ -391,7 +493,8 @@ Present and working: project library, layer list with add, inspector readout, tr
 (play/pause/seek), zoom/fit, theme toggle, panel toggling, menus with keyboard navigation,
 dialogs, toasts, status bar.
 
-Deliberately absent — and **not** presented as working: keyframe tracks, curve editing, node
+*(Historical — Stage 2 snapshot. All of the following have since been built; see the renovation plan §3.)*
+Deliberately absent at Stage 2 — and **not** presented as working: keyframe tracks, curve editing, node
 graph, compositor, particle controls, audio meters, 3D viewport. The timeline shows real layers
 and states in the UI that keyframe tracks arrive in Stage 3.
 
@@ -462,7 +565,8 @@ nothing in TypeScript.
 | `tests/e2e/app.spec.ts` | 18 | Chromium | Boot, create, save, reload, reopen, restore, a11y, errors |
 
 **That table is the Stage 2 suite and is kept as the historical record.** The tree at Stage 11 +
-Correction Stage 2 runs four suites:
+Correction Stage 2 ran four suites (historical counts below; **current measured results are in
+`docs/renovation/R1_BASELINE.md`**, and CI output is authoritative from R1 onwards):
 
 | Suite | Command | Count (2026-11-02) |
 |---|---|---|
@@ -507,10 +611,12 @@ whole document. These are verified against the tree.)*
    exports it. A schema value is not a capability.
 3. **No expressions or modifier stage.** Property values go document → sampler → resolved. There is
    no expression language and no modifier stack.
-4. **No MP4/H.264.** No encoder exists in the target browser build. Export writes WebM with VP8,
+4. **No MP4/H.264.** No H.264 encoder exists in the target (open-source Chromium) build. MP4 export is planned in
+   renovation stage R7 with capability-detected codecs (H.264/AAC where encodable, otherwise AV1/VP9 + Opus in MP4). Export writes WebM with VP8,
    VP9 or AV1, with optional Opus audio.
-5. **No depth-aware compositing.** A 3-D scene arrives at the compositor as a flat image, so 2-D
-   layers cannot interleave between 3-D objects.
+5. **Depth-aware compositing is limited.** A 3-D scene normally arrives at the compositor as a flat image. Since
+   Correction Stage 3 (H-10), an authored **screen-aligned depth placement** lets one 2-D layer sit between 3-D objects
+   in preview and export; unsupported scene settings are refused visibly (`docs/evidence/stage3/H10_COMPLETION.md`).
 6. **Particles are CPU-simulated.** A GPU compute kernel exists and is tested; it has **no
    production call site**.
 7. **One Playwright browser** (Chromium). No cross-browser verification, and none claimed.

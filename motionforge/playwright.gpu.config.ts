@@ -22,7 +22,12 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   timeout: 60_000,
-  reporter: [['list']],
+  // In CI the `github` reporter also turns each failure into a check annotation, which can be read
+  // through the API even when the job log can't be downloaded.
+  reporter: process.env['CI'] ? [['list'], ['github']] : [['list']],
+  // Its own output dir: Playwright empties outputDir on start, and CI runs this suite right after
+  // the e2e suite, which used to delete the e2e failure traces before they were uploaded.
+  outputDir: 'test-results/gpu',
   use: {
     baseURL: 'http://127.0.0.1:5199',
     ...devices['Desktop Chrome'],

@@ -93,12 +93,11 @@ export interface EffectSpec {
  *
  * Every entry renders on the CPU reference *and* implements in WGSL, so the list
  * contains no effect that would appear in the UI and then be rejected at render
- * time. `directional-blur` and `drop-shadow` are deliberately absent from the
- * catalogue even though the reference renderer implements them, because the GPU
- * executor reports them as unsupported; offering them would be exactly the
- * "long catalogue of superficial effects" the brief forbids. They remain valid
- * document values (an imported file may contain them) and are reported honestly at
- * render time — see the limitation note in the Stage 4 report.
+ * time. All six document effect types are listed: `directional-blur` and
+ * `drop-shadow` were once excluded because the GPU executor lacked them; the
+ * executor now implements both (`fs_directional` / `fs_drop_shadow` in
+ * `@mf/gpu`), so they are offered like the others. (Comment corrected in
+ * renovation stage R1; see "MotionForge - Audit and Renovation Plan.md".)
  */
 export const EFFECT_CATALOGUE: readonly EffectSpec[] = Object.freeze([
   {

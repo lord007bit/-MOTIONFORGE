@@ -1,5 +1,0 @@
-
-> motionforge@0.1.0 typecheck
-> tsc -p tsconfig.check.json --noEmit
-
-tests/unit/target-pool-lifecycle.test.ts(16,39): error TS2493: Tuple type '[]' of length '0' has no element at index '0'.

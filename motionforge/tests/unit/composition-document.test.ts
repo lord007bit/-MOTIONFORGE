@@ -81,9 +81,10 @@ const refLayer = (id: string, compositionId: string, over: Partial<Layer> = {}):
 
 describe('schema v3', () => {
   it('is the current version and creation seeds the default colour config', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(3);
+    // v4 (R2) changed only graph-layer placement; everything this block checks is v3 structure.
+    expect(CURRENT_SCHEMA_VERSION).toBe(4);
     const doc = base();
-    expect(doc.schemaVersion).toBe(3);
+    expect(doc.schemaVersion).toBe(4);
     expect(doc.settings.colorConfig).toEqual(DEFAULT_COLOR_CONFIG);
   });
 
@@ -115,7 +116,7 @@ describe('schema v3', () => {
     const result = migrateToCurrent(JSON.parse(JSON.stringify(v2)) as Record<string, unknown>);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.document['schemaVersion']).toBe(3);
+    expect(result.document['schemaVersion']).toBe(4);
     const settings = result.document['settings'] as { colorConfig: Record<string, unknown> };
     expect(settings.colorConfig).toEqual({
       inputSpace: 'srgb',

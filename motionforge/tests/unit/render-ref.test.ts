@@ -63,7 +63,9 @@ describe('independence from the GPU renderer', () => {
   it('runs in a headless Node environment with no device present', () => {
     // `vitest` runs in Node. If this renderer needed a device, importing and
     // running it here would fail.
-    expect(typeof (globalThis as { navigator?: unknown }).navigator?.toString).not.toBe('function');
+    // Node 21+ defines a global `navigator` (without WebGPU), so assert on the
+    // capability that matters — no `navigator.gpu` — rather than on `navigator` itself.
+    expect((globalThis as { navigator?: { gpu?: unknown } }).navigator?.gpu).toBeUndefined();
     const img = renderReference(frame([solid()]));
     expect(img.width).toBe(64);
   });

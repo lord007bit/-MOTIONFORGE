@@ -74,14 +74,22 @@ export const APP_COMMANDS: readonly AppCommand[] = Object.freeze([
 export const commandById = (id: AppCommandId): AppCommand | undefined =>
   APP_COMMANDS.find((c) => c.id === id);
 
-/** Platform-aware chord rendering for display only. */
-export function formatChord(chord: string): string {
-  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-  return chord
-    .replace('Mod', isMac ? '⌘' : 'Ctrl')
-    .replace('Shift', isMac ? '⇧' : 'Shift')
-    .replace('Alt', isMac ? '⌥' : 'Alt')
-    .replace('+', isMac ? '' : '+');
+/**
+ * Platform-aware chord rendering for display only.
+ *
+ * Works on the parsed parts rather than on the string: an earlier version used
+ * `String.replace`, which only touches the **first** match, so `Mod+Shift+Z` rendered
+ * as "⌘⇧+Z" on a Mac (BUG-08). A trailing `+` is the plus key itself (`Mod++`), not
+ * a separator. `mac` is injectable so both platforms are testable from Node.
+ */
+const MAC_SYMBOLS: Readonly<Record<string, string>> = { Mod: '⌘', Shift: '⇧', Alt: '⌥' };
+export function formatChord(
+  chord: string,
+  mac: boolean = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform),
+): string {
+  const parts = chord.endsWith('++') ? [...chord.slice(0, -2).split('+'), '+'] : chord.split('+');
+  if (mac) return parts.map((p) => MAC_SYMBOLS[p] ?? p).join('');
+  return parts.map((p) => (p === 'Mod' ? 'Ctrl' : p)).join('+');
 }
 
 /** Normalise a keyboard event to the chord grammar used above. */

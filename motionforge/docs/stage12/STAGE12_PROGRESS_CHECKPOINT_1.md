@@ -1,3 +1,5 @@
+> **Historical record (renovation R1, 2026-11-30).** This document is retained for traceability. Current scope, priorities and status are governed by [`MotionForge - Audit and Renovation Plan.md`](../../../MotionForge%20-%20Audit%20and%20Renovation%20Plan.md) (ADR-0013). Where they disagree, the plan wins.
+
 # Stage 12 implementation report — progress, not completion
 
 **Date:** 2026-11-04 · **Stage 13:** not started · **Release sign-off:** withheld.
@@ -16,6 +18,7 @@ Preserved and restore-verified the entry baseline before implementation. Recorde
 - Fresh unchanged entry: **1462 unit tests / 80 files**, typecheck, dependency boundaries and build passed.
 - `pnpm-lock.yaml` unchanged: SHA-256 `78114a118f7ef828efdf4d0a76f59c3afac673d1aa1fd1082e52ef7be2696bd7`.
 - Restore instructions and limitations: [BASELINE.md](BASELINE.md).
+- *(R1 note, 2026-11-30: the bundle directory is no longer on disk; it is recoverable from commit `5ec10bc` with SHA-256 `7c06f875…5c60fd6` — see [BASELINE.md](BASELINE.md#renovation-r1-note--where-the-bundle-lives-now-decision-d4-2026-11-30).)*
 - Reconciled prompt and exact reconciliation diff: [STAGE12_IMPLEMENTATION_PROMPT.md](STAGE12_IMPLEMENTATION_PROMPT.md), `STAGE12_PROMPT_CHANGES.diff`. WebGL2 implementation/parity is replaced only by the approved WebGPU-required gate; independent-oracle wording is restricted to its declared subset; duplicated Correction Stage 2 prerequisite is corrected to Stage 3.
 
 ## 2. Fix register and observed failure evidence

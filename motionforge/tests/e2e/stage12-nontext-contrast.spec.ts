@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {writeFileSync} from 'node:fs';
+import { evidencePath } from '../support/evidence-path.js';
 test.use({launchOptions:{args:['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-vulkan=swiftshader','--use-angle=swiftshader','--no-sandbox']},viewport:{width:1600,height:1000}});
 function ratio(a:string,b:string){const l=(s:string)=>{const c=s.match(/[\d.]+/g)!.slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return c[0]!*.2126+c[1]!*.7152+c[2]!*.0722;};const x=l(a),y=l(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
 test('all transform curves have measured non-text contrast in both themes',async({page})=>{
@@ -11,7 +12,7 @@ test('all transform curves have measured non-text contrast in both themes',async
   const data=await page.getByTestId('graph-svg').evaluate(e=>({background:getComputedStyle(e).backgroundColor,curves:[...e.querySelectorAll('polyline')].map(c=>getComputedStyle(c).stroke)}));
   expect(data.curves.length).toBe(6);records.push({theme,...data,ratios:data.curves.map(c=>ratio(c,data.background))});
  }
- writeFileSync('docs/evidence/stage12/continuation/nontext-contrast.json',JSON.stringify(records,null,2));
+ writeFileSync(evidencePath('docs/evidence/stage12/continuation/nontext-contrast.json'),JSON.stringify(records,null,2));
  for(const r of records)for(const value of r.ratios)expect(value,`${r.theme} graphical curve contrast`).toBeGreaterThanOrEqual(3);
 });
 test('image and number connection ports have measured non-text contrast',async({page})=>{
@@ -26,7 +27,7 @@ test('image and number connection ports have measured non-text contrast',async({
   }));
   expect(ports.length).toBe(2);records.push({theme,ports:ports.map(p=>({...p,ratio:ratio(p.foreground,p.background)}))});
  }
- writeFileSync('docs/evidence/stage12/continuation/port-contrast.json',JSON.stringify(records,null,2));
+ writeFileSync(evidencePath('docs/evidence/stage12/continuation/port-contrast.json'),JSON.stringify(records,null,2));
  for(const r of records)for(const p of r.ports)expect(p.ratio,`${r.theme} ${p.name}`).toBeGreaterThanOrEqual(3);
 });
 test('image and number wires remain distinguishable from the graph background',async({page})=>{
@@ -40,7 +41,7 @@ test('image and number wires remain distinguishable from the graph background',a
   const data=await canvas.evaluate(e=>({background:getComputedStyle(e).backgroundColor,strokes:[...e.querySelectorAll('svg path')].filter(p=>getComputedStyle(p).strokeWidth==='2px').map(p=>getComputedStyle(p).stroke)}));
   expect(data.strokes.length).toBe(2);records.push({theme,...data,ratios:data.strokes.map(c=>ratio(c,data.background))});
  }
- writeFileSync('docs/evidence/stage12/continuation/wire-contrast.json',JSON.stringify(records,null,2));
+ writeFileSync(evidencePath('docs/evidence/stage12/continuation/wire-contrast.json'),JSON.stringify(records,null,2));
  for(const r of records)for(const value of r.ratios)expect(value,`${r.theme} connection contrast`).toBeGreaterThanOrEqual(3);
 });
 test('resize seams remain visible against both adjacent workspace themes',async({page})=>{
@@ -55,6 +56,6 @@ test('resize seams remain visible against both adjacent workspace themes',async(
   }));
   expect(data.length).toBe(4);records.push({theme,seams:data.map(d=>({...d,ratios:d.backgrounds.map(b=>ratio(d.foreground,b))}))});
  }
- writeFileSync('docs/evidence/stage12/continuation/seam-contrast.json',JSON.stringify(records,null,2));
+ writeFileSync(evidencePath('docs/evidence/stage12/continuation/seam-contrast.json'),JSON.stringify(records,null,2));
  for(const r of records)for(const seam of r.seams)for(const value of seam.ratios)expect(value,`${r.theme} ${seam.name}`).toBeGreaterThanOrEqual(3);
 });

@@ -1,3 +1,5 @@
+> **Historical record (renovation R1, 2026-11-30).** This document is retained for traceability. Current scope, priorities and status are governed by [`MotionForge - Audit and Renovation Plan.md`](../../../MotionForge%20-%20Audit%20and%20Renovation%20Plan.md) (ADR-0013). Where they disagree, the plan wins.
+
 > **Completion/evidence amendment, 2026-11-03:** Implementation outcomes and scope decisions are in `CORRECTION_STAGE_3_REPORT.md`. The work order below is historical input. Its forecast totals are superseded by the row-derived scorecard; M-10's recovery test already existed; M-13 was already fixed before this completion. The earlier H-9 environment-block diagnosis was invalid, corrected, and H-9 is now implemented in the documented compositor scope. Owner-approved additional UI/audit scope: ADR-0008.
 
 # CORRECTION STAGE 3 — RENDERING WORKSTREAM

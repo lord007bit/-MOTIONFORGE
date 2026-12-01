@@ -265,6 +265,105 @@ const applyEffect = (source: GraphSurface, target: GraphSurface, effect: EffectO
 };
 
 /** Draw one quad (a full-target sample) into a target. */
+/**
+ * Procedural sources (R2, BUG-15).
+ *
+ * `compile.ts` emits `source.gradient` as two draws (`<id>:start`, `<id>:end`) whose quads are
+ * offset along the gradient direction, and `source.noise` as one draw whose id carries
+ * `:noise:<seed>:<scale>:<mono|rgb>`. Its comments promise the executor derives the gradient and
+ * the value noise from those. The CPU executor did not: `rasterDraw` ignores geometry and fills the
+ * whole target with the draw colour, so a gradient rendered as its end colour and noise as flat
+ * white — in the preview and in every export, since graphs are evaluated on the CPU only.
+ */
+const NOISE_ID = /:noise:(-?[\d.]+):([\d.]+):(mono|rgb)$/;
+
+/** Deterministic lattice hash → [0, 1). Integer-only so every engine produces identical bits. */
+function latticeHash(seed: number, x: number, y: number, channel: number): number {
+  let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul((seed | 0) + channel * 0x9e3779b9, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
+
+function valueNoise(target: GraphSurface, seed: number, scale: number, mono: boolean): void {
+  const { width, height, data } = target;
+  const cells = Math.max(1, scale);
+  const cellPx = width / cells;
+  const smooth = (t: number): number => t * t * (3 - 2 * t);
+  for (let y = 0; y < height; y += 1) {
+    const gy = y / cellPx;
+    const iy = Math.floor(gy);
+    const ty = smooth(gy - iy);
+    for (let x = 0; x < width; x += 1) {
+      const gx = x / cellPx;
+      const ix = Math.floor(gx);
+      const tx = smooth(gx - ix);
+      const o = (y * width + x) * 4;
+      for (let c = 0; c < 3; c += 1) {
+        if (mono && c > 0) {
+          data[o + c] = data[o]!;
+          continue;
+        }
+        const a = latticeHash(seed, ix, iy, c);
+        const b = latticeHash(seed, ix + 1, iy, c);
+        const d = latticeHash(seed, ix, iy + 1, c);
+        const e = latticeHash(seed, ix + 1, iy + 1, c);
+        const top = a + (b - a) * tx;
+        const bottom = d + (e - d) * tx;
+        data[o + c] = top + (bottom - top) * ty;
+      }
+      data[o + 3] = 1;
+    }
+  }
+}
+
+/** Linear gradient between two straight colours; written premultiplied. */
+function linearGradient(target: GraphSurface, start: DrawCommand, end: DrawCommand): void {
+  // The start quad is offset by +2·(dx, dy) in clip space, with |(dx, dy)| = 0.5 along the angle.
+  const dx = ((start.vertices[0] ?? -1) + 1) / 2;
+  const dy = ((start.vertices[1] ?? -1) + 1) / 2;
+  const angle = Math.atan2(dy, dx);
+  const cos = Math.cos(angle);
+  // Clip space is y-up and rows are y-down; flip so a positive angle turns the same way on screen.
+  const sin = -Math.sin(angle);
+  const reach = Math.abs(cos) + Math.abs(sin) || 1;
+  const a = start.color;
+  const b = end.color;
+  const { width, height, data } = target;
+  for (let y = 0; y < height; y += 1) {
+    const fy = height > 1 ? y / (height - 1) - 0.5 : 0;
+    for (let x = 0; x < width; x += 1) {
+      const fx = width > 1 ? x / (width - 1) - 0.5 : 0;
+      // 0° runs left to right: t is 0 at the start edge and 1 at the far corner.
+      const t = Math.min(1, Math.max(0, 0.5 + (fx * cos + fy * sin) / reach));
+      const alpha = a.a + (b.a - a.a) * t;
+      const o = (y * width + x) * 4;
+      data[o] = (a.r + (b.r - a.r) * t) * alpha;
+      data[o + 1] = (a.g + (b.g - a.g) * t) * alpha;
+      data[o + 2] = (a.b + (b.b - a.b) * t) * alpha;
+      data[o + 3] = alpha;
+    }
+  }
+}
+
+/** Handle a raster pass whose draws describe a procedural source. Returns false when it is not one. */
+function proceduralPass(target: GraphSurface, draws: readonly DrawCommand[]): boolean {
+  const [first, second] = draws;
+  if (draws.length === 1 && first && !first.image) {
+    const m = NOISE_ID.exec(first.nodeId);
+    if (m) {
+      valueNoise(target, Number(m[1]), Number(m[2]), m[3] === 'mono');
+      return true;
+    }
+  }
+  if (draws.length === 2 && first && second && !first.image && !second.image && first.nodeId.endsWith(':start') && second.nodeId.endsWith(':end')) {
+    linearGradient(target, first, second);
+    return true;
+  }
+  return false;
+}
+
 const rasterDraw = (target: GraphSurface, draw: DrawCommand, external: ReadonlyMap<string, GraphSurface> | undefined, internal: ReadonlyMap<string, GraphSurface>): void => {
   /**
    * The source of a sample draw is *either* an intermediate this graph produced or
@@ -546,6 +645,10 @@ export function executeGraph(plan: GraphPlan, options: ExecuteOptions = {}): Exe
     for (const pass of nodePasses) {
       passCount += 1;
       if (pass.kind === 'raster') {
+        if (proceduralPass(surfaceFor(pass.target), pass.draws)) {
+          peakLive = Math.max(peakLive, live.size);
+          continue;
+        }
         for (const draw of pass.draws) {
           const asset = draw.image?.assetId;
           /**

@@ -30,11 +30,16 @@
  * use, which is cost without benefit — the rule is that the version changes when
  * a *reader* could misinterpret existing data, and it cannot here: an older build
  * sees an unknown layer kind and reports it as unsupported rather than guessing.
+ *
+ * **v4 (R2).** That rule is exactly why v4 exists: a graph layer's transform now places its
+ * graph output, where v3 readers ignored it. The same data would render differently, so the
+ * version changes and the v3→v4 migration resets the previously inert transform of graph
+ * layers (see `migrate.ts`). Nothing else differs between v3 and v4.
  */
 import type { CompositionId, LayerId, ProjectId } from '@mf/core';
 import type { NodeGraph } from './graph-schema.js';
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 export const DOCUMENT_KIND = 'motionforge.project' as const;
 
 export interface Rgba {
@@ -397,6 +402,9 @@ export interface Layer {
    * Mutually exclusive with `effects` — applying both would define an order of
    * operations that the document does not state, and two plausible orders is how
    * compositing bugs become unfalsifiable. Validation rejects the combination.
+   *
+   * From schema v4 the layer's transform places the graph output (full-frame at identity),
+   * exactly as it places an image.
    */
   readonly graphId?: string;
   /**

@@ -4,11 +4,29 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@mf/anim": "workspace:*",
+    "@mf/audio": "workspace:*",
     "@mf/core": "workspace:*",
     "@mf/doc": "workspace:*",
     "@mf/editor-core": "workspace:*",
+    "@mf/eval": "workspace:*",
+    "@mf/export": "workspace:*",
+    "@mf/gpu": "workspace:*",
+    "@mf/graph": "workspace:*",
+    "@mf/ir": "workspace:*",
     "@mf/persistence": "workspace:*",
     "@mf/project-store": "workspace:*",
-    "@mf/ui": "workspace:*"
+    "@mf/render": "workspace:*",
+    "@mf/runtime": "workspace:*",
+    "@mf/scene3d": "workspace:*",
+    "@mf/text": "workspace:*",
+    "@mf/ui": "workspace:*",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@mf/render-ref": "workspace:*",
+    "@mf/sim": "workspace:*"
   }
 }

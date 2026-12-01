@@ -19,10 +19,9 @@ import type { Composition, EmitterSettings, Layer, ProjectDocument, SimulationSe
 import { buildSnapshot, simulateParticles } from '@mf/sim';
 import { animateCluster } from './kinetic.js';
 import { cachedGlyphOutline, layoutText, loadedFont } from '@mf/text';
-import { effectTrackKey, indexTracks, isEffectTrackPath, narrowDocumentTracks, resolveTransform, sampleTrack, type Track } from '@mf/anim';
+import { effectTrackKey, indexTracks, narrowDocumentTracks, resolveTransform, sampleTrack, type Track } from '@mf/anim';
 import {
   COMPOSITION_LIMITS,
-  IDENTITY_MAT3,
   IR_LIMITS,
   RENDER_IR_VERSION,
   composeTransforms,
@@ -74,8 +73,13 @@ const DEG_TO_RAD = Math.PI / 180;
 export interface ImagePixel {
   readonly width: number;
   readonly height: number;
-  /** Straight-alpha, sRGB-encoded RGBA8, row-major. */
+  /** Straight-alpha, sRGB-encoded RGBA8, row-major. Immutable once published (R2.4). */
   readonly data: Uint8ClampedArray;
+  /**
+   * Producer-issued identity of `data` — e.g. `graph:<id>@<plan signature>`. Optional: without it
+   * the bytes are hashed once per buffer. Carried onto the image node as `revision`.
+   */
+  readonly revision?: string;
 }
 
 export type ImagePixelSource = ReadonlyMap<string, ImagePixel>;
@@ -529,11 +533,16 @@ function buildTextNode(
   const kinetic = content.kinetic;
   const count = layout.clusters.length;
   const clusters: TextCluster[] = [];
+  /** Clusters skipped because the kinetic animation hides them now — as opposed to having no outline. */
+  let hiddenByKinetic = 0;
 
   for (let i = 0; i < count; i += 1) {
     const cluster = layout.clusters[i]!;
     const anim = animateCluster(kinetic, i, count, ctx.frame, content.fontSize);
-    if (anim.opacity <= 0) continue;
+    if (anim.opacity <= 0) {
+      hiddenByKinetic += 1;
+      continue;
+    }
     const font = loadedFont(cluster.fontId);
     if (!font) continue;
 
@@ -577,7 +586,12 @@ function buildTextNode(
   }
 
   if (clusters.length === 0) {
-    return { node: null, reason: 'Every character is hidden at this frame by the kinetic animation.' };
+    // Only blame the animation when it actually hid something. Text made only of characters with
+    // no outline (zero-width spaces, joiners) used to be reported as "hidden by the kinetic
+    // animation" even on a layer with no animation at all (found in R2.5).
+    return hiddenByKinetic > 0
+      ? { node: null, reason: 'Every character is hidden at this frame by the kinetic animation.' }
+      : { node: null, reason: 'The text has no visible glyphs — its characters have no outlines in this font.' };
   }
 
   return {
@@ -767,7 +781,19 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
     if (resolved.hidden) return { ok: true, node: null };
 
     ctx.nodeCount.value += 1;
-    if (ctx.nodeCount.value > IR_LIMITS.maxNodes) return { ok: true, node: null };
+    if (ctx.nodeCount.value > IR_LIMITS.maxNodes) {
+      /**
+       * The top-level check rejects a composition with too many *direct* layers, but nested
+       * compositions multiply: three precomps of 2 000 layers each pass that check and cross the
+       * limit here. Each layer past the limit is still reported by id (BUG-04) — a frame that
+       * quietly ends at layer 4 096 looks like a rendering bug, not a limit.
+       */
+      ctx.skipped.push({
+        layerId: layer.id as string,
+        reason: `This frame already has ${String(IR_LIMITS.maxNodes)} layers, the most one frame can draw, so this layer was left out.`,
+      });
+      return { ok: true, node: null };
+    }
 
     if (layer.kind === 'particle') {
       const built = buildParticleNode(layer, resolved, {
@@ -893,6 +919,7 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
         width: pixels.width,
         height: pixels.height,
         pixels: pixels.data,
+        ...(pixels.revision === undefined ? {} : { revision: pixels.revision }),
         /**
          * A graph's output is composited **full-frame**. Its targets are graph
          * resolution and its sources are full-frame, so placing it at a smaller rect
@@ -900,16 +927,17 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
          */
         rect: { x: 0, y: 0, width: ctx.width, height: ctx.height },
         /**
-         * **Identity**, not the layer's transform.
+         * The layer's **own transform** places the output, exactly as it places a photo (R2.2).
          *
-         * The graph already produces a complete image at composition resolution, so
-         * applying the layer's translate/scale/rotate would offset a full-frame picture
-         * by whatever position the layer happened to have — the output lands 120 px
-         * right and 100 px down and looks like a rendering bug. Everything the layer
-         * contributes that is *not* placement still applies below: opacity, masks,
-         * effects and blend.
+         * Until R2 this was the identity, so a graph layer could not be moved, scaled or rotated —
+         * the handles wrote a transform nothing read. Applying it naively would have shifted every
+         * existing graph layer by whatever position its host layer had (new layers cascade from
+         * 120, 100), so the change ships with two guards that keep old work pixel-identical:
+         * the v3→v4 migration resets the (previously inert) transform of graph layers to identity,
+         * and attaching a graph resets it in the same undo entry. At identity the output is
+         * full-frame, which is what every graph layer looked like before.
          */
-        transform: IDENTITY_MAT3,
+        transform: resolved.transform,
         opacity: resolved.opacity,
         masks: resolveMasks(layer),
         effects: resolveEffects(layer, ctx.frame, tracks),
@@ -959,6 +987,7 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
         width: pixels.width,
         height: pixels.height,
         pixels: pixels.data,
+        ...(pixels.revision === undefined ? {} : { revision: pixels.revision }),
         // The layer places the image at its origin with its own size. Centring it
         // on the transform the author set would make the position control disagree
         // with where the image appears, and the transform is the thing the gizmo
@@ -1193,6 +1222,22 @@ function withBindingValues(
   return kept;
 }
 
+/**
+ * The tracks of one composition, narrowed for the resolver.
+ *
+ * `narrowDocumentTracks` is the single narrowing point. It admits the closed transform union
+ * **and** the open `effect.<id>.<param>` family (via `isAnimatableProperty`), and reports
+ * anything else as rejected. An earlier version narrowed effect paths a second time here and
+ * appended them again, so every effect track reached the index twice (BUG-05); the map
+ * collapsed the duplicate, which is why the cost went unnoticed rather than why it was correct.
+ * Exported for that regression test only.
+ */
+export function compositionTrackList(
+  raw: readonly { layerId: string; property: string; keys: readonly unknown[] }[],
+): readonly Track[] {
+  return narrowDocumentTracks(raw).tracks;
+}
+
 /** Split `layerId::property`. Layer ids may contain `::`, so the split is at the **last** one. */
 function splitBindingKey(key: string): [string | null, string | null] {
   const index = key.lastIndexOf('::');
@@ -1256,27 +1301,7 @@ export function evaluateFrame(
   const tracksByComposition = new Map<string, ReadonlyMap<string, Track>>();
   for (const comp of doc.compositions) {
     byComposition.set(comp.id as string, comp);
-    /**
-     * Two families of track reach the resolver.
-     *
-     * `narrowDocumentTracks` is the single narrowing point for *transform*
-     * properties — it accepts the closed union and reports anything else as
-     * rejected. Effect parameters are a recognised open-ended family
-     * (`effect.<id>.<param>`), so they are narrowed separately and explicitly
-     * rather than by loosening that function: a track naming a genuinely unknown
-     * property must still be reported, not quietly admitted.
-     */
-    const plain = narrowDocumentTracks(comp.tracks ?? []);
-    const effectTracks: Track[] = [];
-    for (const raw of comp.tracks ?? []) {
-      if (isEffectTrackPath(raw.property)) {
-        effectTracks.push({
-          layerId: raw.layerId,
-          property: raw.property as Track['property'],
-          keys: raw.keys as Track['keys'],
-        });
-      }
-    }
+    const plain = compositionTrackList(comp.tracks ?? []);
     /**
      * Audio binding values join the track map here, before the resolver ever sees it.
      *
@@ -1286,7 +1311,7 @@ export function evaluateFrame(
      * resolution order, and a property driven by audio is indistinguishable from one driven by
      * keyframes at every downstream stage — which is the property the brief asks for.
      */
-    const withBindings = withBindingValues([...plain.tracks, ...effectTracks], options.bindingValues, frame);
+    const withBindings = withBindingValues(plain, options.bindingValues, frame);
     tracksByComposition.set(comp.id as string, indexTracks(withBindings));
   }
 

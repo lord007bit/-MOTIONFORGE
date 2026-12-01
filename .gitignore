@@ -1,0 +1,25 @@
+# Repository-root ignores (renovation R1.4).
+# The application and all of its tooling live in `motionforge/`, which has its own .gitignore.
+# These rules stop tool output, logs and home-directory artefacts from accumulating at the root
+# again (see motionforge/docs/archive/root-history/README.md for what was cleaned up and why).
+
+# Logs and ad-hoc verification output
+/*.log
+/test-results/
+/tmp/
+/docs-tmp/
+/*.png
+
+# Local baselines and bundles (record checksums in docs instead; see motionforge/docs/stage12/BASELINE.md)
+/motionforge-baselines/
+
+# Home-directory and tool state that must never be committed
+/.config/
+/.pki/
+/.cache/
+/.local/
+/.npm/
+/.sudo_as_admin_successful
+/.arena/
+node_modules/
+.DS_Store

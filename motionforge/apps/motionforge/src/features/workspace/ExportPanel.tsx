@@ -1,3 +1,4 @@
+import { reportableSkips, skipLine } from './skip-presentation.js';
 /**
  * The export panel: what can be exported, what is queued, and what actually happened.
  *
@@ -31,6 +32,8 @@ export interface ExportPanelProps {
   readonly capabilities: EncodingCapabilities | null;
   readonly capabilitiesError: string | null;
   readonly jobs: readonly ExportJob[];
+  /** Layer id → the name the Layers panel shows; used to name skipped layers. */
+  readonly layerName?: (layerId: string) => string | undefined;
   readonly activeJobId: string | null;
   readonly compositionName: string;
   readonly compositionWidth: number;
@@ -95,6 +98,7 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
     capabilities,
     capabilitiesError,
     jobs,
+    layerName,
     activeJobId,
     compositionName,
     compositionWidth,
@@ -330,12 +334,12 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
                    * Skipped layers are surfaced here rather than buried: an export missing a layer is
                    * something the operator has to be told, not something to discover in the file.
                    */}
-                  {job.skippedLayers.length > 0 ? (
-                    <span className={styles.rowMeta}>
-                      {String(job.skippedLayers.length)} note(s):{' '}
-                      {job.skippedLayers
+                  {reportableSkips(job.skippedLayers).length > 0 ? (
+                    <span className={styles.rowMeta} data-testid="export-skipped-layers">
+                      {String(reportableSkips(job.skippedLayers).length)} note(s):{' '}
+                      {reportableSkips(job.skippedLayers)
                         .slice(0, 3)
-                        .map((s) => (s.layerId === '__export__' ? s.reason : `${s.layerId}: ${s.reason}`))
+                        .map((s) => skipLine(s, layerName ?? (() => undefined)))
                         .join('; ')}
                     </span>
                   ) : null}

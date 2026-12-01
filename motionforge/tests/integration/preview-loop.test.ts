@@ -313,3 +313,47 @@ describe('preview loop lifecycle', () => {
     expect(harness.submitted).toHaveLength(0);
   });
 });
+
+describe('graph skip reasons in the preview (BUG-09)', () => {
+  it('names the graph problem even when no graph produced pixels', async () => {
+    /**
+     * The only graph cannot run (it reads its layer through Layer Input). Before R2 the loop passed
+     * `graphReasons` only when *some* pixels existed, so this — the common failing case — showed
+     * the evaluator's generic "produced no image" instead of the reason.
+     */
+    const { graphLink, graphNode, projectWithGraph, solidGraph } = await import('../support/graph-docs.js');
+    const graph = {
+      ...solidGraph(),
+      nodes: [graphNode('layer', 'input.layer'), graphNode('out', 'output.result')],
+      connections: [graphLink('c1', 'layer', 'out')],
+    } as ReturnType<typeof solidGraph>;
+    const { loop } = await startLoop();
+    loop.present(projectWithGraph(graph), 0);
+    const reasons = loop.snapshot().skippedLayers.map((s) => s.reason);
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0]).toMatch(/Layer Input/);
+  });
+});
+
+describe('graph edits reach the viewport (BUG-03)', () => {
+  it('re-submits the frame when only a graph parameter changes', async () => {
+    /**
+     * A graph's output is published under a stable `graph:<id>`, and the frame signature used to
+     * ignore image pixels ("an asset's pixels never change"). Changing a graph colour therefore
+     * left the signature equal and the loop skipped the frame: the viewport kept the old picture.
+     */
+    const { projectWithGraph, solidGraph } = await import('../support/graph-docs.js');
+    const { loop, harness } = await startLoop();
+    // One document, then the same document with only the graph colour changed (same ids).
+    const doc = projectWithGraph(solidGraph([0.9, 0.1, 0.1, 1]));
+    const edited = { ...doc, graphs: [solidGraph([0.9, 0.5, 0.1, 1])] };
+    loop.present(doc, 0);
+    loop.present(edited, 0);
+    expect(harness.submitted).toHaveLength(2);
+    const keys = harness.submitted.map((s) =>
+      s.plan.passes.flatMap((p) => (p.kind === 'raster' ? p.draws : [])).find((d) => d.image)?.image?.contentHash,
+    );
+    expect(keys[0]).toBeDefined();
+    expect(keys[0]).not.toBe(keys[1]);
+  });
+});

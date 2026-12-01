@@ -69,6 +69,12 @@ importers:
 
   apps/motionforge:
     dependencies:
+      '@mf/anim':
+        specifier: workspace:*
+        version: link:../../packages/engine/anim
+      '@mf/audio':
+        specifier: workspace:*
+        version: link:../../packages/engine/audio
       '@mf/core':
         specifier: workspace:*
         version: link:../../packages/foundation/core
@@ -78,15 +84,58 @@ importers:
       '@mf/editor-core':
         specifier: workspace:*
         version: link:../../packages/engine/editor-core
+      '@mf/eval':
+        specifier: workspace:*
+        version: link:../../packages/engine/eval
+      '@mf/export':
+        specifier: workspace:*
+        version: link:../../packages/engine/export
+      '@mf/gpu':
+        specifier: workspace:*
+        version: link:../../packages/platform/gpu
+      '@mf/graph':
+        specifier: workspace:*
+        version: link:../../packages/engine/graph
+      '@mf/ir':
+        specifier: workspace:*
+        version: link:../../packages/foundation/ir
       '@mf/persistence':
         specifier: workspace:*
         version: link:../../packages/platform/persistence
       '@mf/project-store':
         specifier: workspace:*
         version: link:../../packages/engine/project-store
+      '@mf/render':
+        specifier: workspace:*
+        version: link:../../packages/engine/render
+      '@mf/runtime':
+        specifier: workspace:*
+        version: link:../../packages/platform/runtime
+      '@mf/scene3d':
+        specifier: workspace:*
+        version: link:../../packages/engine/scene3d
+      '@mf/text':
+        specifier: workspace:*
+        version: link:../../packages/foundation/text
       '@mf/ui':
         specifier: workspace:*
         version: link:../../packages/authoring/ui
+      react:
+        specifier: 18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: 18.3.1
+        version: 18.3.1(react@18.3.1)
+      three:
+        specifier: ^0.187.0
+        version: 0.187.0
+    devDependencies:
+      '@mf/render-ref':
+        specifier: workspace:*
+        version: link:../../packages/engine/render-ref
+      '@mf/sim':
+        specifier: workspace:*
+        version: link:../../packages/engine/sim
 
   packages/authoring/ui:
     dependencies:

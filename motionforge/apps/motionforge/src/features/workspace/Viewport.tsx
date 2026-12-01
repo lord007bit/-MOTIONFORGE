@@ -5,10 +5,11 @@ import { evaluateFrame, type ImagePixelSource } from '@mf/eval';
 import { Icon } from '../../lib/icons.js';
 import { usePreviewLoop, type PreviewLoopRender3D } from '../../renderer/usePreviewLoop.js';
 import type { RendererClient } from '../../renderer/RendererClient.js';
-import { hitTestAtPointer, nodeBounds, nodeForLayer } from '../viewport/hitTest.js';
+import { hitTestAtPointer, nodeBounds, nodeForLayer, nodeKindLabel } from '../viewport/hitTest.js';
+import { skipSummary, type SkipEntry } from './skip-presentation.js';
 import { SelectionOverlay } from '../viewport/SelectionOverlay.js';
 import {
-  DEFAULT_SNAP_STEP, gizmoHandles, hitGizmo, rotateDelta, scaleDelta, translateDelta,
+  DEFAULT_SNAP_STEP, ghostCorners, gizmoHandles, hitGizmo, rotateDelta, scaleDelta, translateDelta,
   type GizmoHandle, type GizmoHandleId, type SnapConfig,
 } from '../viewport/gizmo.js';
 import { useCoordination, useDispatch } from '../../app/coordination/store.js';
@@ -89,6 +90,11 @@ export interface ViewportProps {
    */
   readonly render3d?: PreviewLoopRender3D;
   /**
+   * Receives the preview's not-drawn layers whenever they change, so other surfaces (the
+   * inspector) can present the same facts the viewport caption does.
+   */
+  readonly onSkippedLayers?: (skips: readonly SkipEntry[]) => void;
+  /**
    * Audio-driven property values for the current frame, keyed `layerId::property`.
    *
    * Passed in already computed, from the app's grid cache, for the same reason `imagePixels`
@@ -111,8 +117,24 @@ export interface ViewportProps {
     scaleX: number;
     scaleY: number;
     rotationDeg: number;
+    /** Composition-space centre the scale/rotate was measured about (the selection's centre). */
+    pivot?: { x: number; y: number };
   }) => void;
 }
+
+/**
+ * Pointer slack for hit-testing, in CSS pixels. A 1 px line or a small glyph is otherwise
+ * a target only a steady hand can click; converted to composition pixels per zoom so it
+ * feels the same at 25 % and 400 %.
+ */
+const HIT_SLACK_CSS_PX = 4;
+
+/** Cursor per gizmo handle, so the pointer says what a drag will do before it starts. */
+const HANDLE_CURSOR: Readonly<Record<string, string>> = {
+  nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize',
+  n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize',
+  rotate: 'crosshair', move: 'move', x: 'ew-resize', y: 'ns-resize',
+};
 
 const ZOOM_STEPS = [0.125, 0.25, 0.33, 0.5, 0.67, 1, 1.5, 2] as const;
 
@@ -152,6 +174,7 @@ export function Viewport({
   fontVersion,
   animated,
   render3d,
+  onSkippedLayers,
   onRendererReady,
 }: ViewportProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -181,6 +204,12 @@ export function Viewport({
   }, [dispatchTool, zoom, pan]);
   const preview = usePreviewLoop({ ...(render3d === undefined ? {} : { render3d }) });
   const { attach, present, resize, snapshot, client } = preview;
+
+  // One presentation for not-drawn layers (skip-presentation.ts): named, empty reasons dropped.
+  const skipText = skipSummary(snapshot.skippedLayers, (id) => composition?.layers.find((l) => l.id === id)?.name);
+  useEffect(() => {
+    onSkippedLayers?.(snapshot.skippedLayers);
+  }, [snapshot.skippedLayers, onSkippedLayers]);
 
   /**
    * Publish the usable worker client upward and withdraw it on failure or teardown.
@@ -299,7 +328,13 @@ export function Viewport({
       ...(textUnavailable === undefined ? {} : { textUnavailable }),
     });
     return result.ok ? result.frame : null;
-  }, [project, composition, frame, imagePixels, textUnavailable, bindingValues]);
+    /**
+     * `fontVersion` is a trigger here for the same reason as in the render effect above (BUG-19).
+     * Without it, a text layer evaluated before its face registered kept zero-glyph geometry in
+     * *this* evaluation while the renderer redrew it correctly: the text was visible but had no
+     * outline, could not be clicked, and the frame named no reason, until the playhead moved.
+     */
+  }, [project, composition, frame, imagePixels, textUnavailable, bindingValues, fontVersion]);
 
   const selectionNode = useMemo(
     () => (evaluated ? nodeForLayer(evaluated, selectedLayerId) : null),
@@ -324,6 +359,7 @@ export function Viewport({
         event.clientX - rect.left,
         event.clientY - rect.top,
         { zoom, panX: 0, panY: 0, compWidth: evaluated.width, compHeight: evaluated.height },
+        HIT_SLACK_CSS_PX,
       );
       onSelectionChange(hit.layerId);
     },
@@ -346,6 +382,7 @@ export function Viewport({
         event.clientX - rect.left,
         event.clientY - rect.top,
         { zoom, panX: 0, panY: 0, compWidth: evaluated.width, compHeight: evaluated.height },
+        HIT_SLACK_CSS_PX,
       );
       // Coalesce to one update per frame: pointer moves arrive far faster than
       // the outline can meaningfully change.
@@ -368,6 +405,8 @@ export function Viewport({
   );
 
   const gizmoDrag = useRef<{ handle: GizmoHandleId; from: { x: number; y: number } } | null>(null);
+  /** Gizmo handle under the pointer, for cursor feedback only. */
+  const [hoverHandle, setHoverHandle] = useState<GizmoHandleId | null>(null);
   /** Live preview of the pending transform; never written to the document. */
   const [gizmoPreview, setGizmoPreview] = useState<{
     x: number; y: number; scaleX: number; scaleY: number; rotationDeg: number;
@@ -465,6 +504,9 @@ export function Viewport({
     const drag = dragRef.current;
     if (!drag) {
       updateHover(event);
+      const point = handles.length > 0 ? compPoint(event) : null;
+      const handle = point ? hitGizmo(handles, point, zoom)?.id ?? null : null;
+      setHoverHandle((current) => (current === handle ? current : handle));
       return;
     }
     const dx = event.clientX - drag.x;
@@ -490,7 +532,12 @@ export function Viewport({
         (delta.x !== 0 || delta.y !== 0 ||
           delta.scaleX !== 1 || delta.scaleY !== 1 ||
           delta.rotationDeg !== 0);
-      if (moved) onTransformCommit?.(delta);
+      if (moved) {
+        const pivot = selectionBounds
+          ? { x: (selectionBounds.minX + selectionBounds.maxX) / 2, y: (selectionBounds.minY + selectionBounds.maxY) / 2 }
+          : undefined;
+        onTransformCommit?.(pivot ? { ...delta, pivot } : delta);
+      }
       return;
     }
     if (!dragRef.current) return;
@@ -590,12 +637,24 @@ export function Viewport({
                 width: cssW,
                 height: cssH,
                 transform: `translate(${String(pan.x)}px, ${String(pan.y)}px)`,
-                cursor: dragRef.current ? 'grabbing' : 'grab',
+                /**
+                 * Cursor feedback (R2 UX track): a handle shows what its drag does, a
+                 * selectable layer shows a pointer, empty canvas shows the pan hand.
+                 */
+                cursor: gizmoDrag.current
+                  ? HANDLE_CURSOR[gizmoDrag.current.handle] ?? 'grabbing'
+                  : dragRef.current
+                    ? 'grabbing'
+                    : hoverHandle
+                      ? HANDLE_CURSOR[hoverHandle] ?? 'pointer'
+                      : hoveredLayerId
+                        ? 'pointer'
+                        : 'grab',
               }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={endDrag}
-              onPointerLeave={() => setHoveredLayerId(null)}
+              onPointerLeave={() => { setHoveredLayerId(null); setHoverHandle(null); }}
               onPointerCancel={endDrag}
               role="img"
               aria-label={`Composition ${composition.name}, ${String(composition.settings.width)} by ${String(composition.settings.height)}, frame ${String(frame)}`}
@@ -644,12 +703,15 @@ export function Viewport({
                   data-tool={tool}
                 >
                   {gizmoPreview && selectionBounds && (
-                    <rect
+                    /*
+                     * The ghost is the selection's own (possibly rotated) outline with the
+                     * pending delta applied about its centre — exactly what release commits
+                     * (`applyDeltaAboutPivot`). It used to be an axis-aligned rect scaled
+                     * from the top-left, which disagreed with the commit for scale and rotate.
+                     */
+                    <polygon
                       className={styles['gizmoGhost']}
-                      x={selectionBounds.minX * gizmoPreview.scaleX + gizmoPreview.x}
-                      y={selectionBounds.minY * gizmoPreview.scaleY + gizmoPreview.y}
-                      width={(selectionBounds.maxX - selectionBounds.minX) * gizmoPreview.scaleX}
-                      height={(selectionBounds.maxY - selectionBounds.minY) * gizmoPreview.scaleY}
+                      points={ghostCorners(selectionBounds, gizmoPreview).map((c) => `${String(c.x)},${String(c.y)}`).join(' ')}
                       data-testid="gizmo-ghost"
                     />
                   )}
@@ -681,6 +743,7 @@ export function Viewport({
                 width={composition.settings.width}
                 height={composition.settings.height}
                 label={selectionNode ? (composition.layers.find((l) => l.id === selectedLayerId)?.name ?? null) : null}
+                kind={selectionNode ? nodeKindLabel(selectionNode) : null}
                 zoom={zoom}
               />
             </div>
@@ -704,13 +767,9 @@ export function Viewport({
               missing. The same composition exported a file containing only its background, also
               reporting success.
             */}
-            {snapshot.skippedLayers.length > 0 && (
+            {skipText !== null && (
               <p className={styles['skipNotice']} role="status" data-testid="viewport-skipped-layers">
-                {snapshot.skippedLayers.length === 1
-                  ? `1 layer is not drawn: ${snapshot.skippedLayers[0]!.reason}`
-                  : `${String(snapshot.skippedLayers.length)} layers are not drawn: ${snapshot.skippedLayers
-                      .map((skip) => skip.reason)
-                      .join('; ')}`}
+                {skipText}
               </p>
             )}
           </>

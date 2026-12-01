@@ -1,3 +1,5 @@
+> **Historical record (renovation R1, 2026-11-30).** This document is retained for traceability. Current scope, priorities and status are governed by [`MotionForge - Audit and Renovation Plan.md`](../../../MotionForge%20-%20Audit%20and%20Renovation%20Plan.md) (ADR-0013). Where they disagree, the plan wins.
+
 > **Checkpoint audit b0213b5 — subsequent work:** The complete audit below is retained as the frozen starting inventory. Read [the current continuation report](../stage12/STAGE12_CONTINUATION_REPORT.md) first for new fixes, current gate decisions and the frozen 20% target. L-3, L-4 and L-8 are now newly closed; the timeout is owner-accepted monitoring, not fixed.
 
 # Stage 12 — requested versus actually implemented

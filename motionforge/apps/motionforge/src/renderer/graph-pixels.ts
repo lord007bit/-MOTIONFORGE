@@ -34,7 +34,7 @@ import { compileGraph, encodeSurface, executeGraph, validateGraph } from '@mf/gr
 export interface GraphPixelsResult {
   /** Asset id → pixels, ready to hand to `evaluateFrame`. */
   readonly pixels: ImagePixelSource;
-  /** Layer id → why its graph produced nothing. Never silent. */
+  /** Graph id → why that graph produced nothing. Never silent. The evaluator looks it up by the layer's `graphId`. */
   readonly skipped: ReadonlyMap<string, string>;
   /** Graphs executed this call, for the "did the cache work" assertion in tests. */
   readonly executed: readonly string[];
@@ -141,6 +141,12 @@ export function evaluateGraphPixels(
       width: surface.width,
       height: surface.height,
       data: encodeSurface(surface),
+      /**
+       * The plan signature is what the cache above already trusts to identify the output, so it is
+       * also the texture's identity: the GPU cache and the frame signature key on it without
+       * hashing the buffer (R2.4, BUG-03).
+       */
+      revision: `${assetId}@${signature}`,
     };
     cache.set(graphId, { signature, pixels: encoded });
     pixels.set(assetId, encoded);

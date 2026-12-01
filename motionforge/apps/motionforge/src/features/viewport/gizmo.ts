@@ -220,3 +220,70 @@ export function rotateDelta(
   if (snapDegrees && snapDegrees > 0) deg = Math.round(deg / snapDegrees) * snapDegrees;
   return { ...IDENTITY_DELTA, rotationDeg: deg };
 }
+
+export interface PlainTransform {
+  readonly x: number;
+  readonly y: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly rotationDeg: number;
+}
+
+/**
+ * Apply a gizmo delta so scale and rotation pivot about `pivot` (composition pixels).
+ *
+ * `scaleDelta` and `rotateDelta` measure about the selection's centre, and the ghost
+ * preview shows the result about the centre — but a layer's own scale and rotation
+ * pivot about its origin (top-left for a solid or image). Committing the raw factors
+ * therefore moved the layer away from where the preview put it. This solves for the
+ * position that keeps the pivot where the user saw it:
+ *
+ *     M  = T(x, y) · R(θ) · S(sx, sy)          (current)
+ *     pₗ = M⁻¹ · pivot                         (pivot in layer space)
+ *     M' = T(x', y') · R(θ + dθ) · S(sx·fx, sy·fy)
+ *     M' · pₗ = pivot + (dx, dy)  ⇒  (x', y') = pivot + d − R'S' · pₗ
+ *
+ * Valid for a layer without a parent (whose transform is in composition space). A
+ * degenerate current transform falls back to applying the factors directly.
+ */
+export function applyDeltaAboutPivot(current: PlainTransform, delta: TransformDelta, pivot: { x: number; y: number }): PlainTransform {
+  const rad = (d: number): number => (d * Math.PI) / 180;
+  const next = {
+    scaleX: current.scaleX * delta.scaleX,
+    scaleY: current.scaleY * delta.scaleY,
+    rotationDeg: current.rotationDeg + delta.rotationDeg,
+  };
+  const cos = Math.cos(rad(current.rotationDeg));
+  const sin = Math.sin(rad(current.rotationDeg));
+  if (Math.abs(current.scaleX) < 1e-9 || Math.abs(current.scaleY) < 1e-9) {
+    return { x: current.x + delta.x, y: current.y + delta.y, ...next };
+  }
+  // pₗ = S⁻¹ · R⁻¹ · (pivot − t). Same rotation convention as `mat3FromTRS`
+  // (x' = cos·x − sin·y, y' = sin·x + cos·y), checked against it in the tests.
+  const px = pivot.x - current.x;
+  const py = pivot.y - current.y;
+  const lx = (cos * px + sin * py) / current.scaleX;
+  const ly = (-sin * px + cos * py) / current.scaleY;
+  const c2 = Math.cos(rad(next.rotationDeg));
+  const s2 = Math.sin(rad(next.rotationDeg));
+  const wx = c2 * lx * next.scaleX - s2 * ly * next.scaleY;
+  const wy = s2 * lx * next.scaleX + c2 * ly * next.scaleY;
+  return { x: pivot.x + delta.x - wx, y: pivot.y + delta.y - wy, ...next };
+}
+
+/**
+ * The ghost outline for a pending delta: the selection's corners scaled and rotated
+ * about its centre, then translated — the same result `applyDeltaAboutPivot` commits.
+ */
+export function ghostCorners(bounds: NodeBounds, delta: TransformDelta): { x: number; y: number }[] {
+  const cx = (bounds.minX + bounds.maxX) / 2;
+  const cy = (bounds.minY + bounds.maxY) / 2;
+  const r = (delta.rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(r);
+  const sin = Math.sin(r);
+  return bounds.corners.map((c) => {
+    const x = (c.x - cx) * delta.scaleX;
+    const y = (c.y - cy) * delta.scaleY;
+    return { x: cx + cos * x - sin * y + delta.x, y: cy + sin * x + cos * y + delta.y };
+  });
+}

@@ -1,3 +1,5 @@
+> **Historical record (renovation R1, 2026-11-30).** This document is retained for traceability. Current scope, priorities and status are governed by [`MotionForge - Audit and Renovation Plan.md`](../../../MotionForge%20-%20Audit%20and%20Renovation%20Plan.md) (ADR-0013). Where they disagree, the plan wins.
+
 > **Stage 12 current status — 2026-11-04:** This document retains historical findings/decisions, not current release acceptance. Read `STAGE12_REQUIREMENTS_IMPLEMENTED_VS_REQUESTED.md` and `STAGE12_ALL_KNOWN_PROBLEMS_AND_FIXES.md` first. ADR-0009 resolves WebGPU-required/no-fallback; ADR-0010 records tested browser scope and video-layer release deferral. Stage 12 remains incomplete.
 
 > **Superseded current-state numbers — 2026-11-03:** Use `CORRECTION_STAGE_3_SCORECARD.md` and its generated JSON for the current row-derived self-audit: **Functional 85.18, Visual 94**. The old 80-item implementation denominator and automatic 20/20 reachability were not reproducible/appropriate. The remaining text is historical Stage 2 methodology/evidence, not the current gate. Stage 3 completion is scoped, not whole-product release certification.

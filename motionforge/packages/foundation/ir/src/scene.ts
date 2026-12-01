@@ -22,6 +22,7 @@
  * test that reads `frame.nodes` is still correct, because a v2 frame produced
  * from a v2 document still lists its drawable nodes there.
  */
+import { pixelContentKey } from './content-key.js';
 import type { LinearRgba } from './color.js';
 import type { Mat3, Rect } from './geometry.js';
 
@@ -433,6 +434,11 @@ export interface ImageNode {
   readonly height: number;
   readonly pixels: Uint8ClampedArray;
   /**
+   * Producer-issued identity of `pixels` (R2.4). When present, signatures and the texture cache use
+   * it instead of hashing the buffer — see `content-key.ts`. Absent means "hash the bytes once".
+   */
+  readonly revision?: string;
+  /**
    * The rectangle the image occupies in node-local space.
    *
    * Separate from `width`/`height` because the two answer different questions:
@@ -732,18 +738,19 @@ export function signatureOfNode(n: RenderNode): string {
   }
   if (n.kind === 'image') {
     /**
-     * The pixels are not hashed.
+     * The pixels are identified by their **content key** (R2.4, BUG-03).
      *
-     * Hashing a megapixel buffer on every frame would cost more than rendering
-     * it, and the pixels of one asset id never change once imported (immutable
-     * by construction — see the asset store). `assetId` plus the placement
-     * therefore identifies the node's contribution exactly, and a re-import
-     * under a new id is a different signature, which is what a cache must see.
+     * This used to rely on "the pixels of one asset id never change", which holds for an imported
+     * photo and not for a graph: its output is published under a stable `graph:<id>` and changes
+     * whenever a parameter does, so an edit could leave the signature — and the picture — unchanged.
+     * The key is the producer's revision when there is one, otherwise a full hash computed once per
+     * buffer, so a scrub over unchanged pixels still costs a map lookup.
      */
     return [
       n.id,
       'image',
       n.assetId,
+      pixelContentKey(n.pixels, n.width, n.height, n.revision),
       `${String(n.width)}x${String(n.height)}`,
       `${fmt(n.rect.x)},${fmt(n.rect.y)},${fmt(n.rect.width)},${fmt(n.rect.height)}`,
       n.sourceRect

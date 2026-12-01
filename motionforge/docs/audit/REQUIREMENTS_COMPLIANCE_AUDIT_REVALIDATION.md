@@ -1,3 +1,5 @@
+> **Historical record (renovation R1, 2026-11-30).** This document is retained for traceability. Current scope, priorities and status are governed by [`MotionForge - Audit and Renovation Plan.md`](../../../MotionForge%20-%20Audit%20and%20Renovation%20Plan.md) (ADR-0013). Where they disagree, the plan wins.
+
 # REQUIREMENTS_COMPLIANCE_AUDIT — revalidation
 
 **Workstream A, deliverable 2.** This file revalidates the original compliance audit against the

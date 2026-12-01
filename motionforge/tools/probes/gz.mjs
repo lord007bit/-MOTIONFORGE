@@ -34,5 +34,5 @@ console.log('X after:', after, 'Y after:', afterY, '-> changed:', before !== aft
 // undo must revert in ONE step
 await p.keyboard.press('Control+z'); await p.waitForTimeout(500);
 console.log('X after one undo:', await p.getByRole('spinbutton',{name:'X',exact:true}).inputValue());
-await p.screenshot({ path:'/home/user/gizmo-proof.png' });
+await p.screenshot({ path:'tmp/probes/gizmo-proof.png' });
 await b.close();

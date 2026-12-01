@@ -1,3 +1,5 @@
+> **Historical record (renovation R1, 2026-11-30).** This document is retained for traceability. Current scope, priorities and status are governed by [`MotionForge - Audit and Renovation Plan.md`](../../../MotionForge%20-%20Audit%20and%20Renovation%20Plan.md) (ADR-0013). Where they disagree, the plan wins.
+
 > **Historical inventory:** This describes the tree after Stage 2. For current Stage 3 outcomes see `CORRECTION_STAGE_3_REPORT.md`: the seven rendering Highs are resolved by five fixes/two reconfirmed decisions, M-7 is fixed, and the owner-approved U-2–U-5 replacement scope is completed. Broader product gaps are not silently closed by that update.
 
 # Every remaining bug, error and problem — with the fix for each

@@ -38,6 +38,7 @@ export * from './render-queue.js';
 export * from './frame-source.js';
 export * from './capabilities.js';
 export * from './encoders.js';
+export * from './colour-convert.js';
 export * from './webm.js';
 export * from './webm-read.js';
 export * from './verify.js';

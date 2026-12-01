@@ -35,6 +35,8 @@ import type { ProjectDocument } from '@mf/doc';
 import type { EvaluateOptions, ImagePixelSource } from '@mf/eval';
 import type { Scene3DNode } from '@mf/ir';
 import { compileFrame } from '@mf/render';
+import { profileBegin, profileSpan } from '../platform/profiling.js';
+import { evaluateGraphPixels } from '../renderer/graph-pixels.js';
 import {
   createDocumentFrameSource,
   type FrameSource,
@@ -112,8 +114,27 @@ export function createAppFrameSource(
    */
   const renderer = options.renderer;
 
+  /**
+   * Graph layers (R2.1, BUG-01).
+   *
+   * The export used to receive decoded image pixels only, so every graph-driven layer evaluated to
+   * "produced no image" and exported as nothing. The graph pixels now come from the **same module
+   * the preview uses** (`renderer/graph-pixels.ts`), with the same skip reasons.
+   *
+   * Evaluated once per export rather than in `prepare` per frame: a graph has no time input yet
+   * (GAP-06, R5), so its output is identical on every frame, and doing it up front avoids a second
+   * evaluation of every frame of every export that contains a graph. When graphs gain time, this
+   * moves into `prepare` with the frame number — the cache already makes unchanged graphs free.
+   */
+  const graphs = profileSpan('graph', () => evaluateGraphPixels(document, new Map()));
+  const imagePixels: ImagePixelSource | undefined =
+    graphs.pixels.size === 0
+      ? options.imagePixels
+      : new Map([...(options.imagePixels ?? new Map()), ...graphs.pixels]);
+
   const evaluateOptions: Omit<EvaluateOptions, 'compositionId'> = {
-    ...(options.imagePixels === undefined ? {} : { imagePixels: options.imagePixels }),
+    ...(imagePixels === undefined ? {} : { imagePixels }),
+    ...(graphs.skipped.size === 0 ? {} : { graphReasons: graphs.skipped }),
     ...(options.textUnavailable === undefined ? {} : { textUnavailable: options.textUnavailable }),
     ...(options.bindingValues === undefined ? {} : { bindingValues: options.bindingValues }),
   };
@@ -173,7 +194,7 @@ export function createAppFrameSource(
      * means a compile error is reported against the frame that caused it, in this file, rather than
      * as a worker error string several layers away. The cost is one structured clone per frame.
      */
-    rasterise: async (frame, size) => {
+    rasterise: withRasteriseProfile(async (frame, size) => {
       const compiled = compileFrame(frame);
       if (!compiled.ok) {
         const detail = compiled.diagnostics.find((d) => d.severity === 'error')?.message ?? 'the frame did not compile';
@@ -212,6 +233,21 @@ export function createAppFrameSource(
         ...(result.imageIssues.length === 0 ? {} : { issues: result.imageIssues }),
       };
       return image;
-    },
+    }),
   });
+}
+
+/**
+ * Wrap the export rasteriser in an opt-in `export-rasterise` profiling span (R1.7).
+ * With profiling disabled this adds one no-op call per frame and changes nothing else.
+ */
+function withRasteriseProfile<A extends unknown[], R>(fn: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  return async (...args: A) => {
+    const end = profileBegin('export-rasterise');
+    try {
+      return await fn(...args);
+    } finally {
+      end();
+    }
+  };
 }

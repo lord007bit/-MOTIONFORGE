@@ -28,6 +28,8 @@ export interface InspectorPanelProps {
   readonly onEndScrub?: (() => void) | undefined;
   /** The graph attached to the selected layer, if any. */
   readonly layerGraph?: { readonly id: string; readonly name: string; readonly nodes: number } | null;
+  /** Why the selected layer is not drawn in the current preview frame, when it is not. */
+  readonly skipReason?: string | null;
   /** Create and attach a graph to the selected layer. */
   readonly onCreateGraph?: () => void;
   /** Remove the graph from the selected layer (the graph itself survives). */
@@ -69,6 +71,7 @@ export function InspectorPanel({
   onBeginScrub,
   onEndScrub,
   layerGraph = null,
+  skipReason = null,
   onCreateGraph,
   onDetachGraph,
   chrome = 'framed',
@@ -139,6 +142,12 @@ export function InspectorPanel({
         <dt>Visible</dt><dd>{layer.visible ? 'Yes' : 'Hidden'}</dd>
         <dt>Locked</dt><dd>{layer.locked ? 'Yes' : 'No'}</dd>
       </dl>
+      {/* Same wording the viewport caption and export queue use (skip-presentation.ts). */}
+      {skipReason ? (
+        <p className={styles['skipNotice']} role="status" data-testid="inspector-skip-reason">
+          Not drawn on this frame: {skipReason}
+        </p>
+      ) : null}
       {/*
         A graph is attached to the layer's **effect position**: the layer renders
         through the graph instead of through its effect stack, and validation
