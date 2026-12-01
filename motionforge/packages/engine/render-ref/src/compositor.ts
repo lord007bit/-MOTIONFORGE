@@ -220,7 +220,10 @@ function paintContainer(canvas: LinearSurface, node: GroupNode | CompositionRefN
   }
 
   st.passCount += 1;
-  applyMasks(layerSurface, node.masks, IDENTITY, st, node.id);
+  // Masks are authored in the container's own space, so they follow its transform — as the GPU
+  // compiler already did (`emitMasks(…, node.transform.m)`). This used IDENTITY, so a moved
+  // group's mask stayed at the composition origin here and moved on the GPU (BUG-24).
+  applyMasks(layerSurface, node.masks, node.transform, st, node.id);
   applyEffects(layerSurface, node.effects, st, node.id);
 
   /**
@@ -237,7 +240,6 @@ function paintContainer(canvas: LinearSurface, node: GroupNode | CompositionRefN
   release(st);
 }
 
-const IDENTITY: Mat3 = { m: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
 
 
 /* ------------------------------------------------------------------ *

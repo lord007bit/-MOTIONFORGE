@@ -21,6 +21,9 @@ export const isLayerSelected = (state: CoordinationState, layerId: string): bool
   state.selection.layerIds.includes(layerId);
 
 /** The layer a single-subject panel (Inspector) should describe. */
+/** The selected layers, in selection order. A stable array: safe to subscribe to. */
+export const selectedLayerIds = (state: CoordinationState): readonly string[] => state.selection.layerIds;
+
 export const activeLayerId = (state: CoordinationState): string | null =>
   state.selection.anchor?.layerId ?? state.selection.layerIds[0] ?? null;
 

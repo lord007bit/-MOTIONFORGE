@@ -93,7 +93,9 @@ test.describe('the inspector lays its own content out', () => {
         clipped: el.scrollWidth > el.clientWidth + 1,
       }));
     });
-    expect(labels.map((l) => l.text)).toEqual(['X', 'Y', 'Scale X', 'Scale Y', 'Rotation', 'Opacity']);
+    // R3 added the layer's anchor (and, for solids, Size) to the same section; they must be
+    // readable too.
+    expect(labels.map((l) => l.text)).toEqual(['X', 'Y', 'Scale X', 'Scale Y', 'Rotation', 'Opacity', 'Anchor X', 'Anchor Y']);
 
     /**
      * Neither clipped nor wrapped.

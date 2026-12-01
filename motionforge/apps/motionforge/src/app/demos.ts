@@ -173,30 +173,39 @@ export function buildDemo(id: DemoId): BuiltDemo {
 
   let counter = 0;
   const ids = { next: () => `demo-layer-${String(++counter)}` };
-  const solid = (name: string, x: number, y: number, r: number, g: number, b: number, size: { w: number; h: number }): string => {
+  /**
+   * A solid of `size` pixels, in sRGB 0–255, positioned by its anchor (the centre unless `anchorY`
+   * says otherwise, so scale and rotation bindings pivot about it).
+   *
+   * BUG-20 (fixed in R3.5): this used to size the solid through `scale` — a "360×360" solid was the
+   * 100×100 default at scale 360, 36 000 px — and to set a `fill`, which solids never read, so the
+   * demos drew in the index colour; and any binding that drives scale replaced the size outright
+   * (Breathe pulsed between 60 and 180 px, not around 320). Now the size and colour are the
+   * solid's own (v5 `solid` content) and scale stays a multiplier around 1.
+   */
+  const solid = (
+    name: string,
+    x: number,
+    y: number,
+    r: number,
+    g: number,
+    b: number,
+    size: { w: number; h: number },
+    anchorY: 'centre' | 'bottom' = 'centre',
+  ): string => {
     doc = addLayer(doc, {
       ids: ids as never,
       name,
       kind: 'solid',
-      transform: { x, y, scaleX: size.w, scaleY: size.h, rotationDeg: 0, opacity: 1 },
+      transform: { x, y, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 1 },
+      solid: { width: size.w, height: size.h, color: { r: r / 255, g: g / 255, b: b / 255, a: 1 } },
     });
     const layerId = doc.compositions[0]!.layers.at(-1)!.id;
-    /**
-     * A solid's colour lives in `fill`. Set through a spread rather than a command because
-     * `addLayer` does not take content, which is a known limitation of that helper (the UI sets
-     * fill immediately after creating a layer, through `setLayerFill`).
-     */
+    const anchor = { x: size.w / 2, y: anchorY === 'bottom' ? size.h : size.h / 2 };
     doc = {
       ...doc,
       compositions: doc.compositions.map((c, i) =>
-        i !== 0
-          ? c
-          : {
-              ...c,
-              layers: c.layers.map((l) =>
-                l.id === layerId ? { ...l, fill: { r: r / 255, g: g / 255, b: b / 255, a: 1 } } : l,
-              ),
-            },
+        i !== 0 ? c : { ...c, layers: c.layers.map((l) => (l.id === layerId ? { ...l, anchor } : l)) },
       ),
     };
     return layerId;
@@ -237,7 +246,8 @@ export function buildDemo(id: DemoId): BuiltDemo {
       ];
       const bands = [1, 3, 5];
       bands.forEach((band, i) => {
-        const layer = solid(`Band ${String(band)}`, width * (0.3 + i * 0.2), height * 0.55, ...colours[i]!, { w: 180, h: 420 });
+        // Bars stand on a common baseline and grow upward, as a spectrum does.
+        const layer = solid(`Band ${String(band)}`, width * (0.3 + i * 0.2), height * 0.8, ...colours[i]!, { w: 180, h: 420 }, 'bottom');
         clips.push({
           layerId: layer,
           property: 'transform.scaleY',

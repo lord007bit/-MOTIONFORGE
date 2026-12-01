@@ -21,6 +21,7 @@ import {
 } from './validate-composition.js';
 import { validateGraphCollection } from './validate-graph.js';
 import { SIM_LIMITS } from './sim-schema.js';
+import { MAX_SOLID_SIZE } from './solid.js';
 import { validateProjectAudio } from './audio-schema.js';
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -34,6 +35,18 @@ const isNonEmptyString = (v: unknown): v is string =>
 
 const isIsoDate = (v: unknown): v is string =>
   typeof v === 'string' && !Number.isNaN(Date.parse(v)) && /\d{4}-\d{2}-\d{2}T/.test(v);
+
+/** A document colour: four finite channels within 0..1. */
+function validateRgba(raw: unknown, path: string, issues: DomainIssue[]): void {
+  if (!isRecord(raw)) {
+    issues.push({ path, message: 'a colour is required' });
+    return;
+  }
+  for (const key of ['r', 'g', 'b', 'a'] as const) {
+    const v = raw[key];
+    if (!isFiniteNumber(v) || v < 0 || v > 1) issues.push({ path: `${path}.${key}`, message: 'channel must be within 0..1' });
+  }
+}
 
 function validateLayer(raw: unknown, path: string, issues: DomainIssue[]): void {
   if (!isRecord(raw)) {
@@ -90,6 +103,41 @@ function validateLayer(raw: unknown, path: string, issues: DomainIssue[]): void 
    * Rejecting it at the document boundary makes the failure the author's to see
    * once, at save, rather than never.
    */
+  /**
+   * v5 (R3.3). A solid owns its colour and size; before v5 both came from the layer's index
+   * (BUG-11), and the migration writes them into every older solid, so a solid without them is
+   * damaged data rather than an old document.
+   */
+  if (kind === 'solid') {
+    const solid = raw['solid'];
+    if (!isRecord(solid)) {
+      issues.push({ path: `${path}.solid`, message: 'solid layers require a solid object with a colour and a size' });
+    } else {
+      validateRgba(solid['color'], `${path}.solid.color`, issues);
+      for (const key of ['width', 'height'] as const) {
+        const v = solid[key];
+        if (!isFiniteNumber(v) || v <= 0 || v > MAX_SOLID_SIZE) {
+          issues.push({ path: `${path}.solid.${key}`, message: `must be a number in (0, ${String(MAX_SOLID_SIZE)}]` });
+        }
+      }
+    }
+  } else if (raw['solid'] !== undefined) {
+    issues.push({ path: `${path}.solid`, message: 'solid is only valid on solid layers' });
+  }
+  for (const key of ['inPoint', 'outPoint'] as const) {
+    const v = raw[key];
+    if (v !== undefined && (!Number.isInteger(v) || (v as number) < 0)) {
+      issues.push({ path: `${path}.${key}`, message: 'must be a non-negative whole frame when present' });
+    }
+  }
+  if (Number.isInteger(raw['inPoint']) && Number.isInteger(raw['outPoint']) && (raw['outPoint'] as number) <= (raw['inPoint'] as number)) {
+    issues.push({ path: `${path}.outPoint`, message: 'must be after inPoint (the out point is the first frame the layer is gone)' });
+  }
+  const anchor = raw['anchor'];
+  if (anchor !== undefined && (!isRecord(anchor) || !isFiniteNumber(anchor['x']) || !isFiniteNumber(anchor['y']))) {
+    issues.push({ path: `${path}.anchor`, message: 'anchor must have finite x and y when present' });
+  }
+
   if (kind === 'image') {
     if (typeof raw['assetId'] !== 'string' || raw['assetId'].length === 0) {
       issues.push({ path: `${path}.assetId`, message: 'image layers require an assetId' });

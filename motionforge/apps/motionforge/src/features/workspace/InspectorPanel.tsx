@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { NumberField, Panel } from '@mf/ui';
+import { ColorField, NumberField, Panel, Vec2Field } from '@mf/ui';
 import type { Composition, ProjectDocument } from '@mf/doc';
 import { ANIMATABLE_PROPERTIES, resolveTransform, type AnimatableProperty } from '@mf/anim';
 import type { DocumentKeyframe } from '@mf/doc';
@@ -42,6 +42,33 @@ export interface InspectorPanelProps {
    * "border around every group" pattern — the shell's section boundary already expresses the edge.
    */
   readonly chrome?: 'bare' | 'framed';
+  /**
+   * The Parent control (R3.4): the groups the selected layer may be put in (its own descendants
+   * are left out, so a cycle cannot be chosen), and why it cannot be reparented when it cannot.
+   */
+  readonly parent?: {
+    readonly value: string | null;
+    readonly options: readonly { readonly id: string; readonly name: string; readonly depth: number }[];
+    readonly blockedReason: string | null;
+    readonly onChange: (parentId: string | null) => void;
+  } | undefined;
+  /**
+   * Per-layer fields beyond the transform (R3 UX track): the anchor for every layer, size and
+   * colour for a solid, and a way into a precomp. Each callback is one command, one undo entry.
+   */
+  readonly layerExtras?: {
+    readonly anchor: { readonly x: number; readonly y: number; readonly onChange: (x: number, y: number) => void };
+    readonly solid?: {
+      readonly width: number;
+      readonly height: number;
+      readonly hex: string;
+      readonly onSize: (width: number, height: number) => void;
+      readonly onColour: (hex: string) => void;
+    };
+    readonly compositionRef?: { readonly name: string; readonly onOpen: () => void };
+  } | undefined;
+  /** Open the active composition's settings dialog. */
+  readonly onCompositionSettings?: (() => void) | undefined;
 }
 
 const PROPERTY_LABEL: Record<AnimatableProperty, string> = {
@@ -75,6 +102,9 @@ export function InspectorPanel({
   onCreateGraph,
   onDetachGraph,
   chrome = 'framed',
+  parent,
+  layerExtras,
+  onCompositionSettings,
 }: InspectorPanelProps) {
   if (!project || !composition) {
     return (
@@ -141,7 +171,29 @@ export function InspectorPanel({
         <dt>Kind</dt><dd>{layer.kind}</dd>
         <dt>Visible</dt><dd>{layer.visible ? 'Yes' : 'Hidden'}</dd>
         <dt>Locked</dt><dd>{layer.locked ? 'Yes' : 'No'}</dd>
+        {parent ? (
+          <>
+            <dt><label htmlFor="inspector-parent">Parent</label></dt>
+            <dd>
+              <select
+                id="inspector-parent"
+                className={styles['select']}
+                value={parent.value ?? ''}
+                disabled={parent.blockedReason !== null}
+                aria-describedby={parent.blockedReason ? 'inspector-parent-why' : undefined}
+                title={parent.blockedReason ?? 'The group this layer belongs to. It stays where it is on screen.'}
+                onChange={(e) => { parent.onChange(e.currentTarget.value === '' ? null : e.currentTarget.value); }}
+              >
+                <option value="">None</option>
+                {parent.options.map((o) => (
+                  <option key={o.id} value={o.id}>{`${'\u2003'.repeat(o.depth)}${o.name}`}</option>
+                ))}
+              </select>
+            </dd>
+          </>
+        ) : null}
       </dl>
+      {parent?.blockedReason ? <p id="inspector-parent-why" className={styles['rowMeta']}>{parent.blockedReason}</p> : null}
       {/* Same wording the viewport caption and export queue use (skip-presentation.ts). */}
       {skipReason ? (
         <p className={styles['skipNotice']} role="status" data-testid="inspector-skip-reason">
@@ -269,6 +321,43 @@ export function InspectorPanel({
           </Fragment>
         ))}
       </dl>
+      {layerExtras ? (
+        <div className={styles['extras']} data-testid="inspector-layer-extras">
+          {layerExtras.compositionRef ? (
+            <button
+              type="button"
+              className={styles['smallButton'] ?? ''}
+              onClick={layerExtras.compositionRef.onOpen}
+              title="Edit the composition this layer shows (or double-click it in the viewport)"
+            >
+              Open “{layerExtras.compositionRef.name}”
+            </button>
+          ) : null}
+          {layerExtras.solid ? (
+            <>
+              <Vec2Field
+                label="Size"
+                x={layerExtras.solid.width}
+                y={layerExtras.solid.height}
+                min={1}
+                precision={0}
+                testId="inspector-solid-size"
+                title="The solid’s own size in pixels, before scale"
+                onCommit={(w, h) => { layerExtras.solid?.onSize(Math.round(w), Math.round(h)); }}
+              />
+              <ColorField label="Colour" value={layerExtras.solid.hex} testId="inspector-solid-colour" onCommit={layerExtras.solid.onColour} />
+            </>
+          ) : null}
+          <Vec2Field
+            label="Anchor"
+            x={layerExtras.anchor.x}
+            y={layerExtras.anchor.y}
+            testId="inspector-anchor"
+            title="The point of the layer that its position places, and that it scales and rotates about"
+            onCommit={layerExtras.anchor.onChange}
+          />
+        </div>
+      ) : null}
       {/*
         Keying. Each row is a real command that writes a keyframe at the
         shared playhead. The button reports its own state (keyed here vs not)
@@ -313,11 +402,18 @@ export function InspectorPanel({
     <dt>Modified</dt><dd>{new Date(project.updatedAt).toLocaleString()}</dd>
   </dl>
 
-  <h3 className={styles['sectionTitle']}>Composition</h3>
+  <h3 className={styles['sectionTitle']}>
+    Composition
+    {onCompositionSettings ? (
+      <button type="button" className={styles['smallButton'] ?? ''} onClick={onCompositionSettings} aria-label="Composition settings" title="Composition settings (Ctrl/⌘+K)">
+        Settings…
+      </button>
+    ) : null}
+  </h3>
   <dl className={styles['kv']}>
     <dt>Name</dt><dd>{composition.name}</dd>
     <dt>Size</dt><dd>{s.width} × {s.height}</dd>
-    <dt>Frame rate</dt><dd>{fps.toFixed(2)} fps</dd>
+    <dt>Frame rate</dt><dd>{fps.toFixed(3).replace(/\.?0+$/, '')} fps{s.fpsDenominator !== 1 ? ` (${String(s.fpsNumerator)}/${String(s.fpsDenominator)})` : ''}</dd>
     <dt>Duration</dt><dd>{s.durationFrames} f · {seconds.toFixed(2)} s</dd>
     <dt>Layers</dt><dd>{composition.layers.length}</dd>
     <dt>Aspect</dt><dd>{(s.width / s.height).toFixed(3)}</dd>

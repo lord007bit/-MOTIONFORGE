@@ -16,7 +16,7 @@
  * Defect and gap IDs refer to `MotionForge - Audit and Renovation Plan.md` §4.
  */
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Download, type Page } from '@playwright/test';
 import { decodePng } from './png-decode.js';
 
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'];
@@ -67,13 +67,27 @@ test.describe('J1 · create → every layer kind → select/transform → save/r
   // The R1 `test.fail` for BUG-02 (a rectangle selected by a viewport click) is superseded by the
   // per-kind tests below, which cover the rectangle and every other kind and pass since R2.3.
 
-  test.fail('a layer can be deleted from the Layers panel [GAP-01, fixed in R3]', async ({ page }) => {
+  // GAP-01, fixed in R3.2: the R1 `test.fail` here became this real assertion.
+  test('a layer can be deleted from the Layers panel, and the delete undoes [GAP-01]', async ({ page }) => {
     await createProject(page);
     await addFromMenu(page, 'Solid');
+    await addFromMenu(page, 'Rectangle');
+    const row = layersPanel(page).getByRole('row').first();
+    await row.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Delete layer' }).click();
+    await expect.poll(async () => (await readDoc(page)).compositions[0]!.layers.map((l) => l.kind)).toEqual(['shape']);
+    await expect(layersPanel(page).getByRole('row')).toHaveCount(1);
+    // The selection does not point at a layer that is gone.
+    expect(await selectedId(page)).toBeNull();
+
+    // The keyboard path: Delete on the focused row.
     await layersPanel(page).getByRole('row').first().click();
-    await expect(page.getByRole('button', { name: /delete layer/i }).or(page.getByRole('menuitem', { name: /delete layer/i }))).toHaveCount(1, {
-      timeout: 2_000,
-    });
+    await page.keyboard.press('Delete');
+    await expect(layersPanel(page).getByRole('row')).toHaveCount(0);
+
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await readDoc(page)).compositions[0]!.layers.map((l) => l.kind)).toEqual(['solid', 'shape']);
   });
 
   /**
@@ -194,10 +208,124 @@ test.describe('J1 · create → every layer kind → select/transform → save/r
 /* ------------------------------------------------------------------------------------------ J2 */
 
 test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
-  test.fixme('keyframe transform, colour and opacity, scrub, precomp, export a PNG sequence [GAP-05 R4, GAP-03 R3, GAP-09 R7]', () => {
-    // Steps: set keys on position/opacity (works today) and colour (GAP-05) → scrub and assert pixels
-    // per frame → precompose (GAP-03: single composition only) → export a PNG sequence as one ZIP
-    // (GAP-09: today N separate downloads) → decode each frame and compare with the preview.
+  /**
+   * R3.6: precompose a layer, animate inside the precomp, and export the **outer** composition as a
+   * PNG sequence — with the precomp at 29.97 fps nested in a 30 fps host, so the frame mapping is
+   * visible in the file. Host frame k shows precomp frame ⌊k · 30000/1001 / 30⌋ = ⌊0.999·k⌋, i.e.
+   * k − 1 for 1 ≤ k ≤ 999: host frames 0 and 1 both show precomp frame 0. A same-index mapping (the
+   * bug class BUG-12 belongs to) would move the solid between them; it must not move.
+   *
+   * Inside the precomp the solid's X is keyed linearly 40 → 140 over frames 0–10, 10 px a frame, so
+   * the red solid's left edge in exported host frame k is at 40 + 10·max(0, k − 1) (+ the constant
+   * offset of the 1:1 placement, which is zero because the precomp is the host's size).
+   */
+  test('precompose, animate inside, nest at 29.97 in 30 fps, export the outer comp as PNGs [GAP-03, BUG-12, BUG-23]', async ({ page }) => {
+    test.setTimeout(240_000); // a 12-frame sequence export on SwiftShader, plus the UI journey
+    await createProject(page);
+
+    // A small, short host keeps the sequence cheap on SwiftShader: 320×180, 12 frames at 30 fps.
+    await page.keyboard.press('Control+k');
+    let dialog = page.getByRole('dialog', { name: /^Composition settings — Composition 1$/ });
+    await dialog.getByLabel('Width', { exact: true }).fill('320');
+    await dialog.getByLabel('Height', { exact: true }).fill('180');
+    await dialog.getByLabel('Duration (frames)', { exact: true }).fill('12');
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect(dialog).toBeHidden();
+
+    // A 20×20 pure red solid.
+    await addFromMenu(page, 'Solid');
+    await layersPanel(page).getByRole('row').first().click();
+    for (const [axis, v] of [['X', '20'], ['Y', '20']] as const) {
+      const f = page.getByRole('spinbutton', { name: `Size ${axis}`, exact: true });
+      await f.fill(v);
+      await f.press('Enter');
+    }
+    const hex = page.getByRole('textbox', { name: 'Colour', exact: true });
+    await hex.fill('#ff0000');
+    await hex.press('Enter');
+
+    // Precompose it from the row's context menu: one undo entry, and the new ref layer is selected.
+    await layersPanel(page).getByRole('row').first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Precompose layer' }).click();
+    await expect.poll(async () => (await readDoc(page)).compositions.length).toBe(2);
+    expect((await readDoc(page)).compositions[0]!.layers.map((l) => l.kind)).toEqual(['composition-ref']);
+    await page.getByRole('button', { name: 'Edit' }).click();
+    await expect(page.getByRole('menuitem', { name: /^Undo Precompose “Solid 1”/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Enter it from the keyboard (Mod+Enter on the selected ref row); the breadcrumb shows the path.
+    await layersPanel(page).getByRole('row').first().focus();
+    await page.keyboard.press('Control+Enter');
+    const crumbs = page.getByRole('navigation', { name: 'Composition path' });
+    await expect(crumbs).toBeVisible();
+    await expect(crumbs.locator('[aria-current="page"]')).toHaveText(/^Precomp/);
+
+    // Inside: key X linearly 40 → 140 over frames 0–10.
+    await layersPanel(page).getByRole('row', { name: /Solid 1/ }).click();
+    const x = page.getByRole('spinbutton', { name: 'X', exact: true });
+    await x.fill('40');
+    await x.press('Enter');
+    await page.getByRole('button', { name: 'Set Position X keyframe at frame 0', exact: true }).click();
+    await page.getByRole('slider', { name: 'Playhead position' }).first().focus();
+    for (let i = 0; i < 10; i += 1) await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('slider', { name: 'Playhead position' }).first()).toHaveAttribute('aria-valuenow', '10');
+    await x.fill('140');
+    await x.press('Enter');
+
+    // The precomp runs at 29.97 (30000/1001). Mouse path this time: the bar's settings button.
+    await page.getByTestId('composition-bar').getByRole('button', { name: 'Composition settings' }).click();
+    dialog = page.getByRole('dialog', { name: /^Composition settings — Precomp/ });
+    await dialog.getByLabel('Frame rate', { exact: true }).selectOption('29.97');
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect(dialog).toBeHidden();
+    const inner = (await readDoc(page)) as unknown as {
+      compositions: readonly { settings: { fpsNumerator: number; fpsDenominator: number }; tracks: readonly { property: string; keys: readonly { frame: number; value: number }[] }[] }[];
+    };
+    expect(inner.compositions[1]!.settings).toMatchObject({ fpsNumerator: 30000, fpsDenominator: 1001 });
+    expect(inner.compositions[1]!.tracks.find((t) => t.property === 'transform.x')!.keys.map((k) => [k.frame, k.value])).toEqual([[0, 40], [10, 140]]);
+
+    // Back out through the breadcrumb, then export the outer composition as a PNG sequence.
+    await crumbs.getByRole('button', { name: 'Composition 1' }).click();
+    await expect(crumbs).toBeHidden();
+    await page.getByRole('button', { name: 'Export media' }).click();
+    const outerId = await page.evaluate(() => (window as unknown as { __mfDocument: { compositions: { id: string }[] } }).__mfDocument.compositions[0]!.id);
+    await expect(page.getByRole('combobox', { name: 'Composition', exact: true }), 'the export defaults to the composition being edited').toHaveValue(outerId);
+    await expect(page.getByTestId('export-composition-summary')).toContainText('320×180, 12 frames at 30 fps');
+    await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
+    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    const queue = page.getByTestId('export-queue');
+    await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
+
+    const downloads: Download[] = [];
+    page.on('download', (d) => { downloads.push(d); });
+    await queue.getByRole('button', { name: 'Save 12 files' }).click(); // BUG-25: there was no button
+    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(12);
+    const named = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
+    named.sort((a, b) => a.name.localeCompare(b.name));
+
+    /** The left edge of the red solid on the middle of its rows, or −1 when there is no red. */
+    const redLeft = (bytes: Uint8Array): number => {
+      const png = decodePng(bytes);
+      expect(png.width).toBe(320);
+      for (let y = 0; y < png.height; y += 1) {
+        for (let xx = 0; xx < png.width; xx += 1) {
+          const i = (y * png.width + xx) * 4;
+          if (png.pixels[i]! > 200 && png.pixels[i + 1]! < 60 && png.pixels[i + 2]! < 60) return xx;
+        }
+      }
+      return -1;
+    };
+    const lefts = named.map((f) => redLeft(f.bytes));
+    expect(lefts.every((l) => l >= 0), `every frame shows the solid: ${String(lefts)}`).toBe(true);
+    const origin = lefts[0]!;
+    const expected = Array.from({ length: 12 }, (_, k) => origin + 10 * Math.min(10, Math.max(0, Math.floor((k * 30000) / (1001 * 30)))));
+    expect(lefts, 'host frame k shows precomp frame ⌊0.999·k⌋ (frames 0 and 1 identical)').toEqual(expected);
+  });
+
+  test.fixme('keyframe colour, scrub and assert pixels per frame, export the PNG sequence as one ZIP [GAP-05 R4, GAP-09 R7]', () => {
+    // Steps: set keys on colour (GAP-05) → scrub and assert pixels per frame → export the PNG sequence
+    // as one ZIP (GAP-09: today N separate downloads) → decode each frame and compare with the preview.
+    // The precomp part of J2 is real since R3.6 (the test above).
   });
 });
 

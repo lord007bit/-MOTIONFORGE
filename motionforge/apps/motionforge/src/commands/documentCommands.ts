@@ -9,7 +9,7 @@
  * control without a command path would be "exactly the fake control the brief
  * forbids". Layer visibility was such a control. It now has a command.
  */
-import { addLayer, primaryComposition, type Layer, type ProjectDocument } from '@mf/doc';
+import { addLayer, type Layer, type ProjectDocument } from '@mf/doc';
 import type { IdSource } from '@mf/core';
 
 /** Apply `fn` to the composition that `layerId` belongs to. */
@@ -108,6 +108,8 @@ export function placeImageLayer(
   project: ProjectDocument,
   options: {
     readonly ids: IdSource;
+    /** The composition to place into; the first one when omitted (R3). */
+    readonly compositionId?: string;
     readonly assetId: string;
     readonly name: string;
     readonly width: number;
@@ -119,13 +121,16 @@ export function placeImageLayer(
 ): ProjectDocument {
   const withLayer = addLayer(project, {
     ids: options.ids,
+    ...(options.compositionId === undefined ? {} : { compositionId: options.compositionId }),
     name: options.name,
     kind: 'image',
     transform: { x: options.x, y: options.y, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 1 },
   });
-  const composition = primaryComposition(withLayer);
+  const composition = options.compositionId === undefined
+    ? withLayer.compositions[0]
+    : withLayer.compositions.find((c) => c.id === options.compositionId);
   const created = composition?.layers.at(-1);
-  if (!composition || !created) return project;
+  if (withLayer === project || !composition || !created) return project;
 
   /**
    * The image geometry is set on the layer the factory just created. A layer with
@@ -137,5 +142,5 @@ export function placeImageLayer(
       ? { ...layer, assetId: options.assetId, imageWidth: options.width, imageHeight: options.height }
       : layer,
   );
-  return { ...withLayer, compositions: [{ ...composition, layers }, ...withLayer.compositions.slice(1)] };
+  return { ...withLayer, compositions: withLayer.compositions.map((c) => (c === composition ? { ...c, layers } : c)) };
 }

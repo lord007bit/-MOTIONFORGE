@@ -22,7 +22,7 @@ import { reportableSkips, skipLine } from './skip-presentation.js';
  * not claim the export will continue if the page is closed — it says the opposite, in the place
  * where the operator would otherwise assume it.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, EmptyState, Panel } from '@mf/ui';
 import type { EncodingCapabilities, ExportJob, ExportKind, ExportVideoCodec } from '@mf/export';
 import styles from './Panels.module.css';
@@ -35,12 +35,11 @@ export interface ExportPanelProps {
   /** Layer id → the name the Layers panel shows; used to name skipped layers. */
   readonly layerName?: (layerId: string) => string | undefined;
   readonly activeJobId: string | null;
-  readonly compositionName: string;
-  readonly compositionWidth: number;
-  readonly compositionHeight: number;
-  readonly compositionFrames: number;
-  readonly fps: number;
-  readonly onEnqueue: (request: { kind: ExportKind; videoCodec?: ExportVideoCodec; withAudio: boolean; scale: number }) => void;
+  /** Every composition in the project, in project order (R3.7). */
+  readonly compositions: readonly ExportCompositionOption[];
+  /** The composition being edited: the default choice, and the choice again whenever it changes. */
+  readonly activeCompositionId: string | null;
+  readonly onEnqueue: (request: { kind: ExportKind; videoCodec?: ExportVideoCodec; withAudio: boolean; scale: number; compositionId: string }) => void;
   readonly onCancel: (jobId: string) => void;
   readonly onDownload: (jobId: string, fileName: string) => void;
   readonly onClearFinished: () => void;
@@ -93,6 +92,16 @@ const STATE_LABEL: Readonly<Record<ExportJob['state'], string>> = Object.freeze(
   failed: 'Failed',
 });
 
+export interface ExportCompositionOption {
+  readonly id: string;
+  readonly name: string;
+  readonly width: number;
+  readonly height: number;
+  readonly frames: number;
+  readonly fpsNumerator: number;
+  readonly fpsDenominator: number;
+}
+
 export function ExportPanel(props: ExportPanelProps): React.ReactElement {
   const {
     capabilities,
@@ -100,12 +109,9 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
     jobs,
     layerName,
     activeJobId,
-    compositionName,
-    compositionWidth,
-    compositionHeight,
-    compositionFrames,
-    fps,
-    onEnqueue,
+    compositions,
+    activeCompositionId,
+    onEnqueue: enqueueFor,
     onCancel,
     onDownload,
     onClearFinished,
@@ -141,6 +147,22 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
    */
   const [scale, setScale] = useState(1);
 
+  /**
+   * Which composition to export (R3.7). Defaults to the one being edited and follows it when the
+   * user switches compositions, so "export" never silently means a composition the user is not
+   * looking at; picking another here is an explicit, visible choice.
+   */
+  const [chosenId, setChosenId] = useState<string | null>(activeCompositionId);
+  useEffect(() => { setChosenId(activeCompositionId); }, [activeCompositionId]);
+  const chosen = compositions.find((c) => c.id === chosenId) ?? compositions.find((c) => c.id === activeCompositionId) ?? compositions[0] ?? null;
+  const compositionWidth = chosen?.width ?? 0;
+  const compositionHeight = chosen?.height ?? 0;
+  const compositionFrames = chosen?.frames ?? 0;
+  const fps = chosen ? chosen.fpsNumerator / chosen.fpsDenominator : 0;
+  const onEnqueue = (request: { kind: ExportKind; videoCodec?: ExportVideoCodec; withAudio: boolean; scale: number }): void => {
+    if (chosen) enqueueFor({ ...request, compositionId: chosen.id });
+  };
+
   const audioAvailable = videoOptions.some((o) => o.withAudio);
   const unsupported = useMemo(() => {
     if (!capabilities) return [];
@@ -169,10 +191,23 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
       {capabilities ? (
         <>
           <dl className={`${styles.kv} ${styles.kvWide}`}>
-            <dt>Composition</dt>
+            <dt><label htmlFor="export-composition">Composition</label></dt>
             <dd>
-              {compositionName} — {String(compositionWidth)}×{String(compositionHeight)}, {String(compositionFrames)} frames at{' '}
-              {fps.toFixed(2)} fps ({durationSeconds.toFixed(2)} s)
+              <select
+                id="export-composition"
+                value={chosen?.id ?? ''}
+                onChange={(event) => { setChosenId(event.currentTarget.value); }}
+                style={{ maxWidth: '100%', padding: '2px 4px' }}
+                aria-describedby="export-composition-summary"
+              >
+                {compositions.map((c) => (
+                  <option key={c.id} value={c.id}>{c.id === activeCompositionId ? `${c.name} (editing)` : c.name}</option>
+                ))}
+              </select>
+              <span id="export-composition-summary" className={styles.rowMeta} style={{ display: 'block' }} data-testid="export-composition-summary">
+                {String(compositionWidth)}×{String(compositionHeight)}, {String(compositionFrames)} frames at{' '}
+                {fps.toFixed(3).replace(/\.?0+$/, '')} fps ({durationSeconds.toFixed(2)} s)
+              </span>
             </dd>
             <dt>Video codecs</dt>
             <dd className="mf-mono">
@@ -351,9 +386,13 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
                 </div>
 
                 <div style={{ display: 'flex', gap: 'var(--mf-space-1)', alignItems: 'center' }}>
-                  {job.artifacts.length === 1 ? (
+                  {/* BUG-25: this was `length === 1`, so a finished image sequence (N files) had no
+                      Save button at all and could never leave the browser, although `useExport`
+                      saves N files (staggered). Present since the first commit; no test had saved
+                      a sequence until the R3 J2 journey. */}
+                  {job.artifacts.length > 0 ? (
                     <button type="button" className={styles.layerToggle} onClick={() => onDownload(job.id, job.artifacts[0]!.fileName)}>
-                      Save
+                      {job.artifacts.length === 1 ? 'Save' : `Save ${String(job.artifacts.length)} files`}
                     </button>
                   ) : null}
                   {job.state === 'queued' || job.state === 'running' ? (

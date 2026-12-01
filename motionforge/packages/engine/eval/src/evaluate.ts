@@ -15,7 +15,7 @@ import { placeDepthLayers } from './depth-placement.js';
  * built from that same array. Two evaluations of one frame are byte-identical,
  * and `evaluateFrame` is callable in any order without changing any result.
  */
-import type { Composition, EmitterSettings, Layer, ProjectDocument, SimulationSettings } from '@mf/doc';
+import { isLayerActiveAt, type Composition, type EmitterSettings, type Layer, type ProjectDocument, type SimulationSettings } from '@mf/doc';
 import { buildSnapshot, simulateParticles } from '@mf/sim';
 import { animateCluster } from './kinetic.js';
 import { cachedGlyphOutline, layoutText, loadedFont } from '@mf/text';
@@ -182,16 +182,17 @@ interface Resolved {
   readonly layer: Layer;
   /** Own transform composed with every ancestor group transform. */
   readonly transform: ReturnType<typeof mat3FromTRS>;
-  /** Product of this layer's opacity and every ancestor group's opacity. */
-  readonly opacity: number;
   /**
-   * This layer's **own** opacity, before inheritance.
+   * The opacity this node is drawn at **inside its container**: its own opacity.
    *
-   * Containers need this rather than the product: a group composites its children
-   * once and applies its own opacity to that result, while each child was already
-   * rendered at the inherited product. Using the product on the container would
-   * square the inheritance for every level below it. Leaves use `opacity`.
+   * BUG-21 (fixed in R3.4): this used to be the product of the layer's and every ancestor group's
+   * opacity, while each group container also applied its own opacity to its composited children —
+   * so a group at 50% drew its contents at 25%. Every group is emitted as a container that both
+   * renderers composite once at the group's own opacity (that is what makes overlapping children
+   * blend as one picture), so a child must carry only its own; the inheritance happens by nesting.
    */
+  readonly opacity: number;
+  /** This layer's own opacity, which containers apply to their composited result. */
   readonly ownOpacity: number;
   readonly hidden: boolean;
 }
@@ -254,8 +255,16 @@ function resolveLayer(
     const node = chain[i]!;
     const t = resolveTransform(node.id as string, node.transform, tracks, frame);
     transform = multiplyMat3(transform, mat3FromTRS(t.x, t.y, t.scaleX, t.scaleY, t.rotationDeg * DEG_TO_RAD));
-    opacity *= t.opacity;
-    if (i === chain.length - 1) ownOpacity = t.opacity;
+    /**
+     * The anchor (v5): the position places the anchor, and scale and rotation pivot about it, so
+     * the layer's own content is shifted by −anchor *inside* the TRS. Applied for every link in the
+     * chain, because a child lives in its parent's layer space, which the parent's anchor shifts.
+     * Absent means (0, 0) and multiplies by nothing, keeping every v4 layer bit-identical.
+     */
+    if (node.anchor && (node.anchor.x !== 0 || node.anchor.y !== 0)) {
+      transform = multiplyMat3(transform, mat3FromTRS(-node.anchor.x, -node.anchor.y, 1, 1, 0));
+    }
+    if (i === chain.length - 1) { ownOpacity = t.opacity; opacity = t.opacity; }
     if (!node.visible) hidden = true;
   }
   return { layer, transform, opacity, ownOpacity, hidden };
@@ -350,7 +359,7 @@ function buildParticleNode(
   const result = simulateParticles({
     emitter,
     simulation,
-    frame: context.frame,
+    frame: context.frame - (context.simulationStart ?? 0),
     fpsNumerator: context.fpsNumerator,
     fpsDenominator: context.fpsDenominator,
   });
@@ -393,6 +402,13 @@ function buildParticleNode(
 
 export interface ParticleBuildContext {
   readonly frame: number;
+  /**
+   * The composition frame the simulation starts at: the layer's in point (v5), else 0. A layer
+   * is not simulated before it exists, so its first visible frame shows what an emitter that
+   * started then would show — the same picture as the layer had at frame 0 before it was trimmed.
+   * Effects and other keyframed values still read `frame`, which is composition time.
+   */
+  readonly simulationStart?: number;
   readonly fpsNumerator: number;
   readonly fpsDenominator: number;
   readonly mode: EvaluationMode;
@@ -437,7 +453,7 @@ function buildTrails(
   context: ParticleBuildContext,
 ): ParticleTrail | null {
   const count = heads.count;
-  const frame = context.frame;
+  const frame = context.frame - (context.simulationStart ?? 0);
   const { fpsNumerator, fpsDenominator } = context;
   const length = Math.max(2, Math.min(TRAIL_SAMPLES, Math.floor(emitter.trails?.length ?? TRAIL_SAMPLES)));
   const spacing = Math.max(1, Math.floor(emitter.trails?.spacingFrames ?? 2));
@@ -674,7 +690,10 @@ function resolveNumberTrack(track: Track, frame: number, fallback: number): numb
  */
 const BLEND_OF = (layer: Layer): BlendMode => layer.blend ?? 'normal';
 
-/** Deterministic per-layer colour, preserved from Stage 3 so old projects look the same. */
+/**
+ * The Stage 3 per-index colour, now only the fallback for a solid without `solid` content (which
+ * validation rejects from v5). The migration bakes the same value via `legacySolidColor`.
+ */
 function layerFallbackColor(index: number): ReturnType<typeof linearFromSrgb> {
   const hue = ((index * 47) % 360) / 360;
   const f = (n: number): number => {
@@ -777,6 +796,12 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
   type BuildOutcome = { readonly ok: true; readonly node: SceneNode | null } | { readonly ok: false; readonly failure: EvaluateFailure };
 
   const build = (layer: Layer): BuildOutcome => {
+    /**
+     * In and out points (v5). Outside `[inPoint, outPoint)` the layer does not exist: nothing is
+     * resolved, simulated, drawn or reported as skipped, and a group takes its children with it.
+     * Checked first so an out-of-range particle layer costs nothing.
+     */
+    if (!isLayerActiveAt(layer, ctx.frame)) return { ok: true, node: null };
     const resolved = resolveLayer(layer, byId, ctx.frame, tracks);
     if (resolved.hidden) return { ok: true, node: null };
 
@@ -798,6 +823,7 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
     if (layer.kind === 'particle') {
       const built = buildParticleNode(layer, resolved, {
         frame: ctx.frame,
+        simulationStart: layer.inPoint ?? 0,
         fpsNumerator: ctx.fpsNumerator,
         fpsDenominator: ctx.fpsDenominator,
         mode: ctx.evaluationMode,
@@ -1004,18 +1030,24 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
     }
 
     if (layer.kind === 'solid') {
-      // Stage 3 behaviour, unchanged: a 100×100 `solid-rect` whose colour is a
-      // deterministic hue from document position, so existing projects, baselines
-      // and the Stage 2 compiler path all keep their exact meaning. Masks, effects
-      // and blend are additive fields on the same node kind.
+      /**
+       * From v5 a solid's colour and size are its own (BUG-11); the migration baked the index hue
+       * and 100×100 into every older solid, in the project's input space, so decoding it here gives
+       * the same linear colour the Stage 3 path produced. The index fallback remains only for a
+       * document that bypassed validation, so evaluation stays total.
+       */
+      const solid = layer.solid;
       return {
         ok: true,
         node: {
           kind: 'solid-rect',
           id: layer.id as string,
-          rect: { x: 0, y: 0, width: 100, height: 100 },
+          rect: { x: 0, y: 0, width: solid?.width ?? 100, height: solid?.height ?? 100 },
           transform: resolved.transform,
-          paint: { kind: 'solid', color: layerFallbackColor(composition.layers.indexOf(layer)) },
+          paint: {
+            kind: 'solid',
+            color: solid ? decodeColor(solid.color, ctx.inputSpace) : layerFallbackColor(composition.layers.indexOf(layer)),
+          },
           opacity: resolved.opacity,
           masks: resolveMasks(layer),
           effects: resolveEffects(layer, ctx.frame, tracks),
@@ -1134,9 +1166,15 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
       transform: placement,
       opacity: resolved.ownOpacity,
       blend: BLEND_OF(layer),
-      masks: resolveMasks(layer),
+      // A precomp shows its own frame and nothing outside it, as in every compositor: the
+      // composition's bounds, in its own pixel space, intersect whatever the layer's masks allow.
+      masks: [...resolveMasks(layer), compositionBoundsMask(layer.id as string, target)],
       effects: resolveEffects(layer, ctx.frame, tracks),
-      children: nested.nodes,
+      // BUG-23: the nested nodes are evaluated in the target's own pixel space, and both renderers
+      // paint a container's children as they are (a group's children already carry the whole
+      // chain). So the placement must be folded into every nested node, exactly as a group's
+      // transform is; leaving it on the container drew every precomp at the origin, unscaled.
+      children: nested.nodes.map((n) => placeNode(n, placement)),
       width: target.settings.width,
       height: target.settings.height,
       },
@@ -1154,14 +1192,53 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
 
 /** Map a parent frame into a nested composition's timeline, exactly. */
 export function mapFrame(parent: Composition, child: Composition, frame: number): number {
-  const parentFps = parent.settings.fpsNumerator / parent.settings.fpsDenominator;
-  const childFps = child.settings.fpsNumerator / child.settings.fpsDenominator;
-  if (parentFps === childFps) return frame;
-  const seconds = frame / parentFps;
-  // Integer target frames: sub-frame placement would make a nested composition
-  // depend on a time the document cannot express, and two renderers sampling at
-  // different sub-frame offsets would disagree.
-  return Math.round(seconds * childFps);
+  /**
+   * BUG-12 (fixed in R3.6): exact rational arithmetic, and the frame whose interval contains the time.
+   *
+   * Parent frame `f` starts at `f · pd / pn` seconds; the child frame showing then is
+   * `⌊f · pd · cn / (pn · cd)⌋`. Two things were wrong before:
+   *  - it went through floating-point fps (`30000/1001` is not exact), so equality and rounding
+   *    near frame boundaries depended on representation error;
+   *  - it rounded to the *nearest* child frame, so a 30 fps precomp in a 60 fps parent showed its
+   *    frame 1 at t = 1/60 s, half a frame before that frame begins.
+   * Integer target frames are kept: sub-frame placement would make a nested composition depend on
+   * a time the document cannot express, and two renderers sampling differently would disagree.
+   */
+  const { fpsNumerator: pn, fpsDenominator: pd } = parent.settings;
+  const { fpsNumerator: cn, fpsDenominator: cd } = child.settings;
+  if (pn * cd === cn * pd) return frame;
+  return floorDiv(frame * pd * cn, pn * cd);
+}
+
+/**
+ * `⌊a / b⌋` for non-negative safe integers, exact. The float quotient can land on the integer
+ * above when the true quotient is just below it; one correction step each way makes it exact.
+ */
+export function floorDiv(a: number, b: number): number {
+  let q = Math.floor(a / b);
+  if (q * b > a) q -= 1;
+  else if ((q + 1) * b <= a) q += 1;
+  return q;
+}
+
+/** Fold a placement into a node and, for containers, everything inside it. */
+function placeNode(node: SceneNode, placement: Mat3): SceneNode {
+  const transform = multiplyMat3(placement, node.transform);
+  if (node.kind === 'group' || node.kind === 'composition-ref') {
+    return { ...node, transform, children: node.children.map((c) => placeNode(c, placement)) };
+  }
+  return { ...node, transform };
+}
+
+/** An intersect mask covering a composition's own frame, in its pixel space. */
+function compositionBoundsMask(layerId: string, target: Composition): IrMask {
+  return {
+    id: `${layerId}:bounds`,
+    mode: 'intersect',
+    inverted: false,
+    feather: 0,
+    geometry: { kind: 'rect', x: 0, y: 0, width: target.settings.width, height: target.settings.height, cornerRadius: 0 },
+  };
 }
 
 /**

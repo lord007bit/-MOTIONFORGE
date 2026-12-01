@@ -20,7 +20,9 @@ import {
   type CompositionSettings,
   type Layer,
   type ProjectDocument,
+  type SolidContent,
 } from './schema.js';
+import { legacySolid } from './solid.js';
 
 export const DEFAULT_PROJECT_NAME = 'Untitled Project';
 export const DEFAULT_COMPOSITION_NAME = 'Composition 1';
@@ -82,25 +84,43 @@ export interface CreateLayerOptions {
    * should pass an offset so each one is visible.
    */
   readonly transform?: Layer['transform'];
+  /**
+   * The composition to add to (R3). Omitted means the first composition, which is what every
+   * caller meant before compositions could be managed from the UI. An id that matches no
+   * composition is a no-op, like every other command given a missing target.
+   */
+  readonly compositionId?: string;
+  /**
+   * A solid's colour and size (v5). Omitted for a solid means the appearance a solid added at this
+   * position always had — the index hue and 100×100 — so creating a layer looks as it did before
+   * v5; the colour then belongs to the layer and survives reordering. Ignored for other kinds.
+   */
+  readonly solid?: SolidContent;
 }
 
-/** Append a layer to the first composition. Kept tiny on purpose: layer editing is Stage 3+. */
+/** Append a layer (on top of the paint order) to a composition, the first one by default. */
 export function addLayer(project: ProjectDocument, options: CreateLayerOptions): ProjectDocument {
-  const [first, ...rest] = project.compositions;
-  if (!first) return project;
+  const target = options.compositionId === undefined
+    ? project.compositions[0]
+    : project.compositions.find((c) => c.id === options.compositionId);
+  if (!target) return project;
 
+  const kind = options.kind ?? 'solid';
   const layer: Layer = {
     id: options.ids.next() as Layer['id'],
     name: trimName(options.name, 'New Layer'),
-    kind: options.kind ?? 'solid',
+    kind,
     visible: true,
     locked: false,
     transform: options.transform ?? IDENTITY_TRANSFORM,
+    ...(kind === 'solid'
+      ? { solid: options.solid ?? legacySolid(target.layers.length, project.settings.colorConfig.inputSpace) }
+      : {}),
   };
 
   return freezeDocument({
     ...project,
-    compositions: [{ ...first, layers: [...first.layers, layer] }, ...rest],
+    compositions: project.compositions.map((c) => (c === target ? { ...c, layers: [...c.layers, layer] } : c)),
   });
 }
 

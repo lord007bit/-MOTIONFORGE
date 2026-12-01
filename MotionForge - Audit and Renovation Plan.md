@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED; stage R1 implemented (2026-11-30), awaiting owner sign-off.** R2 not started. Decisions D1–D8 resolved, D9 open (§15). R1 results: `motionforge/docs/renovation/R1_BASELINE.md`. |
+| Status | **APPROVED. R1 and R2 signed off; stage R3 implemented (2026-11-30), awaiting owner sign-off.** R4 not started. Decisions D1–D8 resolved, D9 open (§15). Results: `motionforge/docs/renovation/R1_BASELINE.md`, `R2_RESULTS.md`, `R3_RESULTS.md`. |
 | Authority | The single authoritative plan for the MotionForge renovation. Where it conflicts with an earlier planning document (§16), this document wins. |
 | Audited revision | `main` @ `5ec10bcc4e93600f5005414d12da3fdf66711038` (single commit, clean tree) |
 | Audit method | *(The audit itself, 2026-11.)* Read-only code inspection. No dependencies installed, no tests run, nothing measured. Every finding is labelled **Confirmed** (established by reading the code path) or **Suspected** (needs a reproduction). |
@@ -114,8 +114,8 @@ The weaknesses fall into three groups:
 | BUG-08 | Low | Shortcut labels render as "⌘⇧+Z" (non-global replace in `formatChord`). | Confirmed → **fixed in R2** (`unit/format-chord`; see `R2_RESULTS.md`) | `commands/registry.ts` | R2 |
 | BUG-09 | Low–Med | Graph skip reasons are dropped when no graph produced pixels. | Suspected → **fixed in R2** (`integration/preview-loop`; see `R2_RESULTS.md`) | `renderer/PreviewLoop.ts` (`graphReasons` only passed when `allPixels.size > 0`) | R2 |
 | BUG-10 | Medium | Bezier handles unclamped (`setHandle`); `moveKeys` silently refuses collisions; dragging a key moves only that key's track. | Confirmed → **partly fixed in R2** (refused key moves; `unit/keyframe-integrity`). Multi-track drag remains for R4 | `commands/animCommands.ts`, `TimelineEditor.tsx` | R2 (integrity) / R4 (multi-track) |
-| BUG-11 | Medium | Solid layers are a fixed 100×100 rectangle coloured by **layer index**, so reordering would recolour them. | Confirmed | `eval/src/evaluate.ts:985–989` | R3 |
-| BUG-12 | Low | Composition-ref time mapping uses float fps (possible drift at 29.97). | Suspected | `eval` `mapFrame` | R3 |
+| BUG-11 | Medium | Solid layers are a fixed 100×100 rectangle coloured by **layer index**, so reordering would recolour them. | Confirmed → **fixed in R3.3** (schema v5 solid `{ color, width, height }`, migration bakes the old look; editable in the Inspector since R3.5; see `R3_RESULTS.md`) | `eval/src/evaluate.ts:985–989` | R3 |
+| BUG-12 | Low | Composition-ref time mapping uses float fps (possible drift at 29.97). | Suspected → confirmed by test, **fixed in R3.6**: exact rational floor `⌊f·pd·cn/(pn·cd)⌋` (`unit/precomp-engine`, e2e J2 precomp at 29.97 in 30; see `R3_RESULTS.md`) | `eval` `mapFrame` | R3 |
 | BUG-13 | Low | 32-bit FNV `frameSignature` is used to skip renders; a collision would leave a stale preview frame. | Suspected (low probability) | `ir/src/scene.ts` | R5 (perf work) |
 | BUG-14 | Medium | Evaluator skip reasons never reached the export queue: `createDocumentFrameSource.renderFrame` read `skipped` from the `EvaluatedFrame`, which has no such field, so a dropped layer finished as plain `Done`. *(Found in R2.)* | Confirmed, **fixed in R2** | `export/src/frame-source.ts`; `tests/unit/export-graph-layers.test.ts` | R2 |
 | BUG-15 | High | The CPU graph executor drew `source.gradient` as a flat end colour and `source.noise` as flat white, because `rasterDraw` ignores draw geometry and ids. Graphs run only on the CPU, so preview, node thumbnails and export all showed it. *(Found by the R2 J3 parity test.)* | Confirmed, **fixed in R2** | `graph/src/execute.ts`; `tests/unit/graph-procedural-sources.test.ts` | R2 |
@@ -123,9 +123,15 @@ The weaknesses fall into three groups:
 | BUG-17 | Low | A text layer with zero-width content (`hiddenByKinetic`) was dropped with no skip reason. *(Found in R2.)* | Confirmed, **fixed in R2** | `eval/src/evaluate.ts`; `tests/unit/evaluator-drop-paths-text-3d.test.ts` | R2 |
 | BUG-18 | High | Every WebM export had shifted colours. The encoder received `RGBA` frames, which Chromium converts with BT.601, while decoders (including Chromium's `<video>` and `VideoDecoder`) read VP8/VP9 as BT.709. Pure green decoded as (0, 215, 1), and the export's own verifier rejected full-frame saturated content (mean error 13.67/255 > 12) after a 3-minute render. *(Found by the R2 J3 WebM decode-back.)* | Confirmed (measured in Chromium 131), **fixed in R2**: the export converts to BT.709 limited-range I420 itself and tags the frame | `export/src/encoders.ts`, `export/src/colour-convert.ts`; `tests/unit/video-colour-convert.test.ts`, e2e J3 WebM | R2 |
 | BUG-19 | Medium | A text layer whose font face registered after it was first evaluated drew correctly but had no selection outline, couldn't be clicked, and showed no skip reason until the playhead moved. The render effect re-ran on `fontVersion`, but the viewport's hit-test evaluation didn't. In a fresh session this affects the first text layer. *(Found by the R2 UX capture; J1 had hidden it by moving the playhead to frame 30 for every kind.)* | Confirmed, **fixed in R2**: `fontVersion` added to the hit-test evaluation's dependencies | `features/workspace/Viewport.tsx`; e2e J1 "a new text layer is outlined and clickable without moving the playhead" | R2 |
-| GAP-01 | High | No layer delete, duplicate, reorder, rename or clipboard. `setLayerLocked` is never called from the UI. No parenting UI. | Confirmed | `commands/registry.ts` (20 commands, none for layers) | R3 |
-| GAP-02 | High | No layer in/out points or trim; no 2D anchor point. | Confirmed | `doc/src/schema.ts` | R3 |
-| GAP-03 | High | Single composition only. `primaryComposition` is used 21 times and writes go to `compositions[0]`, so `composition-ref` is unusable from the UI. | Confirmed | grep of `primaryComposition` | R3 |
+| BUG-20 | Low | The audio demos size their solids through `scale` (a "360×360" solid is the 100×100 square at scale 360, so 36 000 px) and set a `fill` that solids never read, so they draw the index colour. Found in R3.3; their look is preserved by the v5 migration. | Confirmed, **fixed in R3.5**: the demos set `solid` content (own size and colour, centre anchor) and keep `scale` a multiplier around 1 | `apps/motionforge/src/app/demos.ts` `solid()`; `tests/unit/audio-demos.test.ts` | R3.5 |
+| BUG-21 | High | A group's opacity was applied twice: the evaluator multiplied it into every child (`Resolved.opacity` was the chain product) *and* both renderers composited the group container at the group's own opacity, so a group at 50% drew its contents at 25% (measured: 138 vs 188 on a 13 background, reference renderer). The renderers' own tests build children by hand at opacity 1, so only going through the evaluator shows it. Groups had no UI until R3.4, which made it user-facing. *(Found while testing R3.4 ungroup.)* | Confirmed, **fixed in R3.4**: a child carries its own opacity; inheritance happens once, by nesting | `eval/src/evaluate.ts` `resolveLayer`; `tests/unit/group-opacity.test.ts` (document → evaluator → reference renderer) | R3.4 |
+| BUG-22 | Low | A new solid's undo entry was labelled with the *project's* name ("Add Untitled Project"): `createSolidLayer` read `next.name` from the returned document. Invisible until R3.2 put undo labels in the Edit menu. | Confirmed, **fixed in R3.4** | `commands/layerCommands.ts` `createSolidLayer`; `layer-commands.test.ts` | R3.4 |
+| BUG-23 | High | A `composition-ref` layer's placement was ignored: the evaluator drew the nested composition at the host origin, unscaled, whatever the layer's position, scale, rotation or `refWidth`/`refHeight`, and nothing clipped it to the precomp's bounds. Invisible until R3.6, because nothing in the UI could make a precomp. *(Found while testing R3.6.)* | Confirmed, **fixed in R3.6**: the placement is folded into the nested layers' world transforms and drawing is clipped to the composition's rectangle | `eval/src/evaluate.ts` composition-ref branch; `tests/unit/precomp-engine.test.ts`; e2e J2 | R3.6 |
+| BUG-24 | Medium | The reference renderer applied a container's masks in identity space while the GPU path applied them through the container's transform, so a masked, transformed group or precomp clipped differently in the two. *(Found with BUG-23.)* | Confirmed, **fixed in R3.6** | `render-ref/src/compositor.ts`; `tests/unit/precomp-engine.test.ts` | R3.6 |
+| BUG-25 | High | A finished **image sequence** export could never be saved: the export queue showed a Save button only for jobs with exactly one file, so a sequence (N files) finished as "Done" with no way to get the frames out of the browser, although `useExport` already saved N files. Present since the first commit; no test had saved a sequence. *(Found by the R3 J2 journey.)* | Confirmed, **fixed in R3**: "Save" for one file, "Save N files" for a sequence | `features/workspace/ExportPanel.tsx`; `tests/unit/export-panel.test.tsx`; e2e J2 | R3 |
+| GAP-01 | High | No layer delete, duplicate, reorder, rename or clipboard. `setLayerLocked` is never called from the UI. No parenting UI. | Confirmed → **fixed in R3.2/R3.4** (see `R3_RESULTS.md`) | `commands/registry.ts` (20 commands, none for layers) | R3 |
+| GAP-02 | High | No layer in/out points or trim; no 2D anchor point. | Confirmed → **schema and evaluator fixed in R3.3**, anchor editable in the Inspector (R3); in/out **trim editing** is timeline work and moves to R4 (see `R3_RESULTS.md`) | `doc/src/schema.ts` | R3 |
+| GAP-03 | High | Single composition only. `primaryComposition` is used 21 times and writes go to `compositions[0]`, so `composition-ref` is unusable from the UI. | Confirmed → **fixed in R3.1/R3.5–R3.7** (active composition, composition management, precomps, export picks the composition; see `R3_RESULTS.md`) | grep of `primaryComposition` | R3 |
 | GAP-04 | High | Timeline rows only exist for properties that already have keys; there's no stopwatch/add-key; no loop, work area, markers or step-back (`useTransport` ignores `rangeEnd`). | Confirmed | `TimelineEditor.tsx`, `useTransport.ts` | R4 |
 | GAP-05 | Medium | Colours, mask geometry/feather, text size and graph parameters can't be animated (scalar tracks only). | Confirmed | `anim/src/*`, `eval` | R4/R5 |
 | GAP-06 | Medium | Graphs have no time input; graphs using `input.layer` are skipped in preview. | Confirmed | `renderer/graph-pixels.ts`, `graph/src/registry.ts` | R5 |
@@ -315,7 +321,7 @@ Each stage ends with a **completion checkpoint**:
 
 ### R1 — Foundation, cleanup and baseline verification
 
-> **Status (2026-11-30): implemented, awaiting owner sign-off.** Results, deviations and open items: `motionforge/docs/renovation/R1_BASELINE.md`.
+> **Status (2026-11-30): implemented and signed off.** Results, deviations and open items: `motionforge/docs/renovation/R1_BASELINE.md`.
 
 **Objective.** Make the repository clean, reproducible and truthful, and measure the current state, **without changing application behaviour**.
 
@@ -356,6 +362,8 @@ Each stage ends with a **completion checkpoint**:
 
 ### R2 — Critical functionality and correctness
 
+> **Status (2026-11-30): implemented and signed off.** Results, deviations and open items: `motionforge/docs/renovation/R2_RESULTS.md`.
+
 **Objective.** Make existing features produce correct, consistent output in preview and export, and make every visible layer directly selectable. No new features.
 
 **Findings addressed.** BUG-01..10 (BUG-10: integrity half), DOC-02 follow-up.
@@ -394,6 +402,8 @@ Each stage ends with a **completion checkpoint**:
 ---
 
 ### R3 — Core editor and composition workflow
+
+> **Status (2026-11-30): implemented (R3.1–R3.7), awaiting owner sign-off.** Results, deviations and open items: `motionforge/docs/renovation/R3_RESULTS.md`.
 
 **Objective.** Provide the layer and composition workflow every motion-graphics user expects.
 

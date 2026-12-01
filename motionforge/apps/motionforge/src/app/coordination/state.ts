@@ -90,6 +90,18 @@ export interface CoordinationState {
   readonly focus: FocusSurface;
   /** Layer expanded in the timeline track list. */
   readonly expandedLayers: readonly string[];
+  /**
+   * The composition the editor is showing (R3). `null` means the project's first composition,
+   * which is also the fallback when the id no longer exists (the composition was deleted, or a
+   * different project was opened). Interaction state, never saved: which composition is open is
+   * a fact about this session, like the playhead.
+   */
+  readonly activeCompositionId: string | null;
+  /**
+   * The compositions entered to reach the active one, outermost first, for the breadcrumb
+   * (R3.6). Opening a composition from the list starts a new trail; entering a precomp extends it.
+   */
+  readonly compositionTrail: readonly string[];
 }
 
 export const INITIAL_STATE: CoordinationState = Object.freeze({
@@ -107,4 +119,6 @@ export const INITIAL_STATE: CoordinationState = Object.freeze({
   viewportPan: { x: 0, y: 0 },
   focus: 'viewport',
   expandedLayers: [],
+  activeCompositionId: null,
+  compositionTrail: [],
 });

@@ -11,23 +11,27 @@ export interface TopBarProps {
   readonly compositionMeta: string;
   readonly theme: 'dark' | 'light';
   readonly onCommand: (id: AppCommandId) => void;
+  /** What Undo / Redo would do ("Rename “A” to “B”"), shown in the Edit menu. */
+  readonly undoLabel?: string | null;
+  readonly redoLabel?: string | null;
 }
 
 const itemsFor = (
   group: 'Project' | 'Edit' | 'View' | 'Help',
   hasProject: boolean,
   run: (id: AppCommandId) => void,
+  labels: Partial<Record<AppCommandId, string | null | undefined>> = {},
 ): MenuItem[] =>
   APP_COMMANDS.filter((c) => c.group === group && c.hidden !== true).map((c) => ({
     id: c.id,
-    label: c.label,
+    label: labels[c.id] ? `${c.label} ${labels[c.id]!}` : c.label,
     ...(c.chord !== undefined ? { shortcut: formatChord(c.chord) } : {}),
     disabled: c.enabled ? !c.enabled({ hasProject, dirty: false }) : false,
     onSelect: () => { run(c.id); },
   }));
 
 /** Application menu bar plus project identity and the primary actions. */
-export function TopBar({ projectName, dirty, hasProject, saveState, compositionMeta, theme, onCommand }: TopBarProps) {
+export function TopBar({ projectName, dirty, hasProject, saveState, compositionMeta, theme, onCommand, undoLabel, redoLabel }: TopBarProps) {
   return (
     <header className={styles['topBar']} role="banner">
       <div className={styles['brand']}>
@@ -37,7 +41,7 @@ export function TopBar({ projectName, dirty, hasProject, saveState, compositionM
 
       <nav className={styles['menus']} aria-label="Application menu">
         <Menu label="File" items={itemsFor('Project', hasProject, onCommand)} />
-        <Menu label="Edit" items={itemsFor('Edit', hasProject, onCommand)} />
+        <Menu label="Edit" items={itemsFor('Edit', hasProject, onCommand, { 'edit.undo': undoLabel, 'edit.redo': redoLabel })} />
         <Menu label="View" items={itemsFor('View', hasProject, onCommand)} />
         <Menu label="Help" items={itemsFor('Help', hasProject, onCommand)} />
       </nav>

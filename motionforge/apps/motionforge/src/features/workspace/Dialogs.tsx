@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Dialog, TextField } from '@mf/ui';
-import { APP_COMMANDS, formatChord } from '../../commands/registry.js';
+import { APP_COMMANDS, LAYER_PANEL_SHORTCUTS, formatChord } from '../../commands/registry.js';
 import styles from './Dialogs.module.css';
 
 export interface RenameDialogProps {
@@ -49,7 +49,7 @@ export function RenameDialog({ open, initialName, onCancel, onConfirm }: RenameD
 }
 
 export function ShortcutsDialog({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
-  const groups = ['Project', 'View', 'Help'] as const;
+  const groups = ['Project', 'Edit', 'View', 'Help'] as const;
   return (
     <Dialog
       open={open}
@@ -70,6 +70,17 @@ export function ShortcutsDialog({ open, onClose }: { readonly open: boolean; rea
           </dl>
         </section>
       ))}
+      <section className={styles['group']}>
+        <h3 className={styles['groupTitle']}>Layers panel</h3>
+        <dl className={styles['chords']}>
+          {LAYER_PANEL_SHORTCUTS.map((s) => (
+            <div key={s.label} className={styles['chordRow']}>
+              <dt>{s.label}</dt>
+              <dd>{s.chords.map((c, i) => <span key={c}>{i > 0 ? ' ' : ''}<kbd className={styles['kbd']}>{formatChord(c)}</kbd></span>)}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
       <p className={styles['footnote']}>
         Ctrl and Cmd are interchangeable. Shortcuts are ignored while typing in a field.
       </p>

@@ -1,9 +1,15 @@
 import { skipReasonFor, type SkipEntry } from './features/workspace/skip-presentation.js';
-import { applyDeltaAboutPivot } from './features/viewport/gizmo.js';
 import { ProjectConflictNotice } from './features/workspace/ProjectConflictNotice.js';
 import { DepthPlacementPanel } from './features/workspace/DepthPlacementPanel.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { addLayer, DEFAULT_AUDIO_ANALYSIS, DEFAULT_EMITTER, DEFAULT_SIMULATION, primaryComposition, type ProjectDocument } from '@mf/doc';
+import { DEFAULT_AUDIO_ANALYSIS, type ProjectDocument } from '@mf/doc';
+import * as layerCommands from './commands/layerCommands.js';
+import * as parentCommands from './commands/parentCommands.js';
+import * as compositionCommands from './commands/compositionCommands.js';
+import { CompositionBar, CompositionSettingsDialog } from './features/workspace/CompositionBar.js';
+import { documentColourToHex, hexToDocumentColour } from './app/colour-hex.js';
+import type { CreatedLayer, ShapeKind, TransformDelta } from './commands/layerCommands.js';
+import { resolveActiveComposition, useActiveCompositionId } from './app/active-composition.js';
 import { createIdSource } from '@mf/core';
 import { Dialog, Button, IconButton } from '@mf/ui';
 import { Icon } from './lib/icons.js';
@@ -23,13 +29,11 @@ import { Splitter } from './features/workspace/Splitter.js';
 import { useWorkspaceLayout, LEFT_MIN, RIGHT_MIN, BOTTOM_MIN, GRAPH_MIN, GRAPH_MAX } from './features/workspace/useWorkspaceLayout.js';
 import { Stage4Panel } from './features/workspace/Stage4Panel.js';
 import { Scene3DPanel } from './features/workspace/Scene3DPanel.js';
-import { defaultGeometry, stage4Commands } from './commands/stage4Commands.js';
+import { stage4Commands } from './commands/stage4Commands.js';
 import { useCoordination, useDispatch } from './app/coordination/store.js';
 import { createAudioPlayback } from './platform/audio-playback.js';
-import { activeLayerId } from './app/coordination/selectors.js';
-import { animatedPropertiesOf, animCommands } from './commands/animCommands.js';
-import { addSceneCamera, addSceneLight, addSceneObject } from './commands/scene3dCommands.js';
-import { ANIMATABLE_PROPERTIES, resolveTransform, type AnimatableProperty } from '@mf/anim';
+import { activeLayerId, selectedLayerIds as selectedLayerIdsSelector } from './app/coordination/selectors.js';
+import type { AnimatableProperty } from '@mf/anim';
 import { TimelineEditor } from './features/timeline/TimelineEditor.js';
 import { GraphEditor } from './features/graph/GraphEditor.js';
 import { NodeGraphEditor } from './features/graph/NodeGraphEditor.js';
@@ -42,7 +46,7 @@ import { RenameDialog, ShortcutsDialog, AboutDialog } from './features/workspace
 import { useShortcuts } from './commands/useShortcuts.js';
 import type { AppCommandId } from './commands/registry.js';
 import { useDocumentHistory } from './commands/useDocumentHistory.js';
-import { documentCommands, layerById, placeImageLayer } from './commands/documentCommands.js';
+import { placeImageLayer } from './commands/documentCommands.js';
 import { useDecodedImages } from './app/useDecodedImages.js';
 import { useFontLibrary } from './app/useFontLibrary.js';
 import { TextPanel } from './features/workspace/TextPanel.js';
@@ -144,15 +148,6 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
   const [previewSkips, setPreviewSkips] = useState<readonly SkipEntry[]>([]);
 
   /**
-   * The export queue.
-   *
-   * A hook rather than a store slice because everything it does is edge-triggered and imperative —
-   * probe the encoders, run a serial queue, hand bytes to a download — while the *result* it
-   * publishes is a snapshot the panel renders. It writes nothing to the document, so a finished
-   * export leaves the undo history and the dirty flag untouched, which is correct: exporting is not
-   * an edit.
-   */
-  /**
    * The 3-D renderer export borrows.
    *
    * `useRef` with a lazy initialiser rather than `useState`: creating it constructs nothing (the
@@ -180,6 +175,15 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     scene3dExportRef.current = null;
   }, []);
 
+  /**
+   * The export queue.
+   *
+   * A hook rather than a store slice because everything it does is edge-triggered and imperative —
+   * probe the encoders, run a serial queue, hand bytes to a download — while the *result* it
+   * publishes is a snapshot the panel renders. It writes nothing to the document, so a finished
+   * export leaves the undo history and the dirty flag untouched, which is correct: exporting is not
+   * an edit.
+   */
   const exporter = useExport({
     project: document,
     renderer: rendererClient,
@@ -207,11 +211,12 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
    */
   const workspaceLayout = useWorkspaceLayout();
   const layout = workspaceLayout.layout;
-  const [dialog, setDialog] = useState<'open' | 'rename' | 'shortcuts' | 'about' | null>(null);
+  const [dialog, setDialog] = useState<'open' | 'rename' | 'shortcuts' | 'about' | 'composition-settings' | null>(null);
   // Selection is owned by the coordination layer (ADR-0001, E-a). The workspace
   // reads the derived active layer; it never keeps a copy. Two authorities is
   // exactly what made the timeline and the Inspector disagree before this change.
   const selectedLayerId = useCoordination(activeLayerId);
+  const selectedLayerIds = useCoordination(selectedLayerIdsSelector);
   const dispatch = useDispatch();
   /**
    * Zoom, read from the one place that owns it.
@@ -249,7 +254,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     (window as unknown as { __mfSelectedLayerId?: string | null }).__mfSelectedLayerId = selectedLayerId;
   }
 
-  const composition = useMemo(() => (document ? primaryComposition(document) ?? null : null), [document]);
+  const activeCompositionId = useActiveCompositionId();
+  const composition = useMemo(() => resolveActiveComposition(document, activeCompositionId), [document, activeCompositionId]);
   // The selected layer, derived from the same shared id. Stage 4's panel needs the
   // object itself (its effects, masks and blend), and deriving it here keeps a
   // single selection authority.
@@ -289,6 +295,11 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
   const applyDoc = useCallback((next: ProjectDocument) => { boot.session.apply(next); }, [boot.session]);
   const history = useDocumentHistory(getCurrentDoc, applyDoc);
 
+  /**
+   * Composition actions the command switch reaches (R3.5/R3.6). A ref, because they are defined
+   * further down beside the other document edits and `runCommand` must not hold a stale copy.
+   */
+  const compositionActions = useRef<{ readonly create: () => void; readonly precompose: () => void } | null>(null);
   const runCommand = useCallback((id: AppCommandId, argument?: { readonly assetId: string }) => {
     /**
      * A second parameter rather than a second switching mechanism.
@@ -345,6 +356,15 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       case 'help.about':
         setDialog('about');
         break;
+      case 'composition.new':
+        compositionActions.current?.create();
+        break;
+      case 'composition.settings':
+        if (boot.session.current()) setDialog('composition-settings');
+        break;
+      case 'composition.precompose':
+        compositionActions.current?.precompose();
+        break;
       case 'edit.undo':
         history.undo();
         break;
@@ -356,10 +376,13 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         if (!current) break;
         const asset = store.assets.find((candidate) => candidate.id === command.assetId);
         if (!asset) break;
-        const existing = primaryComposition(current)?.layers.length ?? 0;
+        const target = resolveActiveComposition(current, activeCompositionId);
+        if (!target) break;
+        const existing = target.layers.length;
         const step = 48;
         const next = placeImageLayer(current, {
           ids,
+          compositionId: target.id,
           assetId: asset.id,
           name: asset.name,
           width: asset.width,
@@ -397,12 +420,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       case 'layer.toggleVisibility': {
         const current = boot.session.current();
         if (!current || !selectedLayerId) break;
-        const layer = layerById(current, selectedLayerId);
-        if (!layer) break;
-        history.run(
-          layer.visible ? `Hide ${layer.name}` : `Show ${layer.name}`,
-          documentCommands.toggleLayerVisibility(current, selectedLayerId),
-        );
+        const edit = layerCommands.toggleVisibility(current, selectedLayerId);
+        if (edit) history.run(edit.label, edit.doc);
         break;
       }
       case 'graph.createForLayer': {
@@ -432,7 +451,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         break;
       }
     }
-  }, [store, boot.session, onThemeChange, theme, history, selectedLayerId]);
+  }, [store, boot.session, onThemeChange, theme, history, selectedLayerId, activeCompositionId]);
 
   useShortcuts(runCommand);
 
@@ -456,46 +475,11 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     : '';
 
   /**
-   * Add a solid layer.
-   *
-   * The transform is written into the document, not applied at draw time: a new
-   * layer would otherwise land at the comp origin and sit exactly under the
-   * previous one, which is correct but useless to look at. The cascade is a
-   * real property of the document, so it survives save/load and is what
-   * evaluation and rendering actually read.
-   */
-  /**
    * Open the built-in sample.
    *
    * One undo entry, like any other document-level operation — a user who opens the sample and
    * immediately undoes gets their empty state back rather than a half-loaded document.
    */
-  /**
-   * Key the selected layer's X and Y at the playhead, from wherever the user is.
-   *
-   * Two properties in one command means two tracks but **one** undo entry, which is what a user
-   * means by "key the position". Reading the current *evaluated* value rather than the static is
-   * deliberate: on an already-animated layer this adds a key at the value the user can see, so the
-   * curve does not jump.
-   */
-  const keySelectedPosition = useCallback(() => {
-    if (!document || !composition || !selectedLayerId) return;
-    const layer = composition.layers.find((l) => l.id === selectedLayerId);
-    if (!layer) return;
-    const withX = animCommands.setKey(document, selectedLayerId, 'transform.x', {
-      frame: playheadFrame,
-      value: layer.transform.x,
-      interpolation: 'bezier',
-    });
-    const withY = animCommands.setKey(withX, selectedLayerId, 'transform.y', {
-      frame: playheadFrame,
-      value: layer.transform.y,
-      interpolation: 'bezier',
-    });
-    if (withY === document) return;
-    history.run(`Key position at ${String(playheadFrame)}`, withY);
-  }, [document, composition, selectedLayerId, playheadFrame, history]);
-
   const openSampleProject = useCallback(() => {
     /*
      * Adopting a document is a session operation, not an undoable command.
@@ -509,167 +493,72 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     dispatch({ type: 'clearSelection' });
   }, [store, dispatch]);
 
-  const addNewLayer = useCallback(() => {
-    const current = boot.session.current();
-    if (!current) return;
-    const existing = primaryComposition(current)?.layers.length ?? 0;
-    const layerNumber = existing + 1;
-    const step = 64;
-    const next: ProjectDocument = addLayer(current, {
-      ids,
-      name: `Solid ${String(layerNumber)}`,
-      kind: 'solid',
-      transform: {
-        x: 80 + (existing % 6) * step,
-        y: 80 + (existing % 6) * step,
-        scaleX: 1,
-        scaleY: 1,
-        rotationDeg: 0,
-        opacity: 1,
-      },
-    });
-    history.run(`Add ${next.name}`, next);
-  }, [history]);
-
   /**
-   * Add a shape layer of the given kind.
-   *
-   * Composed from `addLayer` plus `setLayerGeometry`/`setLayerFill` rather than
-   * teaching `addLayer` about geometry: the factory stays the one place that knows
-   * how a layer is constructed, and shape data goes through the same command the
-   * inspector's geometry controls use. One code path, one set of invariants.
-   *
-   * A fill is written because a shape with no fill and no stroke draws nothing —
-   * adding one would look broken.
+   * Layer creation and edits are pure functions in `commands/layerCommands.ts` (R3.1). These
+   * callbacks only wire them up: read the current document, act on the active composition, run
+   * the result through history as one undo entry, and select what was created.
    */
-  const addNewShape = useCallback(
-    (kind: 'rect' | 'ellipse' | 'polygon' | 'line' | 'path') => {
-      const current = boot.session.current();
-      if (!current) return;
-      const existing = primaryComposition(current)?.layers.length ?? 0;
-      const step = 64;
-      const label = kind.charAt(0).toUpperCase() + kind.slice(1);
-      let next: ProjectDocument = addLayer(current, {
-        ids,
-        name: `${label} ${String(existing + 1)}`,
-        kind: 'shape',
-        transform: {
-          x: 120 + (existing % 6) * step,
-          y: 100 + (existing % 6) * step,
-          scaleX: 1,
-          scaleY: 1,
-          rotationDeg: 0,
-          opacity: 1,
-        },
-      });
-      const createdId = primaryComposition(next)?.layers.at(-1)?.id;
-      if (createdId) {
-        next = stage4Commands.setLayerGeometry(next, createdId, defaultGeometry(kind));
-        // A line is stroke-only, so it needs a stroke rather than a fill.
-        if (kind === 'line') {
-          next = stage4Commands.setLayerStroke(next, createdId, {
-            color: { r: 0.95, g: 0.95, b: 0.95, a: 1 },
-            width: 4,
-          });
-        } else {
-          next = stage4Commands.setLayerFill(next, createdId, { r: 0.85, g: 0.45, b: 0.2, a: 1 });
-        }
-      }
-      history.run(`Add ${label}`, next);
-      if (createdId) dispatch({ type: 'selectLayer', layerId: createdId });
+  const runCreated = useCallback(
+    (created: CreatedLayer | null, select: boolean) => {
+      if (!created) return;
+      history.run(created.label, created.doc);
+      if (select && created.layerId) dispatch({ type: 'selectLayer', layerId: created.layerId });
     },
     [history, dispatch],
   );
 
-  /**
-   * Add a text layer.
-   *
-   * Same composition as `addNewShape`: `addLayer` builds the layer, then the command
-   * writes the content. `addLayer` deliberately knows nothing about content (it takes
-   * name, kind and transform), so this is the one path that produces a text layer that
-   * draws — a layer created without `text` would render as the "has no content" skip.
-   *
-   * The default is centred horizontally at a readable size rather than at the origin:
-   * text anchored at (0,0) puts its baseline on the top-left corner and the first thing
-   * a new user sees is a fragment clipped by the frame.
-   */
+  /** Key the selected layer's X and Y at the playhead, as one undo entry. */
+  const keySelectedPosition = useCallback(() => {
+    if (!document || !composition || !selectedLayerId) return;
+    const edit = layerCommands.keyPosition(document, composition.id, selectedLayerId, playheadFrame);
+    if (edit) history.run(edit.label, edit.doc);
+  }, [document, composition, selectedLayerId, playheadFrame, history]);
+
+  /** The composition new layers go into: the active one, read fresh at call time. */
+  const targetComposition = useCallback(
+    (current: ProjectDocument) => resolveActiveComposition(current, activeCompositionId)?.id ?? null,
+    [activeCompositionId],
+  );
+
+  const addNewLayer = useCallback(() => {
+    const current = boot.session.current();
+    const target = current ? targetComposition(current) : null;
+    if (!current || !target) return;
+    // A new solid is not auto-selected (unchanged from before R3).
+    runCreated(layerCommands.createSolidLayer(current, target, ids), false);
+  }, [boot.session, targetComposition, runCreated]);
+
+  const addNewShape = useCallback(
+    (kind: ShapeKind) => {
+      const current = boot.session.current();
+      const target = current ? targetComposition(current) : null;
+      if (!current || !target) return;
+      runCreated(layerCommands.createShapeLayer(current, target, ids, kind), true);
+    },
+    [boot.session, targetComposition, runCreated],
+  );
+
   const addNewTextLayer = useCallback(() => {
     const current = boot.session.current();
-    if (!current) return;
-    const comp = primaryComposition(current);
-    const existing = comp?.layers.length ?? 0;
-    const step = 48;
-    let next: ProjectDocument = addLayer(current, {
-      ids,
-      name: `Text ${String(existing + 1)}`,
-      kind: 'text',
-      transform: {
-        /**
-         * Placed at a third of the way in, in composition pixels. The layer transform is
-         * in the parent's coordinate space, which for a top-level layer is the frame.
-         */
-        x: Math.round((comp?.settings.width ?? 1920) * 0.12) + (existing % 4) * step,
-        y: Math.round((comp?.settings.height ?? 1080) * 0.42) + (existing % 4) * step,
-        scaleX: 1,
-        scaleY: 1,
-        rotationDeg: 0,
-        opacity: 1,
-      },
-    });
-    const createdId = primaryComposition(next)?.layers.at(-1)?.id;
-    if (createdId) {
-      // A default face that is bundled and always loaded, so the first keystroke shapes.
-      next = stage4Commands.setLayerText(next, createdId, { text: 'Text', fontId: 'noto-sans' });
-    }
-    history.run('Add Text', next);
-    if (createdId) dispatch({ type: 'selectLayer', layerId: createdId });
-  }, [history, dispatch]);
+    const target = current ? targetComposition(current) : null;
+    if (!current || !target) return;
+    runCreated(layerCommands.createTextLayer(current, target, ids), true);
+  }, [boot.session, targetComposition, runCreated]);
 
-  /**
-   * Create a 3D layer with one object in it.
-   *
-   * Composed the same way the shape and text creators are: `addLayer` builds the layer, then a
-   * command writes the content. A 3D layer created empty renders nothing, and "add a 3D layer and
-   * see a blank viewport" is indistinguishable from a broken feature — so one primitive is added
-   * as part of the same undo entry.
-   *
-   * The scene is sized to the composition, which is what makes the render target resolution
-   * follow the project rather than a hardcoded guess.
-   */
+  const addNewGroup = useCallback(() => {
+    const current = boot.session.current();
+    const target = current ? targetComposition(current) : null;
+    if (!current || !target) return;
+    runCreated(layerCommands.createGroupLayer(current, target, ids), true);
+  }, [boot.session, targetComposition, runCreated]);
+
   const addNew3dLayer = useCallback(() => {
     const current = boot.session.current();
-    if (!current) return;
-    const comp = primaryComposition(current);
-    const existing = comp?.layers.length ?? 0;
-    let next: ProjectDocument = addLayer(current, {
-      ids,
-      name: `3D ${String(existing + 1)}`,
-      kind: 'scene3d',
-      transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 1 },
-    });
-    const createdId = primaryComposition(next)?.layers.at(-1)?.id;
-    if (createdId) {
-      /**
-       * A cube, a key light and a camera — the smallest scene that demonstrates lighting,
-       * shadowing and depth. A single object under ambient light only would look flat and give no
-       * evidence that the 3D path is working beyond "something is on screen".
-       */
-      const withObject = addSceneObject(next, createdId, { primitive: 'box' }, ids);
-      next = withObject.doc;
-      next = addSceneLight(next, createdId, 'directional', ids, [3, 5, 4]).doc;
-      next = addSceneCamera(next, createdId, ids).doc;
-    }
-    history.run('Add 3D layer', next);
-    if (createdId) dispatch({ type: 'selectLayer', layerId: createdId });
-  }, [boot, dispatch, history, ids]);
+    const target = current ? targetComposition(current) : null;
+    if (!current || !target) return;
+    runCreated(layerCommands.create3dLayer(current, target, ids), true);
+  }, [boot.session, targetComposition, runCreated]);
 
-  /**
-   * Create a particle layer with a working emitter.
-   *
-   * Placed low in the frame and pointing up, because that is the configuration a person means
-   * by "fountain" — and a new layer that emits off the top edge or from the corner would need
-   * three edits before it showed anything, which reads as "the feature is broken".
-   */
   /**
    * Audio-driven property values for the current frame.
    *
@@ -691,17 +580,6 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
   }, [boot.session, store.audioGrids, playheadFrame, document]);
 
   /**
-   * Audio playback, following the transport (OQ-9).
-   *
-   * The adapter is created once and disposed on unmount. It is told what frame we are on; it
-   * never tells the transport anything. `isPlaying` gates the sync so a paused playhead makes no
-   * sound and opens no device — the `AudioContext` is created on the first *play*, because a
-   * context built before a user gesture is suspended and silently produces nothing.
-   *
-   * Deliberately not a dependency of `bindingValues` or of the renderer: sound is for the human
-   * checking the work, and neither export nor evaluation may learn about it.
-   */
-  /**
    * Escape closes an open drawer in compact mode.
    *
    * Registered on the document rather than on the drawer because the drawer's contents change with
@@ -719,6 +597,17 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     return () => { window.document.removeEventListener('keydown', onKeyDown); };
   }, [workspaceLayout, layout.leftOpen, layout.rightOpen]);
 
+  /**
+   * Audio playback, following the transport (OQ-9).
+   *
+   * The adapter is created once and disposed on unmount. It is told what frame we are on; it
+   * never tells the transport anything. `isPlaying` gates the sync so a paused playhead makes no
+   * sound and opens no device — the `AudioContext` is created on the first *play*, because a
+   * context built before a user gesture is suspended and silently produces nothing.
+   *
+   * Deliberately not a dependency of `bindingValues` or of the renderer: sound is for the human
+   * checking the work, and neither export nor evaluation may learn about it.
+   */
   const playbackRef = useRef<ReturnType<typeof createAudioPlayback> | null>(null);
   if (playbackRef.current === null && typeof window !== 'undefined') {
     playbackRef.current = createAudioPlayback();
@@ -920,41 +809,10 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
 
   const addNewParticleLayer = useCallback(() => {
     const current = boot.session.current();
-    if (!current) return;
-    const comp = primaryComposition(current);
-    const existing = comp?.layers.length ?? 0;
-    let next: ProjectDocument = addLayer(current, {
-      ids,
-      name: `Particles ${String(existing + 1)}`,
-      kind: 'particle',
-      transform: {
-        x: Math.round((comp?.settings.width ?? 1920) / 2),
-        y: Math.round((comp?.settings.height ?? 1080) * 0.8),
-        scaleX: 1,
-        scaleY: 1,
-        rotationDeg: 0,
-        opacity: 1,
-      },
-    });
-    const createdId = primaryComposition(next)?.layers.at(-1)?.id;
-    if (createdId) {
-      /**
-       * A seed **and** a starting burst.
-       *
-       * `DEFAULT_EMITTER` is rate-driven with `burst: 0`, which is the honest physics default
-       * — but at frame 0 a rate-driven emitter has not accumulated anything yet, so a brand-new
-       * layer would draw an empty frame and read as broken. The layer an author creates starts
-       * mid-plume: forty particles already in flight, so the first frame shows the effect they
-       * asked for and the rate carries it forward.
-       */
-      next = stage4Commands.createParticleLayer(next, createdId, {
-        emitter: { ...DEFAULT_EMITTER, burst: 40, seed: Math.floor(Math.random() * 1_000_000) },
-        simulation: DEFAULT_SIMULATION,
-      });
-    }
-    history.run('Add Particle Layer', next);
-    if (createdId) dispatch({ type: 'selectLayer', layerId: createdId });
-  }, [history, dispatch]);
+    const target = current ? targetComposition(current) : null;
+    if (!current || !target) return;
+    runCreated(layerCommands.createParticleLayer(current, target, ids, Math.floor(Math.random() * 1_000_000)), true);
+  }, [boot.session, targetComposition, runCreated]);
 
   /**
    * The real layer constructors, for the Layers panel's add menu.
@@ -970,8 +828,9 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       { id: 'text', label: 'Text', onSelect: () => { addNewTextLayer(); } },
       { id: 'particle', label: 'Particle system', onSelect: () => { addNewParticleLayer(); } },
       { id: 'scene3d', label: '3D scene', onSelect: () => { addNew3dLayer(); } },
+      { id: 'group', label: 'Group', onSelect: () => { addNewGroup(); } },
     ],
-    [addNewShape, addNewTextLayer, addNewParticleLayer, addNew3dLayer],
+    [addNewShape, addNewTextLayer, addNewParticleLayer, addNew3dLayer, addNewGroup],
   );
 
   /**
@@ -994,187 +853,36 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     [fonts, history, selectedLayer, boot.session],
   );
 
-  /** Toggle a layer's document visibility as one undoable command. */
-  /**
-   * Commit a completed viewport transform gesture.
-   *
-   * Called once per drag with the total delta. Writes through `patchLayer`, so
-   * the viewport edits the same `Transform2D` the Inspector shows and the same
-   * document the renderer reads. A layer that is keyed at the current frame gets
-   * its key updated instead, so dragging a gizmo while parked on a keyframe
-   * edits the animation rather than silently changing the static underneath it.
-   */
-  /**
-   * Commit one gizmo gesture.
-   *
-   * A gizmo drag is a delta **from what the user can see**, which on an animated
-   * property is the resolved value at the playhead, not the authored static. So
-   * the gesture is written the same way the Inspector writes an edit:
-   *
-   *  - an animated property gets a key at the playhead holding the dragged value,
-   *    because the delta is relative to the curve and cannot be folded into a
-   *    static without moving the whole animation;
-   *  - an unanimated property has its static moved by the delta, exactly as
-   *    before.
-   *
-   * Either way it is one command and one undo entry for the whole gesture, which
-   * is what makes `Ctrl+Z` after a drag restore the pre-drag reading.
-   */
+  /** Commit one gizmo gesture as one undo entry (see `layerCommands.commitTransform`). */
   const commitTransform = useCallback(
-    (delta: { x: number; y: number; scaleX: number; scaleY: number; rotationDeg: number; pivot?: { x: number; y: number } }) => {
+    (delta: TransformDelta) => {
       if (!document || !composition || !selectedLayerId) return;
-      const layer = composition.layers.find((l) => l.id === selectedLayerId);
-      if (!layer) return;
-      if (layer.locked) return; // Locked layers are not transformable.
-
-      /**
-       * Scale and rotate pivot about the selection's centre — what the gizmo measured and what
-       * its ghost showed — for every layer kind (R2.3). Without a parent the layer's transform is
-       * in composition space, so the compensation is exact; a parented layer (no UI creates one
-       * yet, GAP-01) keeps the plain factors.
-       */
-      const placeFrom = (current: { x: number; y: number; scaleX: number; scaleY: number; rotationDeg: number }) =>
-        delta.pivot && !layer.parentId
-          ? applyDeltaAboutPivot(current, delta, delta.pivot)
-          : {
-              x: current.x + delta.x,
-              y: current.y + delta.y,
-              scaleX: current.scaleX * delta.scaleX,
-              scaleY: current.scaleY * delta.scaleY,
-              rotationDeg: current.rotationDeg + delta.rotationDeg,
-            };
-
-      const fields: { property: AnimatableProperty; factor: number }[] = [
-        { property: 'transform.x', factor: delta.x },
-        { property: 'transform.y', factor: delta.y },
-        { property: 'transform.scaleX', factor: delta.scaleX },
-        { property: 'transform.scaleY', factor: delta.scaleY },
-        { property: 'transform.rotationDeg', factor: delta.rotationDeg },
-      ];
-      // Only **this** layer's tracks decide keying (BUG-16).
-      const animated = animatedPropertiesOf(composition.tracks, selectedLayerId);
-      const isAnimated = fields.some((f) => animated.has(f.property));
-
-      if (isAnimated) {
-        const tracks = new Map<string, import('@mf/anim').Track>();
-        for (const t of composition.tracks) {
-          if (!(ANIMATABLE_PROPERTIES as readonly string[]).includes(t.property)) continue;
-          tracks.set(`${t.layerId}::${t.property}`, {
-            layerId: t.layerId,
-            property: t.property as AnimatableProperty,
-            keys: t.keys,
-          });
-        }
-        const resolved = resolveTransform(selectedLayerId, layer.transform, tracks, playheadFrame);
-        const placed = placeFrom(resolved);
-        let next = document;
-        for (const { property } of fields) {
-          const field = property.split('.')[1] as keyof typeof placed;
-          const value = placed[field];
-          const keyedHere = composition.tracks
-            .find((t) => t.layerId === selectedLayerId && t.property === property)
-            ?.keys.some((k) => k.frame === playheadFrame) ?? false;
-          next = keyedHere
-            ? animCommands.editKeyValue(next, selectedLayerId, property, playheadFrame, value)
-            : animCommands.setKey(next, selectedLayerId, property, {
-                frame: playheadFrame,
-                value,
-                interpolation: 'linear',
-              });
-        }
-        history.run(`Transform ${layer.name}`, next);
-        return;
-      }
-
-      const t = layer.transform;
-      const next = { ...t, ...placeFrom(t) };
-      history.run(`Transform ${layer.name}`, documentCommands.patchLayer(document, selectedLayerId, { transform: next }));
+      const edit = layerCommands.commitTransform(document, composition.id, selectedLayerId, playheadFrame, delta);
+      if (edit) history.run(edit.label, edit.doc);
     },
     [document, composition, selectedLayerId, playheadFrame, history],
   );
 
-  /**
-   * Write a transform property.
-   *
-   * If the property is keyed at the current frame, update that key. Otherwise set
-   * the static value. Either way it is one command and one undo entry.
-   */
+  /** Write a transform property at the playhead, as one undo entry. */
   const setPropertyValue = useCallback(
     (property: AnimatableProperty, value: number) => {
       if (!document || !composition || !selectedLayerId) return;
-      const layer = composition.layers.find((l) => l.id === selectedLayerId);
-      if (!layer) return;
-      const field = property.split('.')[1] as keyof typeof layer.transform;
-      const track = composition.tracks.find((t) => t.layerId === selectedLayerId && t.property === property);
-      const keyedHere = track?.keys.some((k) => k.frame === playheadFrame) ?? false;
-
-      if (keyedHere) {
-        // The edit belongs to the key, and the key records the static it is
-        // masking so deleting the key restores the authored value. Writing into
-        // the static here would move the curve everywhere the key does not cover.
-        history.run(
-          `Set ${property} key`,
-          animCommands.editKeyValue(document, selectedLayerId, property, playheadFrame, value),
-        );
-        return;
-      }
-      if (track) {
-        // The property is animated but has no key here. Writing the static would
-        // be invisible: the track overrides it on every frame it covers, so the
-        // field would accept the number and show the old value straight back.
-        // The honest reading of "set this value at this frame on an animated
-        // property" is a key at this frame — the same thing the keying button
-        // would do — so that is what happens, in one undoable entry.
-        history.run(
-          `Key ${property} at ${String(playheadFrame)}`,
-          animCommands.setKey(document, selectedLayerId, property, {
-            frame: playheadFrame,
-            value,
-            interpolation: 'linear',
-          }),
-        );
-        return;
-      }
-      history.run(`Set ${property}`, documentCommands.patchLayer(document, selectedLayerId, {
-        transform: { ...layer.transform, [field]: value },
-      }));
+      const edit = layerCommands.setPropertyValue(document, composition.id, selectedLayerId, playheadFrame, property, value);
+      if (edit) history.run(edit.label, edit.doc);
     },
     [document, composition, selectedLayerId, playheadFrame, history],
   );
 
   /**
-   * Live preview during a `NumberField` scrub, with one undo entry for the whole drag.
-   *
-   * `NumberField` calls this on every pointer move and `setPropertyValue` once on release. Writing
-   * the intermediate values into history would produce a hundred entries per drag; writing nothing
-   * would show the user a number that does not move the artwork. The document history already models
-   * exactly this distinction as a gesture, so the scrub opens one, updates it, and the commit closes
-   * it — the same mechanism the graph editor uses for a node drag.
-   *
-   * A scrub on an *animated* property at a keyed frame must not touch the static, so the preview
-   * routes through the same command the commit does and simply does not open a history entry while
-   * the pointer is down.
+   * Live preview during a `NumberField` scrub, with one undo entry for the whole drag: the scrub
+   * opens a history gesture, updates it on every pointer move, and the commit closes it (the same
+   * mechanism the graph editor uses for a node drag).
    */
   const scrubPropertyValue = useCallback(
     (property: AnimatableProperty, value: number) => {
       if (!document || !composition || !selectedLayerId) return;
-      const layer = composition.layers.find((l) => l.id === selectedLayerId);
-      if (!layer) return;
-      const field = property.split('.')[1] as keyof typeof layer.transform;
-      const track = composition.tracks.find((t) => t.layerId === selectedLayerId && t.property === property);
-      const keyedHere = track?.keys.some((k) => k.frame === playheadFrame) ?? false;
-      const next = keyedHere
-        ? animCommands.editKeyValue(document, selectedLayerId, property, playheadFrame, value)
-        : track
-          ? animCommands.setKey(document, selectedLayerId, property, {
-              frame: playheadFrame,
-              value,
-              interpolation: 'linear',
-            })
-          : documentCommands.patchLayer(document, selectedLayerId, {
-              transform: { ...layer.transform, [field]: value },
-            });
-      history.duringGesture(next);
+      const next = layerCommands.scrubPropertyValue(document, composition.id, selectedLayerId, playheadFrame, property, value);
+      if (next) history.duringGesture(next);
     },
     [document, composition, selectedLayerId, playheadFrame, history],
   );
@@ -1188,61 +896,244 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     if (current) history.endGesture(current);
   }, [history, boot]);
 
-
-  /**
-   * Key or un-key a transform property at the shared playhead.
-   *
-   * One command, one undo entry. The value written is the property's *resolved*
-   * value at this frame, so keying an already-animated property captures what the
-   * user can actually see rather than the authored static underneath it.
-   */
+  /** Key or un-key a transform property at the playhead, as one undo entry. */
   const toggleKeyframe = useCallback(
     (property: AnimatableProperty, exists: boolean) => {
       if (!document || !composition || !selectedLayerId) return;
-      const layer = composition.layers.find((l) => l.id === selectedLayerId);
-      if (!layer) return;
-      const frame = playheadFrame;
-
-      if (exists) {
-        history.run(`Remove ${property} key`, animCommands.removeKey(document, selectedLayerId, property, frame));
-        return;
-      }
-
-      const tracks = new Map<string, import('@mf/anim').Track>();
-      for (const t of composition.tracks) {
-        if (!(ANIMATABLE_PROPERTIES as readonly string[]).includes(t.property)) continue;
-        tracks.set(`${t.layerId}::${t.property}`, {
-          layerId: t.layerId,
-          property: t.property as AnimatableProperty,
-          keys: t.keys,
-        });
-      }
-      const resolved = resolveTransform(selectedLayerId, layer.transform, tracks, frame);
-      const field = property.split('.')[1] as keyof typeof resolved;
-      const value = resolved[field];
-
-      history.run(
-        `Set ${property} key`,
-        animCommands.setKey(document, selectedLayerId, property, {
-          frame,
-          value,
-          interpolation: 'linear',
-        }),
-      );
+      const edit = layerCommands.toggleKeyframe(document, composition.id, selectedLayerId, playheadFrame, property, exists);
+      if (edit) history.run(edit.label, edit.doc);
     },
     [document, composition, selectedLayerId, playheadFrame, history],
   );
 
+  /**
+   * Layer structure operations (R3.2), each one undo entry on the active composition.
+   *
+   * The clipboard is app state, not the system clipboard: a layer is a document fragment with
+   * tracks and bindings, and pasting it into another application means nothing. It is a snapshot,
+   * so copying and then editing the source does not change what is pasted.
+   */
+  const [layerClipboard, setLayerClipboard] = useState<layerCommands.LayerClipboard | null>(null);
+  const activeTarget = useCallback(() => {
+    const current = boot.session.current();
+    const target = current ? targetComposition(current) : null;
+    return current && target ? { current, target } : null;
+  }, [boot.session, targetComposition]);
+  const selectCreated = useCallback(
+    (created: layerCommands.CreatedLayers | layerCommands.PasteRefusal | null) => {
+      if (!created) return;
+      if ('refused' in created) {
+        store.notify('warning', created.refused);
+        return;
+      }
+      history.run(created.label, created.doc);
+      if (created.layerIds.length > 0) dispatch({ type: 'selectLayers', layerIds: created.layerIds });
+    },
+    [history, dispatch, store],
+  );
+  const deleteLayers = useCallback((ids: readonly string[]) => {
+    const t = activeTarget();
+    if (!t) return;
+    const r = layerCommands.deleteLayers(t.current, t.target, ids);
+    if (!r) {
+      store.notify('warning', ids.length === 1 ? 'That layer is locked. Unlock it to delete it.' : 'Those layers are locked. Unlock them to delete them.');
+      return;
+    }
+    history.run(r.label, r.doc);
+    dispatch({ type: 'clearSelection' });
+    if (r.keptLocked > 0) store.notify('info', `${String(r.keptLocked)} locked ${r.keptLocked === 1 ? 'layer was' : 'layers were'} kept. Unlock to delete.`);
+  }, [activeTarget, history, dispatch, store]);
+  const duplicateLayers = useCallback((layerIds: readonly string[]) => {
+    const t = activeTarget();
+    if (t) selectCreated(layerCommands.duplicateLayers(t.current, t.target, layerIds, ids));
+  }, [activeTarget, selectCreated]);
+  const copyLayers = useCallback((ids: readonly string[]) => {
+    const t = activeTarget();
+    const clip = t ? layerCommands.copyLayers(t.current, t.target, ids) : null;
+    if (!clip) return;
+    setLayerClipboard(clip);
+    store.notify('info', clip.layers.length === 1 ? 'Copied 1 layer.' : `Copied ${String(clip.layers.length)} layers.`);
+  }, [activeTarget, store]);
+  const pasteLayers = useCallback(() => {
+    const t = activeTarget();
+    if (!t || !layerClipboard) return;
+    selectCreated(layerCommands.pasteLayers(t.current, t.target, layerClipboard, ids, { aboveLayerId: selectedLayerId }));
+  }, [activeTarget, layerClipboard, selectCreated, selectedLayerId]);
+  const runEdit = useCallback((edit: layerCommands.LabelledEdit | null) => {
+    if (edit) history.run(edit.label, edit.doc);
+  }, [history]);
+  const stepLayers = useCallback((ids: readonly string[], direction: 'up' | 'down') => {
+    const t = activeTarget();
+    if (t) runEdit(layerCommands.stepLayers(t.current, t.target, ids, direction));
+  }, [activeTarget, runEdit]);
+  const moveLayers = useCallback((ids: readonly string[], targetId: string, position: 'above' | 'below') => {
+    const t = activeTarget();
+    if (t) runEdit(layerCommands.moveLayers(t.current, t.target, ids, targetId, position));
+  }, [activeTarget, runEdit]);
+  const renameLayer = useCallback((id: string, name: string) => {
+    const current = boot.session.current();
+    if (current) runEdit(layerCommands.renameLayer(current, id, name));
+  }, [boot.session, runEdit]);
+  const toggleLayersLocked = useCallback((ids: readonly string[]) => {
+    const current = boot.session.current();
+    const comp = current ? resolveActiveComposition(current, activeCompositionId) : null;
+    if (!current || !comp) return;
+    // Lock unless every one of them is already locked, the usual rule for a mixed selection.
+    const allLocked = ids.every((id) => comp.layers.find((l) => l.id === id)?.locked);
+    runEdit(layerCommands.setLayersLocked(current, ids, !allLocked));
+  }, [boot.session, activeCompositionId, runEdit]);
+
+  /**
+   * Parenting (R3.4). Every reparent keeps the layer where it is drawn at the playhead; when that
+   * can only be approximated (skew, or eased motion under a rotated parent) the user is told.
+   */
+  const groupSelected = useCallback((layerIds: readonly string[]) => {
+    const t = activeTarget();
+    if (t) selectCreated(parentCommands.groupLayers(t.current, t.target, layerIds, ids));
+  }, [activeTarget, selectCreated]);
+  const ungroupSelected = useCallback((groupIds: readonly string[]) => {
+    const t = activeTarget();
+    const r = t ? parentCommands.ungroupLayers(t.current, t.target, groupIds, playheadFrame) : null;
+    if (!r) return;
+    if ('refused' in r) { store.notify('warning', r.refused); return; }
+    history.run(r.label, r.doc);
+    dispatch({ type: 'selectLayers', layerIds: r.layerIds });
+    if (r.approximate) store.notify('info', 'Ungrouped. The group’s animation, opacity, masks or effects could not all be carried over exactly — check the result.');
+  }, [activeTarget, playheadFrame, history, dispatch, store]);
+  const setSelectedParent = useCallback((parentId: string | null) => {
+    const t = activeTarget();
+    if (!t || !selectedLayerId) return;
+    const r = parentCommands.setLayerParent(t.current, t.target, selectedLayerId, parentId, playheadFrame);
+    if (!r) return;
+    if ('refused' in r) { store.notify('warning', r.refused); return; }
+    history.run(r.label, r.doc);
+    if (r.approximate) store.notify('info', 'Kept in place on this frame. Its new parent skews it, or its eased motion between keyframes, so it may differ slightly elsewhere.');
+  }, [activeTarget, selectedLayerId, playheadFrame, history, store]);
+  /* ---- Compositions and precomps (R3.5, R3.6) -------------------------------------------- */
+  const compositionTrail = useCoordination((s) => s.compositionTrail);
+  const runCompositionEdit = useCallback(
+    <E extends compositionCommands.CompositionEdit>(r: E | compositionCommands.CompositionRefusal | null, open: 'open' | 'stay' = 'open'): E | null => {
+      if (!r) return null;
+      if ('refused' in r) { store.notify('warning', r.refused); return null; }
+      history.run(r.label, r.doc);
+      if (open === 'open') dispatch({ type: 'openComposition', compositionId: r.compositionId });
+      return r;
+    },
+    [history, dispatch, store],
+  );
+  const createComposition = useCallback(() => {
+    const current = boot.session.current();
+    if (current) runCompositionEdit(compositionCommands.createComposition(current, ids, composition?.id ?? null));
+  }, [boot.session, composition, runCompositionEdit]);
+  const renameComposition = useCallback((id: string, name: string) => {
+    const current = boot.session.current();
+    if (current) runCompositionEdit(compositionCommands.renameComposition(current, id, name), 'stay');
+  }, [boot.session, runCompositionEdit]);
+  const duplicateComposition = useCallback((id: string) => {
+    const current = boot.session.current();
+    if (current) runCompositionEdit(compositionCommands.duplicateComposition(current, id, ids));
+  }, [boot.session, runCompositionEdit]);
+  const deleteComposition = useCallback((id: string) => {
+    const current = boot.session.current();
+    if (current) runCompositionEdit(compositionCommands.deleteComposition(current, id), id === composition?.id ? 'open' : 'stay');
+  }, [boot.session, composition, runCompositionEdit]);
+  const applyCompositionSettings = useCallback((settings: import('@mf/doc').CompositionSettings) => {
+    const current = boot.session.current();
+    if (!current || !composition) return;
+    setDialog(null);
+    runCompositionEdit(compositionCommands.setCompositionSettings(current, composition.id as string, settings), 'stay');
+  }, [boot.session, composition, runCompositionEdit]);
+  const placeComposition = useCallback((targetId: string) => {
+    const current = boot.session.current();
+    if (!current || !composition) return;
+    const r = runCompositionEdit(compositionCommands.placeComposition(current, composition.id as string, targetId, ids), 'stay');
+    if (r) dispatch({ type: 'selectLayers', layerIds: [r.layerId] });
+  }, [boot.session, composition, runCompositionEdit, dispatch]);
+  const precomposeLayers = useCallback((layerIds: readonly string[]) => {
+    const current = boot.session.current();
+    if (!current || !composition) return;
+    if (layerIds.length === 0) { store.notify('info', 'Select the layers to precompose first.'); return; }
+    const r = runCompositionEdit(compositionCommands.precomposeLayers(current, composition.id as string, layerIds, ids, playheadFrame), 'stay');
+    if (!r) return;
+    dispatch({ type: 'selectLayers', layerIds: [r.layerId] });
+    if (r.approximate) store.notify('info', 'Precomposed. Layers from different groups were taken out of them first; one could only be kept in place approximately — check the result.');
+  }, [boot.session, composition, playheadFrame, runCompositionEdit, dispatch, store]);
+  /** Enter the composition a precomp layer shows, extending the breadcrumb. */
+  const enterPrecomp = useCallback((layerId: string) => {
+    const layer = composition?.layers.find((l) => l.id === layerId);
+    if (!composition || layer?.kind !== 'composition-ref' || !layer.compositionId) return;
+    dispatch({ type: 'enterComposition', compositionId: layer.compositionId as string, fromCompositionId: composition.id as string });
+  }, [composition, dispatch]);
+  compositionActions.current = {
+    create: createComposition,
+    precompose: () => { precomposeLayers(selectedLayerIds); },
+  };
+  const compositionTabs = useMemo(() => (document?.compositions ?? []).map((c) => ({ id: c.id as string, name: c.name })), [document]);
+  const placeOptions = useMemo(() => {
+    if (!document || !composition) return [];
+    return document.compositions
+      .filter((c) => c.id !== composition.id)
+      .map((c) => ({ id: c.id as string, name: c.name, blocked: compositionCommands.placementBlockReason(document, composition.id as string, c.id as string) }));
+  }, [document, composition]);
+  const breadcrumb = useMemo(() => {
+    if (!document) return [];
+    return compositionTrail
+      .map((id) => document.compositions.find((c) => c.id === id))
+      .filter((c): c is NonNullable<typeof c> => c !== undefined)
+      .map((c) => ({ id: c.id as string, name: c.name }));
+  }, [document, compositionTrail]);
+  const inputSpace = document?.settings.colorConfig.inputSpace ?? 'srgb';
+  const toHex = useCallback((c: import('@mf/doc').Rgba) => documentColourToHex(c, inputSpace), [inputSpace]);
+  const fromHex = useCallback((hex: string, alpha: number) => hexToDocumentColour(hex, inputSpace, alpha), [inputSpace]);
+  const selectedLayerExtras = useMemo(() => {
+    if (!selectedLayer || !document) return undefined;
+    const id = selectedLayer.id as string;
+    const edit = (fn: (doc: ProjectDocument) => layerCommands.LabelledEdit | null) => {
+      const current = boot.session.current();
+      if (current) runEdit(fn(current));
+    };
+    const target = selectedLayer.kind === 'composition-ref' && selectedLayer.compositionId
+      ? document.compositions.find((c) => c.id === selectedLayer.compositionId)
+      : undefined;
+    return {
+      anchor: {
+        x: selectedLayer.anchor?.x ?? 0,
+        y: selectedLayer.anchor?.y ?? 0,
+        onChange: (x: number, y: number) => { edit((d) => layerCommands.setLayerAnchor(d, id, x, y)); },
+      },
+      ...(selectedLayer.kind === 'solid' && selectedLayer.solid ? {
+        solid: {
+          width: selectedLayer.solid.width,
+          height: selectedLayer.solid.height,
+          hex: toHex(selectedLayer.solid.color),
+          onSize: (width: number, height: number) => {
+            edit((d) => layerCommands.setSolidContent(d, id, { width, height }));
+          },
+          onColour: (hex: string) => {
+            edit((d) => layerCommands.setSolidContent(d, id, { color: fromHex(hex, selectedLayer.solid?.color.a ?? 1) }));
+          },
+        },
+      } : {}),
+      ...(target ? { compositionRef: { name: target.name, onOpen: () => { enterPrecomp(id); } } } : {}),
+    };
+  }, [selectedLayer, document, boot.session, runEdit, toHex, fromHex, enterPrecomp]);
+
+  const layerRows = useMemo(() => {
+    if (!composition) return [];
+    const depths = parentCommands.layerDepths(composition);
+    const byId = new Map(composition.layers.map((l) => [l.id as string, l]));
+    return composition.layers.map((l) => {
+      const parent = l.parentId ? byId.get(l.parentId as string) : undefined;
+      return { ...l, depth: depths.get(l.id as string) ?? 0, ...(parent ? { parentName: parent.name } : {}) };
+    });
+  }, [composition]);
+
+  /** Toggle a layer's document visibility as one undo entry. */
   const toggleLayerVisibility = useCallback(
     (id: string) => {
       const current = boot.session.current();
-      if (!current) return;
-      const layer = layerById(current, id);
-      if (!layer) return;
-      history.run(
-        layer.visible ? `Hide ${layer.name}` : `Show ${layer.name}`,
-        documentCommands.toggleLayerVisibility(current, id),
-      );
+      const edit = current ? layerCommands.toggleVisibility(current, id) : null;
+      if (edit) history.run(edit.label, edit.doc);
     },
     [boot.session, history],
   );
@@ -1294,6 +1185,18 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
           onCreateGraph={() => { runCommand('graph.createForLayer'); }}
           onDetachGraph={() => { runCommand('graph.detachFromLayer'); }}
           chrome="bare"
+          parent={selectedLayer && composition ? {
+            value: (selectedLayer.parentId as string | null | undefined) ?? null,
+            options: parentCommands.parentCandidates(composition, selectedLayer.id as string).map((g) => ({
+              id: g.id as string,
+              name: g.name,
+              depth: layerRows.find((r) => r.id === g.id)?.depth ?? 0,
+            })),
+            blockedReason: parentCommands.parentBlockReason(composition, selectedLayer),
+            onChange: setSelectedParent,
+          } : undefined}
+          layerExtras={selectedLayerExtras}
+          onCompositionSettings={() => { setDialog('composition-settings'); }}
         />
         <DepthPlacementPanel composition={composition} layer={selectedLayer} onCommand={(label, apply) => { if (document) history.run(label, apply(document)); }} />
         </>
@@ -1430,6 +1333,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     addNewTextLayer, fonts, importFont, addNewParticleLayer, isPlaying,
     addNew3dLayer, threeViewOpen, ids, store.audioGrids, store.audioBusy,
     store.refreshAudioGrids, importAudioAndPlace, createTestSignal, loadDemo,
+    setSelectedParent, layerRows, selectedLayerExtras,
   ]);
 
   /**
@@ -1517,6 +1421,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         compositionMeta={compositionMeta}
         theme={theme}
         onCommand={runCommand}
+        undoLabel={history.undoLabel}
+        redoLabel={history.redoLabel}
       />
 
       <div
@@ -1612,13 +1518,31 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
               )}
               {activePanel === 'layers' && (
                 <LayersPanel
-                  layers={composition?.layers ?? []}
-                  selectedId={selectedLayerId}
-                  onSelect={(id) => { dispatch({ type: 'selectLayer', layerId: id }); }}
+                  layers={layerRows}
+                  selectedIds={selectedLayerIds}
+                  anchorId={selectedLayerId}
+                  onSelectionChange={(layerIds, anchorId) => { dispatch({ type: 'selectLayers', layerIds, anchorId }); }}
                   onAddLayer={addNewLayer}
                   addLayerItems={addLayerMenuItems}
                   durationFrames={composition?.settings.durationFrames ?? 0}
                   onToggleVisibility={toggleLayerVisibility}
+                  onToggleLock={toggleLayersLocked}
+                  onSetVisible={(layerIds, visible) => {
+                    const current = boot.session.current();
+                    if (current) runEdit(layerCommands.setLayersVisible(current, layerIds, visible));
+                  }}
+                  onRename={renameLayer}
+                  onDelete={deleteLayers}
+                  onDuplicate={duplicateLayers}
+                  onCopy={copyLayers}
+                  onPaste={pasteLayers}
+                  canPaste={layerClipboard !== null}
+                  onStep={stepLayers}
+                  onMove={moveLayers}
+                  onGroup={groupSelected}
+                  onUngroup={ungroupSelected}
+                  onPrecompose={precomposeLayers}
+                  onOpenComposition={enterPrecomp}
                 />
               )}
               {activePanel === 'appearance' && (
@@ -1644,17 +1568,18 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                   capabilities={exporter.capabilities}
                   capabilitiesError={exporter.capabilitiesError}
                   jobs={exporter.jobs}
-                  layerName={(id) => composition?.layers.find((l) => l.id === id)?.name}
+                  layerName={(id) => document?.compositions.flatMap((c) => c.layers).find((l) => l.id === id)?.name}
                   activeJobId={exporter.activeJobId}
-                  compositionName={document?.name ?? 'no project'}
-                  compositionWidth={composition?.settings.width ?? 0}
-                  compositionHeight={composition?.settings.height ?? 0}
-                  compositionFrames={composition?.settings.durationFrames ?? 0}
-                  fps={
-                    composition
-                      ? composition.settings.fpsNumerator / composition.settings.fpsDenominator
-                      : 0
-                  }
+                  compositions={(document?.compositions ?? []).map((c) => ({
+                    id: c.id as string,
+                    name: c.name,
+                    width: c.settings.width,
+                    height: c.settings.height,
+                    frames: c.settings.durationFrames,
+                    fpsNumerator: c.settings.fpsNumerator,
+                    fpsDenominator: c.settings.fpsDenominator,
+                  }))}
+                  activeCompositionId={(composition?.id as string | undefined) ?? null}
                   onEnqueue={(request) => { exporter.enqueue(request); }}
                   onCancel={exporter.cancel}
                   onDownload={exporter.download}
@@ -1668,6 +1593,22 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         </div>
 
         <main className={workspace['centerArea']} id="mf-main" tabIndex={-1} data-dock="centre">
+          {document && composition ? (
+            <CompositionBar
+              compositions={compositionTabs}
+              activeId={composition.id as string}
+              trail={breadcrumb}
+              placeOptions={placeOptions}
+              onOpen={(id) => { dispatch({ type: 'openComposition', compositionId: id }); }}
+              onExitTo={(id) => { dispatch({ type: 'exitToComposition', compositionId: id }); }}
+              onCreate={createComposition}
+              onRename={renameComposition}
+              onDuplicate={duplicateComposition}
+              onDelete={deleteComposition}
+              onSettings={() => { setDialog('composition-settings'); }}
+              onPlace={placeComposition}
+            />
+          ) : null}
           <ErrorBoundary fallbackTitle="The composition stage failed">
             {/*
               The 2-D Viewport stays mounted even when the 3-D viewport is showing.
@@ -1729,6 +1670,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                 hidden={threeViewOpen && selectedLayer?.kind === 'scene3d' && document !== null}
               >
               <Viewport
+                onEnterComposition={enterPrecomp}
                 project={document}
                 composition={composition}
                 hasProject={document !== null}
@@ -1979,6 +1921,18 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         theme={theme}
       />
 
+      {composition ? (
+        <CompositionSettingsDialog
+          open={dialog === 'composition-settings'}
+          name={composition.name}
+          settings={composition.settings}
+          toHex={toHex}
+          fromHex={fromHex}
+          check={compositionCommands.checkCompositionSettings}
+          onCancel={() => { setDialog(null); }}
+          onConfirm={applyCompositionSettings}
+        />
+      ) : null}
       <Dialog
         open={dialog === 'open'}
         title="Open Project"

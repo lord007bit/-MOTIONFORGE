@@ -158,7 +158,8 @@
 
 .layerRow {
   display: grid;
-  grid-template-columns: 24px 22px minmax(0, 1fr) 56px 48px;
+  grid-template-columns: 50px 22px minmax(0, 1fr) 56px 48px;
+  position: relative;
   align-items: center;
   gap: var(--mf-space-2);
   padding: var(--mf-space-1) var(--mf-space-3);
@@ -197,6 +198,20 @@
 
 .layerName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mf-text-primary); }
 .layerKind { color: var(--mf-text-tertiary); font-size: var(--mf-font-size-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+/*
+ * The name gets the room. In the docked panel (about 240 px) the R3.2 toggles left the name track
+ * about 6 px, so every layer read "S." (R3 UX capture). Below 320 px the kind label is visually
+ * hidden — the coloured kind glyph beside the name already says it, and screen readers still get
+ * the cell — and the duration column shrinks to its content.
+ */
+.layerGrid { container-type: inline-size; }
+@container (max-width: 320px) {
+  .layerRow { grid-template-columns: 50px 18px minmax(0, 1fr) auto; }
+  .layerKind {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+}
 /*
  * Visibility toggle: a real button. Numeric alignment matters here because the
  * column sits beside layer names and the duration readout; tabular figures stop
@@ -817,3 +832,47 @@
   font-size: var(--mf-font-size-xs);
   line-height: 1.4;
 }
+
+/* R3.2 ----------------------------------------------------------------- */
+
+/* Visibility and lock share the first cell. */
+.layerToggles { display: inline-flex; gap: 2px; }
+.layerToggle[data-locked='true'] { color: var(--mf-accent); }
+.layerToggle svg { width: 14px; height: 14px; }
+
+/* A group's contents are indented one step per level, so the group reads as a container. */
+.layerName { padding-left: calc(var(--layer-depth, 0) * var(--mf-space-3)); }
+
+/* A locked layer's name is shown in italics: locked is a state, not disabled. */
+.layerRow[data-locked='true'] .layerName { font-style: italic; }
+
+/* Drop indicator: a 2px accent line on the edge the drop will land on, plus a knob at its
+   start so it is visible against a selected (accent-soft) row. */
+.layerRow[data-drop]::after {
+  content: '';
+  position: absolute;
+  left: var(--mf-space-2);
+  right: var(--mf-space-2);
+  height: 2px;
+  background: var(--mf-accent);
+  pointer-events: none;
+}
+.layerRow[data-drop='before']::after { top: -1px; }
+.layerRow[data-drop='after']::after { bottom: -1px; }
+
+.layerRename {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: var(--mf-text-primary);
+  background: var(--mf-surface-1);
+  border: 1px solid var(--mf-accent);
+  border-radius: var(--mf-radius-sm);
+  padding: 0 var(--mf-space-1);
+}
+.layerRename:focus-visible { outline: 2px solid var(--mf-focus-ring); outline-offset: 1px; }
+
+/* Inspector per-layer fields (R3 UX track): precomp entry, solid size/colour, anchor. */
+.extras { display: flex; flex-direction: column; gap: var(--mf-space-2); margin-block: var(--mf-space-2); padding: 0 var(--mf-space-3); /* aligned with the .kv rows above */ }
+.extras > .smallButton { align-self: flex-start; margin-top: 0; }
+.sectionTitle > .smallButton { float: right; margin-top: -3px; text-transform: none; letter-spacing: normal; }

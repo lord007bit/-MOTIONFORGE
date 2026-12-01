@@ -110,7 +110,8 @@ describe('project repository', () => {
       ...base,
       compositions: [{ ...comp, layers: [
         { id: 'id-000000aa' as never, name: 'BG', kind: 'solid', visible: true, locked: false,
-          transform: { x: 10, y: 20, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 0.5 } },
+          transform: { x: 10, y: 20, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 0.5 },
+          solid: { color: { r: 0.2, g: 0.4, b: 0.6, a: 1 }, width: 320, height: 180 } },
       ] }],
     };
     await repo.save(withLayers);
