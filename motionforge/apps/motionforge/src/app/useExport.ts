@@ -61,6 +61,11 @@ export interface ExportRequest {
   readonly videoCodec?: ExportVideoCodec;
   readonly withAudio: boolean;
   readonly scale: number;
+  /**
+   * The composition to export (R3.7). Omitted means the project's first composition, which is
+   * what every request meant before compositions could be chosen.
+   */
+  readonly compositionId?: string;
 }
 
 export interface ExportController {
@@ -346,13 +351,15 @@ export function useExport(options: UseExportOptions): ExportController {
       const { project: current } = liveRef.current;
       const queue = queueRef.current;
       if (!current || !queue) return;
-      const composition = primaryComposition(current);
+      const composition = request.compositionId === undefined
+        ? primaryComposition(current)
+        : current.compositions.find((c) => c.id === request.compositionId);
       if (!composition) {
-        onNotice?.('error', 'This project has no composition to export.');
+        onNotice?.('error', request.compositionId === undefined
+          ? 'This project has no composition to export.'
+          : 'That composition no longer exists. Choose another one to export.');
         return;
       }
-      const fps = composition.settings.fpsNumerator / composition.settings.fpsDenominator;
-      void fps;
 
       const settings: ExportSettings = {
         kind: request.kind,
