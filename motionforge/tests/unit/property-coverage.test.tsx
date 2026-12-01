@@ -23,7 +23,7 @@ import { addLayer, createProject, type Composition, type Layer, type ProjectDocu
 import { EFFECT_CATALOGUE, propertiesOf, sameValue, type PropertySpec } from '@mf/anim';
 import { PropertyTree } from '../../apps/motionforge/src/features/workspace/PropertyTree.js';
 import { propertyCommands, propertyGroups, propertyValueAt } from '../../apps/motionforge/src/commands/propertyCommands.js';
-import { defaultEffect, defaultGeometry } from '../../apps/motionforge/src/commands/stage4Commands.js';
+import { defaultEffect, defaultGeometry } from '../../apps/motionforge/src/commands/effectCommands.js';
 
 afterEach(cleanup);
 

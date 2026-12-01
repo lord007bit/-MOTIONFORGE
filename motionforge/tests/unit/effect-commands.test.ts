@@ -25,9 +25,9 @@ import {
   defaultGeometry,
   effectSpec,
   nextSubId,
-  stage4Commands as cmd,
-  stage4Commands,
-} from '../../apps/motionforge/src/commands/stage4Commands';
+  effectCommands as cmd,
+  effectCommands,
+} from '../../apps/motionforge/src/commands/effectCommands';
 
 const NOW = (): Date => new Date('2026-01-01T00:00:00.000Z');
 
@@ -96,7 +96,7 @@ describe('effect catalogue', () => {
       // the effect's defaults satisfy the validator. A bare shape layer would fail
       // for its own reasons and mask the answer.
       const { doc: base, layerId } = docWithShape();
-      let doc = stage4Commands.addEffect(base, layerId, spec.type, 'fx-1');
+      let doc = effectCommands.addEffect(base, layerId, spec.type, 'fx-1');
       // `validateProjectDocument` returns a discriminated result: `ok: true` means
       // the issues array does not exist at all, which is the pass condition.
       const result = validateProjectDocument(JSON.parse(JSON.stringify(doc)));

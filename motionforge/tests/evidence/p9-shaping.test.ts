@@ -44,7 +44,7 @@ import {
 import { evaluateFrame } from '@mf/eval';
 import { addLayer, createProject, type ProjectDocument } from '@mf/doc';
 import { createIdSource } from '@mf/core';
-import { stage4Commands } from '../../apps/motionforge/src/commands/stage4Commands.js';
+import { effectCommands } from '../../apps/motionforge/src/commands/effectCommands.js';
 
 /**
  * Font bytes, resolved from the repository root.
@@ -416,7 +416,7 @@ describe('P9 §3 — re-shape throughput', () => {
     let doc = createProject({ ids, name: 'P9' });
     doc = addLayer(doc, { ids, name: 'Text', kind: 'text', transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 1 } });
     const layerId = doc.compositions[0]!.layers.at(-1)!.id;
-    return stage4Commands.setLayerText(doc, layerId, { text, fontId, fontSize: 96 });
+    return effectCommands.setLayerText(doc, layerId, { text, fontId, fontSize: 96 });
   }
 
   /**

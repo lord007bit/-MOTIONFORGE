@@ -3,7 +3,7 @@
  *
  * ## Three rules, carried from Stages 4 and 7
  *
- * 1. **Every control writes through `stage4Commands`** and then to `onCommand`, so the undo
+ * 1. **Every control writes through `effectCommands`** and then to `onCommand`, so the undo
  *    history is the only place the document changes. There is no local mirror of an emitter
  *    that could drift from the document while a slider is dragged.
  * 2. **A control that cannot act says why.** Adding a seventeenth force field, or picking a
@@ -36,7 +36,7 @@ import type {
   SimulationSettings,
 } from '@mf/doc';
 import { SIM_LIMITS } from '@mf/doc';
-import { stage4Commands } from '../../commands/stage4Commands.js';
+import { effectCommands } from '../../commands/effectCommands.js';
 import styles from './Panels.module.css';
 
 export interface ParticlePanelProps {
@@ -153,7 +153,7 @@ export function ParticlePanel(props: ParticlePanelProps): React.ReactElement | n
   const setEmitter = useCallback(
     (label: string, patch: Partial<EmitterSettings>) => {
       if (!document || !layer) return;
-      run(label, (doc) => stage4Commands.setParticleEmitter(doc, layer.id as string, patch));
+      run(label, (doc) => effectCommands.setParticleEmitter(doc, layer.id as string, patch));
     },
     [document, layer, run],
   );
@@ -161,7 +161,7 @@ export function ParticlePanel(props: ParticlePanelProps): React.ReactElement | n
   const setSimulation = useCallback(
     (label: string, patch: Partial<SimulationSettings>) => {
       if (!document || !layer) return;
-      run(label, (doc) => stage4Commands.setParticleSimulation(doc, layer.id as string, patch));
+      run(label, (doc) => effectCommands.setParticleSimulation(doc, layer.id as string, patch));
     },
     [document, layer, run],
   );
@@ -454,7 +454,7 @@ export function ParticlePanel(props: ParticlePanelProps): React.ReactElement | n
                 className={styles['iconButton']}
                 aria-label={`Remove ${force.kind} field`}
                 data-testid={`particle-force-remove-${force.id}`}
-                onClick={() => run('Remove force field', (doc) => stage4Commands.removeParticleForce(doc, layer.id as string, force.id))}
+                onClick={() => run('Remove force field', (doc) => effectCommands.removeParticleForce(doc, layer.id as string, force.id))}
               >
                 ✕
               </button>
@@ -464,7 +464,7 @@ export function ParticlePanel(props: ParticlePanelProps): React.ReactElement | n
                 force={force}
                 onPatch={(patch) => {
                   const next = forceList.map((f) => (f.id === force.id ? { ...f, ...patch } : f));
-                  run('Edit force field', (doc) => stage4Commands.setParticleForces(doc, layer.id as string, next));
+                  run('Edit force field', (doc) => effectCommands.setParticleForces(doc, layer.id as string, next));
                 }}
               />
             </div>
@@ -479,7 +479,7 @@ export function ParticlePanel(props: ParticlePanelProps): React.ReactElement | n
           onChange={(event) => {
             const kind = event.target.value as ForceKind;
             const id = `force-${String(Date.now())}`;
-            run(`Add ${kind} field`, (doc) => stage4Commands.addParticleForce(doc, layer.id as string, kind, id));
+            run(`Add ${kind} field`, (doc) => effectCommands.addParticleForce(doc, layer.id as string, kind, id));
             event.target.value = 'gravity';
           }}
           disabled={atForceLimit}

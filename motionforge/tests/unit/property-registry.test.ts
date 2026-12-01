@@ -20,7 +20,7 @@ import {
 } from '@mf/anim';
 import { evaluateFrame } from '@mf/eval';
 import { animCommands } from '../../apps/motionforge/src/commands/animCommands.js';
-import { defaultEffect } from '../../apps/motionforge/src/commands/stage4Commands.js';
+import { defaultEffect } from '../../apps/motionforge/src/commands/effectCommands.js';
 
 const RED = { r: 1, g: 0, b: 0, a: 1 };
 

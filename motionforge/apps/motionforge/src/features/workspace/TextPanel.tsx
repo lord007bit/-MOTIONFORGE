@@ -3,7 +3,7 @@
  *
  * Three rules shape this file, carried forward from Stage 4:
  *
- *  - **Every control writes through `stage4Commands`** and then to `onCommand`, so the
+ *  - **Every control writes through `effectCommands`** and then to `onCommand`, so the
  *    undo history is the only place document state changes. There is no local mirror of
  *    the text that could drift from the document while typing.
  *  - **A control that cannot act says why**, in the label and the title. The kinetic
@@ -24,7 +24,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KineticOrder, KineticPreset, KineticSettings, Layer, ProjectDocument, TextAlign, TextContent } from '@mf/doc';
 import { KINETIC_ORDER_LABELS, KINETIC_PRESET_LABELS, kineticDurationFrames } from '@mf/eval';
 import type { FontDescriptor } from '@mf/text';
-import { stage4Commands } from '../../commands/stage4Commands.js';
+import { effectCommands } from '../../commands/effectCommands.js';
 import type { FontLibrary } from '../../app/useFontLibrary.js';
 import styles from './Panels.module.css';
 
@@ -235,12 +235,12 @@ export function TextPanel({ layer, fontLibrary, onCommand, onCreateTextLayer, on
   const fontProblem = fontLibrary.unavailable.get(content.fontId);
   const clusters = approximateClusters(content.text);
   const setText = (patch: Partial<TextContent>): void => {
-    onCommand('Edit text', (doc) => stage4Commands.setLayerText(doc, layerId, patch));
+    onCommand('Edit text', (doc) => effectCommands.setLayerText(doc, layerId, patch));
   };
   const setKinetic = (patch: Partial<KineticSettings>): void => {
     const next: KineticSettings = { ...(kinetic ?? DEFAULT_KINETIC), ...patch };
     onCommand(`Set text animation to ${KINETIC_PRESET_LABELS[next.preset]}`, (doc) =>
-      stage4Commands.setLayerKinetic(doc, layerId, next),
+      effectCommands.setLayerKinetic(doc, layerId, next),
     );
   };
 
@@ -428,7 +428,7 @@ export function TextPanel({ layer, fontLibrary, onCommand, onCreateTextLayer, on
             title={kinetic ? 'Turn off per-character animation' : 'Animate each character in turn'}
             onClick={() => {
               onCommand(kinetic ? 'Remove text animation' : 'Add text animation', (doc) =>
-                stage4Commands.setLayerKinetic(doc, layerId, kinetic ? null : DEFAULT_KINETIC),
+                effectCommands.setLayerKinetic(doc, layerId, kinetic ? null : DEFAULT_KINETIC),
               );
             }}
           >

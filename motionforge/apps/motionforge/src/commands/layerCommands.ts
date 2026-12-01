@@ -27,7 +27,7 @@ import {
 } from '@mf/doc';
 import type { IdSource } from '@mf/core';
 import { ANIMATABLE_PROPERTIES, resolveTransform, type AnimatableProperty, type Track } from '@mf/anim';
-import { defaultGeometry, stage4Commands } from './stage4Commands.js';
+import { defaultGeometry, effectCommands } from './effectCommands.js';
 import { addSceneCamera, addSceneLight, addSceneObject } from './scene3dCommands.js';
 import { animatedPropertiesOf, animCommands } from './animCommands.js';
 import { documentCommands } from './documentCommands.js';
@@ -132,10 +132,10 @@ export function createShapeLayer(doc: ProjectDocument, compositionId: string, id
   });
   const createdId = createdIn(next, compositionId);
   if (createdId) {
-    next = stage4Commands.setLayerGeometry(next, createdId, defaultGeometry(kind));
+    next = effectCommands.setLayerGeometry(next, createdId, defaultGeometry(kind));
     next = kind === 'line'
-      ? stage4Commands.setLayerStroke(next, createdId, { color: { r: 0.95, g: 0.95, b: 0.95, a: 1 }, width: 4 })
-      : stage4Commands.setLayerFill(next, createdId, { r: 0.85, g: 0.45, b: 0.2, a: 1 });
+      ? effectCommands.setLayerStroke(next, createdId, { color: { r: 0.95, g: 0.95, b: 0.95, a: 1 }, width: 4 })
+      : effectCommands.setLayerFill(next, createdId, { r: 0.85, g: 0.45, b: 0.2, a: 1 });
   }
   return { label: `Add ${label}`, doc: next, layerId: createdId };
 }
@@ -161,7 +161,7 @@ export function createTextLayer(doc: ProjectDocument, compositionId: string, ids
     ),
   });
   const createdId = createdIn(next, compositionId);
-  if (createdId) next = stage4Commands.setLayerText(next, createdId, { text: 'Text', fontId: 'noto-sans' });
+  if (createdId) next = effectCommands.setLayerText(next, createdId, { text: 'Text', fontId: 'noto-sans' });
   return { label: 'Add Text', doc: next, layerId: createdId };
 }
 
@@ -205,7 +205,7 @@ export function createParticleLayer(doc: ProjectDocument, compositionId: string,
   });
   const createdId = createdIn(next, compositionId);
   if (createdId) {
-    next = stage4Commands.createParticleLayer(next, createdId, {
+    next = effectCommands.createParticleLayer(next, createdId, {
       emitter: { ...DEFAULT_EMITTER, burst: 40, seed },
       simulation: DEFAULT_SIMULATION,
     });

@@ -31,9 +31,9 @@ import { InspectorPanel, DiagnosticsPanel } from './features/workspace/Inspector
 import { InspectorShell, availabilityFor, KIND_LABEL, type InspectorSection } from './features/workspace/InspectorShell.js';
 import { Splitter } from './features/workspace/Splitter.js';
 import { useWorkspaceLayout, LEFT_MIN, RIGHT_MIN, BOTTOM_MIN, GRAPH_MIN, GRAPH_MAX } from './features/workspace/useWorkspaceLayout.js';
-import { Stage4Panel } from './features/workspace/Stage4Panel.js';
+import { EffectsPanel } from './features/workspace/EffectsPanel.js';
 import { Scene3DPanel } from './features/workspace/Scene3DPanel.js';
-import { stage4Commands } from './commands/stage4Commands.js';
+import { effectCommands } from './commands/effectCommands.js';
 import { useCoordination, useCoordinationStore, useDispatch } from './app/coordination/store.js';
 import { createAudioPlayback } from './platform/audio-playback.js';
 import { activeLayerId, selectedLayerIds as selectedLayerIdsSelector } from './app/coordination/selectors.js';
@@ -862,7 +862,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         if (!descriptor) return;
         const current = boot.session.current();
         if (current && selectedLayer?.kind === 'text') {
-          history.run(`Use ${descriptor.family}`, stage4Commands.setLayerText(current, selectedLayer.id, { fontId: descriptor.id }));
+          history.run(`Use ${descriptor.family}`, effectCommands.setLayerText(current, selectedLayer.id, { fontId: descriptor.id }));
         }
       })();
     },
@@ -1303,7 +1303,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         title: selectedLayer?.kind === 'shape' ? 'Shape' : 'Effects and masks',
         defaultOpen: selectedLayer?.kind === 'shape' || selectedLayer?.kind === 'solid',
         content: (
-          <Stage4Panel
+          <EffectsPanel
             document={document}
             layer={selectedLayerAtFrame}
             frame={playheadFrame}

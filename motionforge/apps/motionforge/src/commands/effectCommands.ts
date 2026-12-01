@@ -169,7 +169,7 @@ const DEFAULT_TEXT: TextContent = {
   color: { r: 1, g: 1, b: 1, a: 1 },
 };
 
-export interface Stage4Commands extends EffectCommands, MaskCommands {
+export interface EffectMaskCommands extends EffectCommands, MaskCommands {
   readonly setLayerBlend: (doc: ProjectDocument, layerId: string, blend: BlendMode) => ProjectDocument;
   readonly setLayerGeometry: (doc: ProjectDocument, layerId: string, geometry: ShapeGeometry) => ProjectDocument;
   readonly setLayerFill: (doc: ProjectDocument, layerId: string, fill: Rgba) => ProjectDocument;
@@ -273,7 +273,7 @@ function mapMask(
   });
 }
 
-export const stage4Commands: Stage4Commands = {
+export const effectCommands: EffectMaskCommands = {
   addEffect(doc, layerId, type, effectId) {
     const layer = findLayer(doc, layerId);
     if (!layer) return doc;

@@ -68,7 +68,7 @@ export interface PropertySpec {
 }
 
 /* ------------------------------------------------------------------------------------------- */
-/* Effect parameters: the catalogue moved here from the app (stage4Commands re-exports it).     */
+/* Effect parameters: the catalogue moved here from the app (effectCommands re-exports it).     */
 /* ------------------------------------------------------------------------------------------- */
 
 export interface EffectParamSpec {
@@ -129,7 +129,7 @@ export interface EffectSpec {
  * types are listed: `directional-blur` and `drop-shadow` were once excluded because the GPU
  * executor lacked them; the executor now implements both (`fs_directional` / `fs_drop_shadow` in
  * `@mf/gpu`), so they are offered like the others. (Comment corrected in renovation stage R1;
- * moved from `apps/motionforge/src/commands/stage4Commands.ts` in R4.1.)
+ * moved from the app's `stage4Commands.ts` — renamed `effectCommands.ts` in R5.7 — in R4.1.)
  */
 export const EFFECT_CATALOGUE: readonly EffectSpec[] = Object.freeze([
   {

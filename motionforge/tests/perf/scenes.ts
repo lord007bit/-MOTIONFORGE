@@ -2,7 +2,7 @@
  * Reference scenes for the profiling harness (renovation R1.7, plan §11.2).
  *
  * Every scene is built with the **same constructors and commands the UI uses** (`addLayer`,
- * `stage4Commands`, `animCommands`, the scene-3D commands), with a deterministic id source and a
+ * `effectCommands`, `animCommands`, the scene-3D commands), with a deterministic id source and a
  * frozen clock, and is validated with `validateProjectDocument` before use. A scene the shipping
  * loader would reject cannot become a profiling baseline.
  *
@@ -29,7 +29,7 @@ import {
   type NodeGraph,
   type ProjectDocument,
 } from '@mf/doc';
-import { stage4Commands } from '../../apps/motionforge/src/commands/stage4Commands.js';
+import { effectCommands } from '../../apps/motionforge/src/commands/effectCommands.js';
 import { animCommands } from '../../apps/motionforge/src/commands/animCommands.js';
 import { addSceneCamera, addSceneLight, addSceneObject, updateSceneSettings } from '../../apps/motionforge/src/commands/scene3dCommands.js';
 
@@ -88,8 +88,8 @@ function solidsAndShapes(): ProjectDocument {
         i % 4 === 1
           ? ({ kind: 'ellipse', x: 0, y: 0, width: 160, height: 120 } as const)
           : ({ kind: 'polygon', sides: 6, radius: 80, rotationDeg: 0 } as const);
-      doc = stage4Commands.setLayerGeometry(doc, id, geometry);
-      doc = stage4Commands.setLayerFill(doc, id, { r: 0.2 + i * 0.03, g: 0.5, b: 0.9 - i * 0.03, a: 1 });
+      doc = effectCommands.setLayerGeometry(doc, id, geometry);
+      doc = effectCommands.setLayerFill(doc, id, { r: 0.2 + i * 0.03, g: 0.5, b: 0.9 - i * 0.03, a: 1 });
     }
     doc = key(doc, id, 'transform.x', 0, 120 + (i % 5) * 360);
     doc = key(doc, id, 'transform.x', 299, 220 + (i % 5) * 360);
@@ -107,7 +107,7 @@ function textScene(): ProjectDocument {
   lines.forEach((text, i) => {
     doc = addLayer(doc, { ids: ids as never, name: `Text ${String(i + 1)}`, kind: 'text', transform: T(960, 360 + i * 180) });
     const id = lastLayerId(doc);
-    doc = stage4Commands.setLayerText(doc, id, {
+    doc = effectCommands.setLayerText(doc, id, {
       text,
       fontId: 'noto-sans',
       fontSize: i === 0 ? 120 : 64,
@@ -117,7 +117,7 @@ function textScene(): ProjectDocument {
     });
     // A real kinetic preset per line (per-glyph animation), plus a keyframed layer move.
     const presets = ['rise', 'wave', 'scale-in'] as const;
-    doc = stage4Commands.setLayerKinetic(doc, id, { preset: presets[i]!, stagger: 2, duration: 20, order: 'sequential' });
+    doc = effectCommands.setLayerKinetic(doc, id, { preset: presets[i]!, stagger: 2, duration: 20, order: 'sequential' });
     doc = key(doc, id, 'transform.x', 0, 900);
     doc = key(doc, id, 'transform.x', 299, 1020);
   });
@@ -133,8 +133,8 @@ function graphScene(): ProjectDocument {
   let { ids, doc } = base('Perf (c) graph', 'c');
   doc = addLayer(doc, { ids: ids as never, name: 'Graph host', kind: 'shape', transform: T(960, 540) });
   const id = lastLayerId(doc);
-  doc = stage4Commands.setLayerGeometry(doc, id, { kind: 'rect', x: 0, y: 0, width: 1280, height: 720, cornerRadius: 0 });
-  doc = stage4Commands.setLayerFill(doc, id, { r: 1, g: 1, b: 1, a: 1 });
+  doc = effectCommands.setLayerGeometry(doc, id, { kind: 'rect', x: 0, y: 0, width: 1280, height: 720, cornerRadius: 0 });
+  doc = effectCommands.setLayerFill(doc, id, { r: 1, g: 1, b: 1, a: 1 });
   const graph = {
     id: 'graph-c',
     name: 'Graph-heavy',
@@ -162,7 +162,7 @@ function graphScene(): ProjectDocument {
 function particleScene(): ProjectDocument {
   let { ids, doc } = base('Perf (d) particles at capacity', 'd');
   doc = addLayer(doc, { ids: ids as never, name: 'Emitter', kind: 'particle', transform: T(960, 900) });
-  doc = stage4Commands.createParticleLayer(doc, lastLayerId(doc), {
+  doc = effectCommands.createParticleLayer(doc, lastLayerId(doc), {
     emitter: { ...DEFAULT_EMITTER, rate: 1_200, burst: 400, lifetimeMin: 2, lifetimeMax: 2.5, capacity: 2_000, seed: 11, speed: 260 },
     simulation: DEFAULT_SIMULATION,
   });
@@ -201,13 +201,13 @@ function mixed(): ProjectDocument {
   doc = add3d(doc, ids, '3D backdrop');
   doc = addLayer(doc, { ids: ids as never, name: 'Card', kind: 'shape', transform: T(960, 540) });
   const card = lastLayerId(doc);
-  doc = stage4Commands.setLayerGeometry(doc, card, { kind: 'rect', x: 0, y: 0, width: 720, height: 420, cornerRadius: 18 });
-  doc = stage4Commands.setLayerFill(doc, card, { r: 0.12, g: 0.16, b: 0.24, a: 0.85 });
+  doc = effectCommands.setLayerGeometry(doc, card, { kind: 'rect', x: 0, y: 0, width: 720, height: 420, cornerRadius: 18 });
+  doc = effectCommands.setLayerFill(doc, card, { r: 0.12, g: 0.16, b: 0.24, a: 0.85 });
   doc = key(doc, card, 'transform.scaleX', 0, 0.82);
   doc = key(doc, card, 'transform.scaleX', 30, 1);
   for (const [i, text] of ['MOTIONFORGE', 'reference scene f'].entries()) {
     doc = addLayer(doc, { ids: ids as never, name: i === 0 ? 'Title' : 'Subtitle', kind: 'text', transform: T(960, 500 + i * 110) });
-    doc = stage4Commands.setLayerText(doc, lastLayerId(doc), {
+    doc = effectCommands.setLayerText(doc, lastLayerId(doc), {
       text,
       fontId: 'noto-sans',
       fontSize: i === 0 ? 96 : 40,
@@ -217,7 +217,7 @@ function mixed(): ProjectDocument {
     });
   }
   doc = addLayer(doc, { ids: ids as never, name: 'Sparks', kind: 'particle', transform: T(960, 860) });
-  doc = stage4Commands.createParticleLayer(doc, lastLayerId(doc), {
+  doc = effectCommands.createParticleLayer(doc, lastLayerId(doc), {
     emitter: { ...DEFAULT_EMITTER, burst: 40, seed: 7 },
     simulation: DEFAULT_SIMULATION,
   });

@@ -13,7 +13,7 @@ import { sequentialIdSource } from '@mf/core';
 import { evaluateFrame } from '@mf/eval';
 import { frameSignature, signatureOfNode, type EvaluatedFrame, type ParticleNode, type SolidNode } from '@mf/ir';
 import { BUNDLED_FONTS, loadFontFromBytes } from '@mf/text';
-import { stage4Commands } from '../../apps/motionforge/src/commands/stage4Commands.js';
+import { effectCommands } from '../../apps/motionforge/src/commands/effectCommands.js';
 
 const FONT_DIR = fileURLToPath(new URL('../../packages/foundation/text/fonts/', import.meta.url));
 beforeAll(() => {
@@ -69,7 +69,7 @@ describe('BUG-32: text and particle nodes are part of the signature', () => {
     const ids = sequentialIdSource();
     const withLayer = addLayer(createProject({ ids, name: 'T', width: 640, height: 360 }), { ids, name: 'Title', kind: 'text' } as never);
     const layerId = withLayer.compositions[0]!.layers[0]!.id as string;
-    return stage4Commands.setLayerText(withLayer, layerId, { ...CONTENT, ...overrides });
+    return effectCommands.setLayerText(withLayer, layerId, { ...CONTENT, ...overrides });
   }
   const signatureOf = (doc: ProjectDocument): string => {
     const r = evaluateFrame(doc, 0, {});
