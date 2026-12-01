@@ -57,6 +57,8 @@ export const Icon = {
   Solid: () => <Svg><rect x="2.8" y="2.8" width="10.4" height="10.4" rx="1.2" fill="currentColor" stroke="none" opacity="0.55" /></Svg>,
   Group: () => <Svg><rect x="2.4" y="2.4" width="6" height="6" rx="1" /><rect x="7.6" y="7.6" width="6" height="6" rx="1" /></Svg>,
   Close: () => <Svg><path d="M4 4l8 8M12 4l-8 8" /></Svg>,
+  Lock: () => <Svg><rect x="3.5" y="7" width="9" height="6.5" rx="1" /><path d="M5.5 7V5a2.5 2.5 0 015 0v2" /></Svg>,
+  Unlock: () => <Svg><rect x="3.5" y="7" width="9" height="6.5" rx="1" /><path d="M5.5 7V5a2.5 2.5 0 014.8-1" /></Svg>,
   Trash: () => <Svg><path d="M3 4.5h10M6 4.5V2.8h4v1.7M4.5 4.5l.7 8.7h5.6l.7-8.7" /></Svg>,
 } as const;
 

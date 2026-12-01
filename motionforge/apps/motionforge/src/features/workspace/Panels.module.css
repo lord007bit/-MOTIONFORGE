@@ -158,7 +158,8 @@
 
 .layerRow {
   display: grid;
-  grid-template-columns: 24px 22px minmax(0, 1fr) 56px 48px;
+  grid-template-columns: 50px 22px minmax(0, 1fr) 56px 48px;
+  position: relative;
   align-items: center;
   gap: var(--mf-space-2);
   padding: var(--mf-space-1) var(--mf-space-3);
@@ -817,3 +818,42 @@
   font-size: var(--mf-font-size-xs);
   line-height: 1.4;
 }
+
+/* R3.2 ----------------------------------------------------------------- */
+
+/* Visibility and lock share the first cell. */
+.layerToggles { display: inline-flex; gap: 2px; }
+.layerToggle[data-locked='true'] { color: var(--mf-accent); }
+.layerToggle svg { width: 14px; height: 14px; }
+
+/* A child of a group is indented one step, so the group reads as a container. */
+.layerRow[data-depth='1'] .layerName { padding-left: var(--mf-space-3); }
+
+/* A locked layer's name is shown in italics: locked is a state, not disabled. */
+.layerRow[data-locked='true'] .layerName { font-style: italic; }
+
+/* Drop indicator: a 2px accent line on the edge the drop will land on, plus a knob at its
+   start so it is visible against a selected (accent-soft) row. */
+.layerRow[data-drop]::after {
+  content: '';
+  position: absolute;
+  left: var(--mf-space-2);
+  right: var(--mf-space-2);
+  height: 2px;
+  background: var(--mf-accent);
+  pointer-events: none;
+}
+.layerRow[data-drop='before']::after { top: -1px; }
+.layerRow[data-drop='after']::after { bottom: -1px; }
+
+.layerRename {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: var(--mf-text-primary);
+  background: var(--mf-surface-1);
+  border: 1px solid var(--mf-accent);
+  border-radius: var(--mf-radius-sm);
+  padding: 0 var(--mf-space-1);
+}
+.layerRename:focus-visible { outline: 2px solid var(--mf-focus-ring); outline-offset: 1px; }

@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { sequentialIdSource } from '@mf/core';
-import { createProject, validateProjectDocument, type Composition, type ProjectDocument } from '@mf/doc';
+import { addLayer, createProject, validateProjectDocument, type Composition, type ProjectDocument } from '@mf/doc';
 import * as layerCommands from '../../apps/motionforge/src/commands/layerCommands.js';
 import { resolveActiveComposition } from '../../apps/motionforge/src/app/active-composition.js';
 import { reduce, initialState } from '../../apps/motionforge/src/app/coordination/reducer.js';
@@ -146,5 +146,239 @@ describe('active composition', () => {
     let s = reduce(initialState(), { type: 'openComposition', compositionId: 'main' });
     s = reduce(s, { type: 'beginDrag', drag: { kind: 'transform', origin: { x: 0, y: 0 }, startFrame: 0, delta: { frames: 0, x: 0, y: 0 }, moved: false } });
     expect(reduce(s, { type: 'openComposition', compositionId: 'other' })).toBe(s);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * R3.2 structure commands
+ * ------------------------------------------------------------------ */
+
+/**
+ * Bottom → top: A (solid), G (group), C (solid in G), S (shape). C and A are animated; C has an
+ * audio binding (not validated here: bindings need an analysed clip).
+ */
+function stack() {
+  const ids = sequentialIdSource(300);
+  const { doc: base } = twoComps();
+  const T = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 1 };
+  let doc = layerCommands.createSolidLayer(base, 'comp-2', ids)!.doc;
+  doc = addLayerTo(doc, 'group', 'G', ids, T);
+  doc = layerCommands.createSolidLayer(doc, 'comp-2', ids)!.doc;
+  doc = layerCommands.createShapeLayer(doc, 'comp-2', ids, 'rect')!.doc;
+  const comp = doc.compositions[1]!;
+  const [a, g, c, s] = comp.layers;
+  const layers = comp.layers.map((l) => (l.id === c!.id ? { ...l, name: 'C', parentId: g!.id } : l.id === a!.id ? { ...l, name: 'A' } : l.id === s!.id ? { ...l, name: 'S' } : l));
+  const key = (layerId: string) => ({ layerId: layerId as never, property: 'transform.x', keys: [{ frame: 0, value: 1, interpolation: 'linear' as const }] });
+  doc = { ...doc, compositions: [doc.compositions[0]!, { ...comp, layers, tracks: [key(c!.id), key(a!.id)] }] };
+  const ids4 = { a: a!.id as string, g: g!.id as string, c: c!.id as string, s: s!.id as string };
+  return { doc, ids: ids4 };
+}
+
+function addLayerTo(doc: ProjectDocument, kind: 'group', name: string, ids: ReturnType<typeof sequentialIdSource>, transform: Composition['layers'][number]['transform']) {
+  return addLayer(doc, { ids, compositionId: 'comp-2', kind, name, transform });
+}
+
+const names = (doc: ProjectDocument) => doc.compositions[1]!.layers.map((l) => l.name);
+const binding = (layerId: string) => ({
+  id: `b-${layerId}`, layerId, property: 'transform.opacity', enabled: true, name: 'b',
+  feature: { clipId: 'clip', kind: 'amplitude' }, mapping: { inMin: 0, inMax: 1, outMin: 0, outMax: 1, clampMin: 0, clampMax: 1 },
+}) as unknown as NonNullable<ProjectDocument['audio']>['bindings'][number];
+
+describe('deleteLayers', () => {
+  it('removes the layer, its tracks and its bindings, and leaves the first composition alone', () => {
+    const { doc: d0, ids } = stack();
+    const doc = { ...d0, audio: { clips: [], bindings: [binding(ids.a), binding(ids.s)] } };
+    const r = layerCommands.deleteLayers(doc, 'comp-2', [ids.a])!;
+    expect(r.label).toBe('Delete “A”');
+    expect(names(r.doc)).toEqual(['G', 'C', 'S']);
+    expect(r.doc.compositions[1]!.tracks.map((t) => t.layerId)).toEqual([ids.c]);
+    expect(r.doc.audio!.bindings.map((b) => b.layerId)).toEqual([ids.s]);
+    expect(r.doc.compositions[0]).toBe(doc.compositions[0]);
+    // The binding stubs are not analysable, so validate the document without them.
+    valid({ ...r.doc, audio: { clips: [], bindings: [] } });
+  });
+
+  it('a group goes with its children; the label names what was picked', () => {
+    const { doc, ids } = stack();
+    const r = layerCommands.deleteLayers(doc, 'comp-2', [ids.g])!;
+    expect(names(r.doc)).toEqual(['A', 'S']);
+    expect(r.label).toBe('Delete “G”');
+    expect(r.doc.compositions[1]!.tracks.map((t) => t.layerId)).toEqual([ids.a]);
+    valid(r.doc);
+    expect(layerCommands.deleteLayers(doc, 'comp-2', [ids.a, ids.s])!.label).toBe('Delete 2 layers');
+  });
+
+  it('keeps locked layers (and the contents of a locked group) and says how many', () => {
+    const { doc: d0, ids } = stack();
+    const doc = layerCommands.setLayersLocked(d0, [ids.g], true)!.doc;
+    const r = layerCommands.deleteLayers(doc, 'comp-2', [ids.g, ids.a])!;
+    expect(names(r.doc)).toEqual(['G', 'C', 'S']);
+    expect(r.keptLocked).toBe(2);
+    expect(layerCommands.deleteLayers(doc, 'comp-2', [ids.g])).toBeNull();
+  });
+
+  it('clears a depth placement that pointed at a deleted scene', () => {
+    const { doc: d0, ids } = stack();
+    const comp = d0.compositions[1]!;
+    const doc = {
+      ...d0,
+      compositions: [d0.compositions[0]!, { ...comp, layers: comp.layers.map((l) => (l.id === ids.s ? { ...l, depthPlacement: { targetSceneLayerId: ids.a, cameraDistance: 5 } } : l)) }],
+    };
+    const r = layerCommands.deleteLayers(doc, 'comp-2', [ids.a])!;
+    expect(r.doc.compositions[1]!.layers.find((l) => l.id === ids.s)!.depthPlacement).toBeUndefined();
+  });
+});
+
+describe('copy, paste and duplicate', () => {
+  it('duplicate sits directly above the original, named “… copy”, with its tracks, and validates', () => {
+    const { doc, ids } = stack();
+    const r = layerCommands.duplicateLayers(doc, 'comp-2', [ids.a], sequentialIdSource(900)) as layerCommands.CreatedLayers;
+    expect(r.label).toBe('Duplicate “A”');
+    expect(names(r.doc)).toEqual(['A', 'A copy', 'G', 'C', 'S']);
+    const copyId = r.layerIds[0]!;
+    expect(copyId).not.toBe(ids.a);
+    expect(r.doc.compositions[1]!.tracks.filter((t) => t.layerId === copyId)).toHaveLength(1);
+    valid(r.doc);
+  });
+
+  it('duplicating a group copies its children with remapped parents, above the whole group', () => {
+    const { doc, ids } = stack();
+    const r = layerCommands.duplicateLayers(doc, 'comp-2', [ids.g], sequentialIdSource(900)) as layerCommands.CreatedLayers;
+    expect(names(r.doc)).toEqual(['A', 'G', 'C', 'G copy', 'C', 'S']);
+    const layers = r.doc.compositions[1]!.layers;
+    expect(layers[4]!.parentId).toBe(layers[3]!.id);
+    expect(r.layerIds).toEqual([layers[3]!.id]);
+    valid(r.doc);
+  });
+
+  it('duplicating a child keeps it in its group', () => {
+    const { doc, ids } = stack();
+    const r = layerCommands.duplicateLayers(doc, 'comp-2', [ids.c], sequentialIdSource(900)) as layerCommands.CreatedLayers;
+    expect(r.doc.compositions[1]!.layers.find((l) => l.id === r.layerIds[0])!.parentId).toBe(ids.g);
+    valid(r.doc);
+  });
+
+  it('paste into another composition: fresh ids, a child without its group becomes a root, the source edit does not leak', () => {
+    const { doc, ids } = stack();
+    const clip = layerCommands.copyLayers(doc, 'comp-2', [ids.c, ids.s])!;
+    const edited = layerCommands.renameLayer(doc, ids.c, 'Changed after copy')!.doc;
+    const first = edited.compositions[0]!.id as string;
+    const r = layerCommands.pasteLayers(edited, first, clip, sequentialIdSource(950)) as layerCommands.CreatedLayers;
+    const pasted = r.doc.compositions[0]!.layers;
+    expect(pasted.map((l) => l.name)).toEqual(['C', 'S']);
+    expect(pasted[0]!.parentId).toBeUndefined();
+    expect(r.label).toBe('Paste 2 layers');
+    expect(r.doc.compositions[0]!.tracks.map((t) => t.layerId)).toEqual([pasted[0]!.id]);
+    valid(r.doc);
+  });
+
+  it('bindings travel with pasted layers under new binding ids', () => {
+    const { doc: d0, ids } = stack();
+    const doc = { ...d0, audio: { clips: [], bindings: [binding(ids.a)] } };
+    const clip = layerCommands.copyLayers(doc, 'comp-2', [ids.a])!;
+    const r = layerCommands.pasteLayers(doc, 'comp-2', clip, sequentialIdSource(960)) as layerCommands.CreatedLayers;
+    const added = r.doc.audio!.bindings[1]!;
+    expect(added.layerId).toBe(r.layerIds[0]);
+    expect(added.id).not.toBe(doc.audio.bindings[0]!.id);
+  });
+
+  it('refuses to paste a composition reference into a composition it shows (directly or nested)', () => {
+    const { doc: d0 } = stack();
+    const first = d0.compositions[0]!;
+    // comp-2 contains a reference to the first composition.
+    const ref = { id: 'ref' as never, name: 'Ref', kind: 'composition-ref' as const, visible: true, locked: false, transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 1 }, compositionId: first.id, refWidth: 100, refHeight: 100 };
+    const comp2 = d0.compositions[1]!;
+    const doc = { ...d0, compositions: [first, { ...comp2, layers: [...comp2.layers, ref] }] };
+    valid(doc);
+    const clip = layerCommands.copyLayers(doc, 'comp-2', ['ref'])!;
+    const refused = layerCommands.pasteLayers(doc, first.id as string, clip, sequentialIdSource(970));
+    expect(refused).toHaveProperty('refused');
+    expect((refused as layerCommands.PasteRefusal).refused).toContain('inside itself');
+
+    // Nested: comp-2 → comp-3 → first. Pasting comp-2's reference to comp-3 into the first
+    // composition would close the loop two levels down.
+    const comp3 = { ...comp2, id: 'comp-3' as never, name: 'Third', layers: [ref], tracks: [] };
+    const toThird = { ...ref, id: 'ref3' as never, compositionId: 'comp-3' as never };
+    const nested = { ...d0, compositions: [first, { ...comp2, layers: [...comp2.layers, toThird] }, comp3] };
+    valid(nested);
+    const clip3 = layerCommands.copyLayers(nested, 'comp-2', ['ref3'])!;
+    expect(layerCommands.pasteLayers(nested, first.id as string, clip3, sequentialIdSource(980))).toHaveProperty('refused');
+    // Pasting the same reference somewhere it cannot loop is fine.
+    expect(layerCommands.pasteLayers(nested, 'comp-2', clip3, sequentialIdSource(990))).toHaveProperty('layerIds');
+  });
+});
+
+describe('reorder', () => {
+  it('stepLayers moves among siblings only, and stops at the ends', () => {
+    const { doc, ids } = stack();
+    const up = layerCommands.stepLayers(doc, 'comp-2', [ids.a], 'up')!;
+    // A steps over the whole group block (G and its child), not into it.
+    expect(names(up.doc)).toEqual(['G', 'C', 'A', 'S']);
+    expect(up.label).toBe('Bring forward “A”');
+    expect(layerCommands.stepLayers(doc, 'comp-2', [ids.s], 'up')).toBeNull();
+    expect(layerCommands.stepLayers(doc, 'comp-2', [ids.a], 'down')).toBeNull();
+    // A lone child has no sibling to pass.
+    expect(layerCommands.stepLayers(doc, 'comp-2', [ids.c], 'up')).toBeNull();
+    const down = layerCommands.stepLayers(doc, 'comp-2', [ids.s], 'down')!;
+    expect(names(down.doc)).toEqual(['A', 'S', 'G', 'C']);
+    valid(down.doc);
+  });
+
+  it('several selected layers step together and keep their order', () => {
+    const { doc, ids } = stack();
+    const r = layerCommands.stepLayers(doc, 'comp-2', [ids.a, ids.g], 'up')!;
+    // The block A, G (with C) passes S, so S ends up at the bottom.
+    expect(names(r.doc)).toEqual(['S', 'A', 'G', 'C']);
+  });
+
+  it('moveLayers drops a layer above or below a target, carrying a group’s children', () => {
+    const { doc, ids } = stack();
+    expect(names(layerCommands.moveLayers(doc, 'comp-2', [ids.s], ids.a, 'below')!.doc)).toEqual(['S', 'A', 'G', 'C']);
+    expect(names(layerCommands.moveLayers(doc, 'comp-2', [ids.a], ids.g, 'above')!.doc)).toEqual(['G', 'C', 'A', 'S']);
+    expect(names(layerCommands.moveLayers(doc, 'comp-2', [ids.g], ids.s, 'above')!.doc)).toEqual(['A', 'S', 'G', 'C']);
+    // Onto itself or its own child, or to where it already is: nothing.
+    expect(layerCommands.moveLayers(doc, 'comp-2', [ids.g], ids.c, 'above')).toBeNull();
+    expect(layerCommands.moveLayers(doc, 'comp-2', [ids.a], ids.g, 'below')).toBeNull();
+  });
+});
+
+describe('rename, lock, show/hide', () => {
+  it('rename trims, refuses blank or unchanged, and labels old → new', () => {
+    const { doc, ids } = stack();
+    const r = layerCommands.renameLayer(doc, ids.a, '  Background  ')!;
+    expect(r.label).toBe('Rename “A” to “Background”');
+    expect(names(r.doc)[0]).toBe('Background');
+    expect(layerCommands.renameLayer(doc, ids.a, '   ')).toBeNull();
+    expect(layerCommands.renameLayer(doc, ids.a, 'A')).toBeNull();
+  });
+
+  it('lock and visibility act on many layers as one edit, skipping those already there', () => {
+    const { doc, ids } = stack();
+    const locked = layerCommands.setLayersLocked(doc, [ids.a, ids.s], true)!;
+    expect(locked.label).toBe('Lock 2 layers');
+    expect(layerCommands.setLayersLocked(locked.doc, [ids.a], true)).toBeNull();
+    expect(layerCommands.setLayersLocked(locked.doc, [ids.a], false)!.label).toBe('Unlock “A”');
+    const hidden = layerCommands.setLayersVisible(doc, [ids.a, ids.s], false)!;
+    expect(hidden.doc.compositions[1]!.layers.filter((l) => !l.visible).map((l) => l.name)).toEqual(['A', 'S']);
+  });
+});
+
+describe('selectLayers (range / select all)', () => {
+  it('replaces the selection, anchors on the given layer or the last, and drops key selection', () => {
+    let s = reduce(initialState(), { type: 'selectKey', layerId: 'a', property: 'transform.x', frame: 0 });
+    s = reduce(s, { type: 'selectLayers', layerIds: ['a', 'b', 'c', 'b'] });
+    expect(s.selection.layerIds).toEqual(['a', 'b', 'c']);
+    expect(s.selection.anchor).toEqual({ kind: 'layer', layerId: 'c' });
+    expect(s.selection.keys).toEqual([]);
+    const anchored = reduce(s, { type: 'selectLayers', layerIds: ['a', 'b'], anchorId: 'a' });
+    expect(anchored.selection.anchor).toEqual({ kind: 'layer', layerId: 'a' });
+    // A foreign anchor falls back to the last layer.
+    expect(reduce(s, { type: 'selectLayers', layerIds: ['a', 'b'], anchorId: 'z' }).selection.anchor).toEqual({ kind: 'layer', layerId: 'b' });
+  });
+
+  it('the same selection is the same state, and an empty one clears', () => {
+    const s = reduce(initialState(), { type: 'selectLayers', layerIds: ['a', 'b'] });
+    expect(reduce(s, { type: 'selectLayers', layerIds: ['a', 'b'] })).toBe(s);
+    expect(reduce(s, { type: 'selectLayers', layerIds: [] }).selection.layerIds).toEqual([]);
   });
 });

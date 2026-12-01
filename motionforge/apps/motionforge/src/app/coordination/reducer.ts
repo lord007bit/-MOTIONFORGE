@@ -24,6 +24,13 @@ export type Intent =
   | { readonly type: 'selectLayer'; readonly layerId: string; readonly additive?: boolean }
   | { readonly type: 'selectKey'; readonly layerId: string; readonly property: string; readonly frame: number; readonly additive?: boolean }
   | { readonly type: 'selectKeys'; readonly keys: readonly { layerId: string; property: string; frame: number }[] }
+  /**
+   * Replace the layer selection with exactly these layers (R3.2): a Shift-click range or Select
+   * All in the Layers panel. `anchorId` is the layer the Inspector edits; it must be one of them
+   * and defaults to the last. The reducer does not know layer order, so the panel computes the
+   * range and passes it in.
+   */
+  | { readonly type: 'selectLayers'; readonly layerIds: readonly string[]; readonly anchorId?: string }
   | { readonly type: 'clearSelection' }
   /**
    * Drop the key selection but keep the layer selection.
@@ -162,6 +169,24 @@ export function reduce(state: CoordinationState, intent: Intent): CoordinationSt
           anchor: first ? { kind: 'key', layerId: first.layerId, property: first.property, frame: first.frame } : null,
         },
       };
+    }
+
+    case 'selectLayers': {
+      if (state.drag) return state;
+      const layerIds = [...new Set(intent.layerIds)];
+      if (layerIds.length === 0) return state.selection === EMPTY_SELECTION ? state : { ...state, selection: EMPTY_SELECTION };
+      const anchorId = intent.anchorId !== undefined && layerIds.includes(intent.anchorId) ? intent.anchorId : layerIds[layerIds.length - 1]!;
+      const current = state.selection;
+      if (
+        current.keys.length === 0 &&
+        current.anchor?.kind === 'layer' &&
+        current.anchor.layerId === anchorId &&
+        current.layerIds.length === layerIds.length &&
+        current.layerIds.every((id, i) => id === layerIds[i])
+      ) {
+        return state;
+      }
+      return { ...state, selection: { layerIds, keys: [], anchor: { kind: 'layer', layerId: anchorId } } };
     }
 
     case 'clearSelection': {

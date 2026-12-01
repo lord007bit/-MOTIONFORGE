@@ -67,13 +67,27 @@ test.describe('J1 · create → every layer kind → select/transform → save/r
   // The R1 `test.fail` for BUG-02 (a rectangle selected by a viewport click) is superseded by the
   // per-kind tests below, which cover the rectangle and every other kind and pass since R2.3.
 
-  test.fail('a layer can be deleted from the Layers panel [GAP-01, fixed in R3]', async ({ page }) => {
+  // GAP-01, fixed in R3.2: the R1 `test.fail` here became this real assertion.
+  test('a layer can be deleted from the Layers panel, and the delete undoes [GAP-01]', async ({ page }) => {
     await createProject(page);
     await addFromMenu(page, 'Solid');
+    await addFromMenu(page, 'Rectangle');
+    const row = layersPanel(page).getByRole('row').first();
+    await row.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Delete layer' }).click();
+    await expect.poll(async () => (await readDoc(page)).compositions[0]!.layers.map((l) => l.kind)).toEqual(['shape']);
+    await expect(layersPanel(page).getByRole('row')).toHaveCount(1);
+    // The selection does not point at a layer that is gone.
+    expect(await selectedId(page)).toBeNull();
+
+    // The keyboard path: Delete on the focused row.
     await layersPanel(page).getByRole('row').first().click();
-    await expect(page.getByRole('button', { name: /delete layer/i }).or(page.getByRole('menuitem', { name: /delete layer/i }))).toHaveCount(1, {
-      timeout: 2_000,
-    });
+    await page.keyboard.press('Delete');
+    await expect(layersPanel(page).getByRole('row')).toHaveCount(0);
+
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await expect.poll(async () => (await readDoc(page)).compositions[0]!.layers.map((l) => l.kind)).toEqual(['solid', 'shape']);
   });
 
   /**

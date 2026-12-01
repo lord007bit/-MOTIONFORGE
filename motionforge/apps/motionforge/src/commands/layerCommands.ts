@@ -15,7 +15,9 @@ import {
   addLayer,
   DEFAULT_EMITTER,
   DEFAULT_SIMULATION,
+  type AudioBinding,
   type Composition,
+  type DocumentTrack,
   type Layer,
   type ProjectDocument,
 } from '@mf/doc';
@@ -363,4 +365,346 @@ export function toggleVisibility(doc: ProjectDocument, layerId: string): Labelle
     }
   }
   return null;
+}
+
+/* ------------------------------------------------------------------ *
+ * Structure: delete, duplicate, copy/paste, reorder, rename, lock (R3.2)
+ *
+ * A layer id is referenced from four places, and every structural command keeps all four
+ * consistent, because validation rejects a dangling one and the project would fail to load:
+ * the composition's tracks, the project's audio bindings, another layer's `parentId`, and
+ * another layer's `depthPlacement.targetSceneLayerId`.
+ * ------------------------------------------------------------------ */
+
+/** Several created layers (paste, duplicate), to select them. */
+export interface CreatedLayers extends LabelledEdit {
+  readonly layerIds: readonly string[];
+}
+
+/** The ids plus every descendant (a group takes its children with it), in paint order. */
+function withDescendants(comp: Composition, layerIds: readonly string[]): string[] {
+  const wanted = new Set(layerIds.filter((id) => comp.layers.some((l) => l.id === id)));
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const l of comp.layers) {
+      if (l.parentId && wanted.has(l.parentId as string) && !wanted.has(l.id as string)) {
+        wanted.add(l.id as string);
+        grew = true;
+      }
+    }
+  }
+  return comp.layers.filter((l) => wanted.has(l.id as string)).map((l) => l.id as string);
+}
+
+/** Whether the layer or any ancestor is locked: a locked group protects what it contains. */
+function lockedInChain(comp: Composition, layer: Layer): boolean {
+  const guard = new Set<string>();
+  let cursor: Layer | undefined = layer;
+  while (cursor && !guard.has(cursor.id as string)) {
+    if (cursor.locked) return true;
+    guard.add(cursor.id as string);
+    const parentId: string | null | undefined = cursor.parentId;
+    cursor = parentId ? comp.layers.find((l) => l.id === parentId) : undefined;
+  }
+  return false;
+}
+
+const quoted = (name: string) => `“${name}”`;
+const countLabel = (verb: string, layers: readonly Layer[]) =>
+  layers.length === 1 ? `${verb} ${quoted(layers[0]!.name)}` : `${verb} ${String(layers.length)} layers`;
+
+/** The result of a delete, with how many locked layers it left alone (for the notice). */
+export interface DeleteResult extends LabelledEdit {
+  readonly keptLocked: number;
+}
+
+/**
+ * Delete layers and everything that refers to them, as one undo entry.
+ *
+ * A group is deleted with its children. Locked layers — and the contents of a locked group — are
+ * kept, and the caller is told how many, so it can say so; if everything asked for is locked the
+ * result is `null` with nothing changed.
+ */
+export function deleteLayers(doc: ProjectDocument, compositionId: string, layerIds: readonly string[]): DeleteResult | null {
+  const comp = compositionById(doc, compositionId);
+  if (!comp) return null;
+  const asked = withDescendants(comp, layerIds);
+  const doomed = new Set(asked.filter((id) => !lockedInChain(comp, comp.layers.find((l) => l.id === id)!)));
+  const keptLocked = asked.length - doomed.size;
+  if (doomed.size === 0) return null;
+  const removed = comp.layers.filter((l) => doomed.has(l.id as string));
+  // The label names what the user picked, not the children that went with it.
+  const picked = removed.filter((l) => layerIds.includes(l.id as string));
+  const layers = comp.layers
+    .filter((l) => !doomed.has(l.id as string))
+    .map((l) => {
+      if (!l.depthPlacement || !doomed.has(l.depthPlacement.targetSceneLayerId)) return l;
+      const { depthPlacement: _gone, ...rest } = l;
+      return rest as Layer;
+    });
+  const tracks = comp.tracks.filter((t) => !doomed.has(t.layerId as string));
+  const next: ProjectDocument = {
+    ...doc,
+    compositions: doc.compositions.map((c) => (c === comp ? { ...comp, layers, tracks } : c)),
+    ...(doc.audio
+      ? { audio: { ...doc.audio, bindings: doc.audio.bindings.filter((b) => !doomed.has(b.layerId)) } }
+      : {}),
+  };
+  return { label: countLabel('Delete', picked.length > 0 ? picked : removed), doc: next, keptLocked };
+}
+
+/**
+ * Copied layers, held by the app (not the system clipboard) until pasted.
+ *
+ * A snapshot, not a reference: copying and then editing or deleting the source must not change
+ * what is pasted. Tracks and audio bindings travel with their layers, so a pasted layer animates
+ * and reacts exactly like the original.
+ */
+export interface LayerClipboard {
+  readonly sourceCompositionId: string;
+  /** In paint order, descendants included. */
+  readonly layers: readonly Layer[];
+  readonly tracks: readonly DocumentTrack[];
+  readonly bindings: readonly AudioBinding[];
+}
+
+export function copyLayers(doc: ProjectDocument, compositionId: string, layerIds: readonly string[]): LayerClipboard | null {
+  const comp = compositionById(doc, compositionId);
+  if (!comp) return null;
+  const ids = new Set(withDescendants(comp, layerIds));
+  if (ids.size === 0) return null;
+  return {
+    sourceCompositionId: compositionId,
+    layers: comp.layers.filter((l) => ids.has(l.id as string)),
+    tracks: comp.tracks.filter((t) => ids.has(t.layerId as string)),
+    bindings: (doc.audio?.bindings ?? []).filter((b) => ids.has(b.layerId)),
+  };
+}
+
+/** Compositions reachable from `from` through composition-ref layers, `from` included. */
+function reachableCompositions(doc: ProjectDocument, from: string): Set<string> {
+  const seen = new Set<string>();
+  const stack = [from];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const l of compositionById(doc, id)?.layers ?? []) {
+      if (l.kind === 'composition-ref' && l.compositionId) stack.push(l.compositionId as string);
+    }
+  }
+  return seen;
+}
+
+/** Why a paste was refused, for the notice. */
+export interface PasteRefusal {
+  readonly refused: string;
+}
+
+/**
+ * Paste copied layers into a composition with fresh ids, as one undo entry.
+ *
+ * - Inserted just above `aboveLayerId` (or its group's last descendant) when given, otherwise on
+ *   top of the stack.
+ * - Parent links inside the clipboard are remapped. A layer whose parent was not copied keeps it
+ *   if that group exists in the destination (duplicating a child keeps it in its group), and
+ *   otherwise becomes a root layer.
+ * - A depth placement is dropped (a scene takes one inserted layer).
+ * - A composition reference that would nest a composition inside itself refuses the whole paste,
+ *   rather than pasting part of what the user copied.
+ */
+export function pasteLayers(
+  doc: ProjectDocument,
+  compositionId: string,
+  clip: LayerClipboard,
+  ids: IdSource,
+  options: { readonly aboveLayerId?: string | null; readonly label?: string; readonly rename?: (name: string) => string } = {},
+): CreatedLayers | PasteRefusal | null {
+  const comp = compositionById(doc, compositionId);
+  if (!comp || clip.layers.length === 0) return null;
+
+  for (const l of clip.layers) {
+    if (l.kind === 'composition-ref' && l.compositionId && reachableCompositions(doc, l.compositionId as string).has(compositionId)) {
+      return { refused: `${quoted(l.name)} shows the composition you are pasting into, so pasting it here would nest that composition inside itself.` };
+    }
+  }
+
+  const idMap = new Map<string, string>();
+  for (const l of clip.layers) idMap.set(l.id as string, ids.next());
+  const destGroups = new Set(comp.layers.filter((l) => l.kind === 'group').map((l) => l.id as string));
+  const pasted: Layer[] = clip.layers.map((l) => {
+    const { depthPlacement: _dropped, parentId, ...rest } = l;
+    const parent = parentId ? (idMap.get(parentId as string) ?? (destGroups.has(parentId as string) ? (parentId as string) : null)) : null;
+    const isRootOfCopy = !parentId || !idMap.has(parentId as string);
+    return {
+      ...rest,
+      id: idMap.get(l.id as string)! as Layer['id'],
+      name: options.rename && isRootOfCopy ? options.rename(l.name) : l.name,
+      ...(parent ? { parentId: parent as Layer['id'] } : {}),
+    } as Layer;
+  });
+
+  // Insertion point: after the anchor and its descendants, so a duplicate sits directly above.
+  let insertAt = comp.layers.length;
+  if (options.aboveLayerId) {
+    const block = withDescendants(comp, [options.aboveLayerId]);
+    const last = block.length > 0 ? comp.layers.findIndex((l) => l.id === block[block.length - 1]) : -1;
+    if (last >= 0) insertAt = last + 1;
+  }
+  const layers = [...comp.layers.slice(0, insertAt), ...pasted, ...comp.layers.slice(insertAt)];
+  const tracks = [
+    ...comp.tracks,
+    ...clip.tracks.map((t) => ({ ...t, layerId: idMap.get(t.layerId as string)! as DocumentTrack['layerId'] })),
+  ];
+  const bindings = clip.bindings.map((b) => ({ ...b, id: ids.next(), layerId: idMap.get(b.layerId)! }));
+  const next: ProjectDocument = {
+    ...doc,
+    compositions: doc.compositions.map((c) => (c === comp ? { ...comp, layers, tracks } : c)),
+    ...(bindings.length > 0
+      ? { audio: { clips: doc.audio?.clips ?? [], bindings: [...(doc.audio?.bindings ?? []), ...bindings] } }
+      : {}),
+  };
+  const roots = pasted.filter((_l, i) => !clip.layers[i]!.parentId || !idMap.has(clip.layers[i]!.parentId as string));
+  return {
+    label: options.label ?? countLabel('Paste', roots),
+    doc: next,
+    layerIds: roots.map((l) => l.id as string),
+  };
+}
+
+/** Duplicate layers directly above themselves, named “… copy”, as one undo entry. */
+export function duplicateLayers(doc: ProjectDocument, compositionId: string, layerIds: readonly string[], ids: IdSource): CreatedLayers | PasteRefusal | null {
+  const comp = compositionById(doc, compositionId);
+  const clip = copyLayers(doc, compositionId, layerIds);
+  if (!comp || !clip) return null;
+  const roots = clip.layers.filter((l) => !l.parentId || !clip.layers.some((p) => p.id === l.parentId));
+  const topmost = roots[roots.length - 1]!;
+  return pasteLayers(doc, compositionId, clip, ids, {
+    aboveLayerId: topmost.id as string,
+    label: countLabel('Duplicate', roots),
+    rename: (name) => `${name} copy`,
+  });
+}
+
+/**
+ * Move layers one step up or down the stack among their **siblings** (same parent), as one undo
+ * entry. Stepping past an unrelated layer of another group would change nothing on screen, so a
+ * step always changes what draws over what. Several selected layers move together and keep their
+ * order; at the end of the stack nothing happens.
+ */
+export function stepLayers(doc: ProjectDocument, compositionId: string, layerIds: readonly string[], direction: 'up' | 'down'): LabelledEdit | null {
+  const comp = compositionById(doc, compositionId);
+  if (!comp) return null;
+  const selected = new Set(layerIds);
+  let order = [...comp.layers];
+  const sequence = direction === 'up' ? [...order].reverse() : [...order];
+  let moved = false;
+  for (const layer of sequence) {
+    if (!selected.has(layer.id as string)) continue;
+    const from = order.indexOf(layer);
+    const sameParent = (l: Layer) => (l.parentId ?? null) === (layer.parentId ?? null);
+    const step = direction === 'up' ? 1 : -1;
+    let j = from + step;
+    while (j >= 0 && j < order.length && !sameParent(order[j]!)) j += step;
+    if (j < 0 || j >= order.length || selected.has(order[j]!.id as string)) continue;
+    const block = withDescendants({ ...comp, layers: order }, [layer.id as string]);
+    const blockLayers = order.filter((l) => block.includes(l.id as string));
+    const rest = order.filter((l) => !block.includes(l.id as string));
+    const target = order[j]!;
+    const targetBlock = withDescendants({ ...comp, layers: order }, [target.id as string]);
+    let at = rest.indexOf(target);
+    if (direction === 'up') at = rest.findIndex((l) => l.id === targetBlock[targetBlock.length - 1]) + 1;
+    order = [...rest.slice(0, at), ...blockLayers, ...rest.slice(at)];
+    moved = true;
+  }
+  if (!moved) return null;
+  const picked = comp.layers.filter((l) => selected.has(l.id as string));
+  return {
+    label: countLabel(direction === 'up' ? 'Bring forward' : 'Send backward', picked),
+    doc: { ...doc, compositions: doc.compositions.map((c) => (c === comp ? { ...comp, layers: order } : c)) },
+  };
+}
+
+/**
+ * Move layers to just before (`below`) or just after (`above`) a target layer in paint order,
+ * keeping their relative order — the drop of a drag in the Layers panel. Parents are unchanged
+ * (reparenting is the parent control's job, R3.4); a layer dropped next to an unrelated group's
+ * child simply keeps drawing where its own parent draws.
+ */
+export function moveLayers(
+  doc: ProjectDocument,
+  compositionId: string,
+  layerIds: readonly string[],
+  targetId: string,
+  position: 'above' | 'below',
+): LabelledEdit | null {
+  const comp = compositionById(doc, compositionId);
+  if (!comp) return null;
+  const block = new Set(withDescendants(comp, layerIds));
+  if (block.size === 0 || block.has(targetId)) return null;
+  const moving = comp.layers.filter((l) => block.has(l.id as string));
+  const rest = comp.layers.filter((l) => !block.has(l.id as string));
+  const targetIndex = rest.findIndex((l) => l.id === targetId);
+  if (targetIndex < 0) return null;
+  let at = targetIndex;
+  if (position === 'above') {
+    const targetBlock = withDescendants({ ...comp, layers: rest }, [targetId]);
+    at = rest.findIndex((l) => l.id === targetBlock[targetBlock.length - 1]) + 1;
+  }
+  const layers = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+  if (layers.every((l, i) => l === comp.layers[i])) return null;
+  const picked = moving.filter((l) => layerIds.includes(l.id as string));
+  return {
+    label: countLabel('Reorder', picked),
+    doc: { ...doc, compositions: doc.compositions.map((c) => (c === comp ? { ...comp, layers } : c)) },
+  };
+}
+
+/** The longest layer name, matching the inline editor's limit. */
+export const MAX_LAYER_NAME = 120;
+
+/** Rename a layer. Blank or unchanged names do nothing (the editor then restores the old name). */
+export function renameLayer(doc: ProjectDocument, layerId: string, name: string): LabelledEdit | null {
+  const next = name.trim().slice(0, MAX_LAYER_NAME);
+  for (const comp of doc.compositions) {
+    const layer = layerIn(comp, layerId);
+    if (!layer) continue;
+    if (next.length === 0 || next === layer.name) return null;
+    return {
+      label: `Rename ${quoted(layer.name)} to ${quoted(next)}`,
+      doc: documentCommands.patchLayer(doc, layerId, { name: next }),
+    };
+  }
+  return null;
+}
+
+/** Lock or unlock layers, as one undo entry. Layers already in that state are left alone. */
+export function setLayersLocked(doc: ProjectDocument, layerIds: readonly string[], locked: boolean): LabelledEdit | null {
+  let next = doc;
+  const changed: Layer[] = [];
+  for (const comp of doc.compositions) {
+    for (const layer of comp.layers) {
+      if (!layerIds.includes(layer.id as string) || layer.locked === locked) continue;
+      next = documentCommands.setLayerLocked(next, layer.id as string, locked);
+      changed.push(layer);
+    }
+  }
+  if (changed.length === 0) return null;
+  return { label: countLabel(locked ? 'Lock' : 'Unlock', changed), doc: next };
+}
+
+/** Show or hide several layers together (the panel's toggle on a multi-selection). */
+export function setLayersVisible(doc: ProjectDocument, layerIds: readonly string[], visible: boolean): LabelledEdit | null {
+  let next = doc;
+  const changed: Layer[] = [];
+  for (const comp of doc.compositions) {
+    for (const layer of comp.layers) {
+      if (!layerIds.includes(layer.id as string) || layer.visible === visible) continue;
+      next = documentCommands.setLayerVisibility(next, layer.id as string, visible);
+      changed.push(layer);
+    }
+  }
+  if (changed.length === 0) return null;
+  return { label: countLabel(visible ? 'Show' : 'Hide', changed), doc: next };
 }

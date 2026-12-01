@@ -104,3 +104,20 @@ export function eventToChord(event: KeyboardEvent): string | null {
   parts.push(named);
   return parts.join('+');
 }
+
+/**
+ * Keys handled by the Layers panel itself while a layer row has focus (R3.2). They are not global
+ * commands: Delete in the timeline deletes keys, and F2 outside the panel renames the project. The
+ * panel stops each one it handles; this list exists so the shortcuts dialog can show them.
+ */
+export const LAYER_PANEL_SHORTCUTS: readonly { readonly label: string; readonly chords: readonly string[] }[] = [
+  { label: 'Rename layer', chords: ['F2'] },
+  { label: 'Delete layers', chords: ['Delete'] },
+  { label: 'Duplicate layers', chords: ['Mod+D'] },
+  { label: 'Copy / paste layers', chords: ['Mod+C', 'Mod+V'] },
+  { label: 'Bring forward / send backward', chords: ['Mod+]', 'Mod+['] },
+  { label: 'Lock or unlock', chords: ['Mod+L'] },
+  { label: 'Select all layers', chords: ['Mod+A'] },
+  { label: 'Extend the selection', chords: ['Shift+↓', 'Shift+↑'] },
+  { label: 'Layer actions menu', chords: ['Shift+F10'] },
+];

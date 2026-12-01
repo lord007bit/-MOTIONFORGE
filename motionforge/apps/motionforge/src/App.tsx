@@ -28,7 +28,7 @@ import { Scene3DPanel } from './features/workspace/Scene3DPanel.js';
 import { stage4Commands } from './commands/stage4Commands.js';
 import { useCoordination, useDispatch } from './app/coordination/store.js';
 import { createAudioPlayback } from './platform/audio-playback.js';
-import { activeLayerId } from './app/coordination/selectors.js';
+import { activeLayerId, selectedLayerIds as selectedLayerIdsSelector } from './app/coordination/selectors.js';
 import type { AnimatableProperty } from '@mf/anim';
 import { TimelineEditor } from './features/timeline/TimelineEditor.js';
 import { GraphEditor } from './features/graph/GraphEditor.js';
@@ -212,6 +212,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
   // reads the derived active layer; it never keeps a copy. Two authorities is
   // exactly what made the timeline and the Inspector disagree before this change.
   const selectedLayerId = useCoordination(activeLayerId);
+  const selectedLayerIds = useCoordination(selectedLayerIdsSelector);
   const dispatch = useDispatch();
   /**
    * Zoom, read from the one place that owns it.
@@ -879,6 +880,83 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     [document, composition, selectedLayerId, playheadFrame, history],
   );
 
+  /**
+   * Layer structure operations (R3.2), each one undo entry on the active composition.
+   *
+   * The clipboard is app state, not the system clipboard: a layer is a document fragment with
+   * tracks and bindings, and pasting it into another application means nothing. It is a snapshot,
+   * so copying and then editing the source does not change what is pasted.
+   */
+  const [layerClipboard, setLayerClipboard] = useState<layerCommands.LayerClipboard | null>(null);
+  const activeTarget = useCallback(() => {
+    const current = boot.session.current();
+    const target = current ? targetComposition(current) : null;
+    return current && target ? { current, target } : null;
+  }, [boot.session, targetComposition]);
+  const selectCreated = useCallback(
+    (created: layerCommands.CreatedLayers | layerCommands.PasteRefusal | null) => {
+      if (!created) return;
+      if ('refused' in created) {
+        store.notify('warning', created.refused);
+        return;
+      }
+      history.run(created.label, created.doc);
+      if (created.layerIds.length > 0) dispatch({ type: 'selectLayers', layerIds: created.layerIds });
+    },
+    [history, dispatch, store],
+  );
+  const deleteLayers = useCallback((ids: readonly string[]) => {
+    const t = activeTarget();
+    if (!t) return;
+    const r = layerCommands.deleteLayers(t.current, t.target, ids);
+    if (!r) {
+      store.notify('warning', ids.length === 1 ? 'That layer is locked. Unlock it to delete it.' : 'Those layers are locked. Unlock them to delete them.');
+      return;
+    }
+    history.run(r.label, r.doc);
+    dispatch({ type: 'clearSelection' });
+    if (r.keptLocked > 0) store.notify('info', `${String(r.keptLocked)} locked ${r.keptLocked === 1 ? 'layer was' : 'layers were'} kept. Unlock to delete.`);
+  }, [activeTarget, history, dispatch, store]);
+  const duplicateLayers = useCallback((layerIds: readonly string[]) => {
+    const t = activeTarget();
+    if (t) selectCreated(layerCommands.duplicateLayers(t.current, t.target, layerIds, ids));
+  }, [activeTarget, selectCreated]);
+  const copyLayers = useCallback((ids: readonly string[]) => {
+    const t = activeTarget();
+    const clip = t ? layerCommands.copyLayers(t.current, t.target, ids) : null;
+    if (!clip) return;
+    setLayerClipboard(clip);
+    store.notify('info', clip.layers.length === 1 ? 'Copied 1 layer.' : `Copied ${String(clip.layers.length)} layers.`);
+  }, [activeTarget, store]);
+  const pasteLayers = useCallback(() => {
+    const t = activeTarget();
+    if (!t || !layerClipboard) return;
+    selectCreated(layerCommands.pasteLayers(t.current, t.target, layerClipboard, ids, { aboveLayerId: selectedLayerId }));
+  }, [activeTarget, layerClipboard, selectCreated, selectedLayerId]);
+  const runEdit = useCallback((edit: layerCommands.LabelledEdit | null) => {
+    if (edit) history.run(edit.label, edit.doc);
+  }, [history]);
+  const stepLayers = useCallback((ids: readonly string[], direction: 'up' | 'down') => {
+    const t = activeTarget();
+    if (t) runEdit(layerCommands.stepLayers(t.current, t.target, ids, direction));
+  }, [activeTarget, runEdit]);
+  const moveLayers = useCallback((ids: readonly string[], targetId: string, position: 'above' | 'below') => {
+    const t = activeTarget();
+    if (t) runEdit(layerCommands.moveLayers(t.current, t.target, ids, targetId, position));
+  }, [activeTarget, runEdit]);
+  const renameLayer = useCallback((id: string, name: string) => {
+    const current = boot.session.current();
+    if (current) runEdit(layerCommands.renameLayer(current, id, name));
+  }, [boot.session, runEdit]);
+  const toggleLayersLocked = useCallback((ids: readonly string[]) => {
+    const current = boot.session.current();
+    const comp = current ? resolveActiveComposition(current, activeCompositionId) : null;
+    if (!current || !comp) return;
+    // Lock unless every one of them is already locked, the usual rule for a mixed selection.
+    const allLocked = ids.every((id) => comp.layers.find((l) => l.id === id)?.locked);
+    runEdit(layerCommands.setLayersLocked(current, ids, !allLocked));
+  }, [boot.session, activeCompositionId, runEdit]);
+
   /** Toggle a layer's document visibility as one undo entry. */
   const toggleLayerVisibility = useCallback(
     (id: string) => {
@@ -1159,6 +1237,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         compositionMeta={compositionMeta}
         theme={theme}
         onCommand={runCommand}
+        undoLabel={history.undoLabel}
+        redoLabel={history.redoLabel}
       />
 
       <div
@@ -1255,12 +1335,26 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
               {activePanel === 'layers' && (
                 <LayersPanel
                   layers={composition?.layers ?? []}
-                  selectedId={selectedLayerId}
-                  onSelect={(id) => { dispatch({ type: 'selectLayer', layerId: id }); }}
+                  selectedIds={selectedLayerIds}
+                  anchorId={selectedLayerId}
+                  onSelectionChange={(layerIds, anchorId) => { dispatch({ type: 'selectLayers', layerIds, anchorId }); }}
                   onAddLayer={addNewLayer}
                   addLayerItems={addLayerMenuItems}
                   durationFrames={composition?.settings.durationFrames ?? 0}
                   onToggleVisibility={toggleLayerVisibility}
+                  onToggleLock={toggleLayersLocked}
+                  onSetVisible={(layerIds, visible) => {
+                    const current = boot.session.current();
+                    if (current) runEdit(layerCommands.setLayersVisible(current, layerIds, visible));
+                  }}
+                  onRename={renameLayer}
+                  onDelete={deleteLayers}
+                  onDuplicate={duplicateLayers}
+                  onCopy={copyLayers}
+                  onPaste={pasteLayers}
+                  canPaste={layerClipboard !== null}
+                  onStep={stepLayers}
+                  onMove={moveLayers}
                 />
               )}
               {activePanel === 'appearance' && (
