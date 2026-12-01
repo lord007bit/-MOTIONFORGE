@@ -1,7 +1,7 @@
 # R4 results: timeline and animation renovation
 
-Stage R4 of `MotionForge - Audit and Renovation Plan.md` (§8). Completed 2026-11-30; **awaiting owner
-sign-off**. R1, R2 and R3 are signed off.
+Stage R4 of `MotionForge - Audit and Renovation Plan.md` (§8). Completed 2026-11-30 and **signed off
+by the owner** ("R4 is fine"). R1, R2 and R3 are signed off. Merged scope: PR #3.
 
 **Base:** branch `arena/97d7295c-motionforge` at `23a3527` (R3 complete, CI green).
 
