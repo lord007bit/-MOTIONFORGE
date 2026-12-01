@@ -32,7 +32,7 @@
  */
 import { addLayer, type Composition, type DocumentKeyframe, type DocumentTrack, type Layer, type ProjectDocument } from '@mf/doc';
 import type { IdSource } from '@mf/core';
-import { resolveTransform, type AnimatableProperty, type Track } from '@mf/anim';
+import { resolveTransform, sampleTypedKeys, type AnimatableProperty, type Track } from '@mf/anim';
 import { IDENTITY_MAT3, mat3FromTRS, multiplyMat3, type Mat3 } from '@mf/ir';
 import {
   compositionById,
@@ -74,11 +74,15 @@ export function invertAffine(m: Mat3): Mat3 | null {
 }
 
 /** One layer's own matrix at `frame`: translate · rotate · scale · (−anchor), as the evaluator builds it. */
-function ownMatrix(layer: Layer, tracks: ReadonlyMap<string, Track>, frame: number): Mat3 {
+function ownMatrix(layer: Layer, tracks: ReadonlyMap<string, Track>, frame: number, comp?: Composition): Mat3 {
   const t = resolveTransform(layer.id as string, layer.transform, tracks, frame);
   let m = mat3FromTRS(t.x, t.y, t.scaleX, t.scaleY, t.rotationDeg * DEG);
-  if (layer.anchor && (layer.anchor.x !== 0 || layer.anchor.y !== 0)) {
-    m = multiplyMat3(m, mat3FromTRS(-layer.anchor.x, -layer.anchor.y, 1, 1, 0));
+  // An animated anchor (v6 typed track) is sampled at this frame, as the evaluator does.
+  const typed = comp?.typedTracks?.find((tt) => tt.layerId === layer.id && tt.property === 'anchor' && tt.valueType === 'vec2');
+  const sampled = typed ? sampleTypedKeys(typed.keys, frame, 'vec2') : null;
+  const anchor = sampled ? { x: sampled[0]!, y: sampled[1]! } : layer.anchor;
+  if (anchor && (anchor.x !== 0 || anchor.y !== 0)) {
+    m = multiplyMat3(m, mat3FromTRS(-anchor.x, -anchor.y, 1, 1, 0));
   }
   return m;
 }
@@ -97,7 +101,7 @@ export function chainMatrix(comp: Composition, layerId: string | null, frame: nu
     const parentId: string | null | undefined = cursor.parentId;
     cursor = parentId ? comp.layers.find((l) => l.id === parentId) : undefined;
   }
-  return chain.reduce((acc, l) => multiplyMat3(acc, ownMatrix(l, tracks, frame)), IDENTITY_MAT3);
+  return chain.reduce((acc, l) => multiplyMat3(acc, ownMatrix(l, tracks, frame, comp)), IDENTITY_MAT3);
 }
 
 /** Rotation-and-scale of a 2×2 linear part, plus how much shear had to be dropped. */

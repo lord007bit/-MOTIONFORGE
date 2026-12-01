@@ -11,7 +11,8 @@
  */
 import type { IdSource } from '@mf/core';
 import type { Composition, CompositionSettings, Layer, ProjectDocument, Rgba } from '@mf/doc';
-import { compositionById, copyLayers, countLabel, lockedInChain, pasteLayers, quoted, withDescendants, type LabelledEdit } from './layerCommands.js';
+import { MAX_TIMELINE_FRAMES } from '@mf/doc';
+import { compositionById, copyLayers, countLabel, lockedInChain, pasteLayers, quoted, withDescendants, withTypedTracks, type LabelledEdit } from './layerCommands.js';
 import { setLayerParent } from './parentCommands.js';
 
 export interface CompositionEdit extends LabelledEdit {
@@ -29,7 +30,7 @@ export const MAX_COMPOSITION_SIDE = 16384;
 export const MIN_FPS = 1;
 export const MAX_FPS = 240;
 /** Ten hours at 240 fps; a bound so a typo cannot allocate a timeline of billions of frames. */
-export const MAX_DURATION_FRAMES = 8_640_000;
+export const MAX_DURATION_FRAMES = MAX_TIMELINE_FRAMES;
 
 /* ------------------------------------------------------------------ *
  * Names
@@ -382,12 +383,14 @@ export function precomposeLayers(
       const { parentId: _p, ...rest } = l;
       return rest as Layer;
     });
+  const movedTyped = (host.typedTracks ?? []).filter((t) => moving.has(t.layerId as string));
   const precomp: Composition = {
     id: ids.next() as Composition['id'],
     name: precompName,
     settings: host.settings,
     layers: movedLayers,
     tracks: host.tracks.filter((t) => moving.has(t.layerId as string)),
+    ...(movedTyped.length > 0 ? { typedTracks: movedTyped } : {}),
   };
   const ref = compositionRefLayer(ids, precomp, host);
   const placedRef = sharedParent ? ({ ...ref, parentId: sharedParent } as Layer) : ref;
@@ -398,8 +401,9 @@ export function precomposeLayers(
   const kept = host.layers.filter((l) => !moving.has(l.id as string));
   const layers = [...kept.slice(0, keptBelow), placedRef, ...kept.slice(keptBelow)];
   const tracks = host.tracks.filter((t) => !moving.has(t.layerId as string));
+  const hostTyped = withTypedTracks(host, (host.typedTracks ?? []).filter((t) => !moving.has(t.layerId as string)));
 
-  const compositions = working.compositions.flatMap((c) => (c.id === host.id ? [{ ...c, layers, tracks }, precomp] : [c]));
+  const compositions = working.compositions.flatMap((c) => (c.id === host.id ? [{ ...c, layers, tracks, ...hostTyped }, precomp] : [c]));
   const picked = roots.filter((l) => layerIds.includes(l.id as string));
   return {
     label: countLabel('Precompose', picked.length > 0 ? picked : roots),

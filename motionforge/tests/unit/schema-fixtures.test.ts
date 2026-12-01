@@ -8,8 +8,13 @@
  * `v4-project.json` is a richer v4 project (seven layers: solids at several indices including a
  * hidden one, a group with a parented child, an ellipse, animated layers).
  *
+ * `v5-project.json` (R4.3) is a v5 project with two compositions — the second at 29.97 fps, shown
+ * through a composition reference — solids with anchors, sizes and in/out points, a solid parented to
+ * a rotating, scaled group, and an ellipse with fill, stroke, a feathered intersect mask and blur.
+ *
  * The visual-preservation reference is `golden/manifest.json`: SHA-256 of the RGBA8 frames the
- * **v4** evaluator rendered for each fixture, captured in a commit made before any v5 change. A
+ * evaluator of the fixture's own era rendered — the **v4** evaluator for v1–v4 (captured before any
+ * v5 change) and the **v5** evaluator for v5 (captured at 23a3527, before any R4 change). A
  * migrated document must reproduce every one of them exactly.
  */
 import { createHash } from 'node:crypto';
@@ -67,8 +72,8 @@ const golden = JSON.parse(readFileSync('tests/fixtures/schema/golden/manifest.js
 };
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
-describe(`schema fixtures for every prior version (v1–v4 → v${String(CURRENT_SCHEMA_VERSION)})`, () => {
-  for (const v of [1, 2, 3, 4]) {
+describe(`schema fixtures for every prior version (v1–v5 → v${String(CURRENT_SCHEMA_VERSION)})`, () => {
+  for (const v of [1, 2, 3, 4, 5]) {
     it(`v${String(v)} opens, migrates to v${String(CURRENT_SCHEMA_VERSION)} and validates`, () => {
       const r = deserializeProject(fixture(v));
       expect(r.ok).toBe(true);
@@ -86,7 +91,7 @@ describe(`schema fixtures for every prior version (v1–v4 → v${String(CURRENT
       expect(serializeProject(again.document)).toBe(serializeProject(once));
     });
 
-    it(`v${String(v)} renders every golden frame of the v4 evaluator, byte for byte`, () => {
+    it(`v${String(v)} renders every golden frame of the evaluator that wrote it, byte for byte`, () => {
       const doc = open(v);
       const expected = golden.sha256OfRenderedRgba8[`v${String(v)}`]!;
       for (const frame of golden.frames) {
@@ -100,6 +105,28 @@ describe(`schema fixtures for every prior version (v1–v4 → v${String(CURRENT
       expect(render(open(v), 0).equals(v3Reference(0))).toBe(true);
     });
   }
+
+  it('v5 → v6 is lossless: the document is identical apart from the version number (R4.3)', () => {
+    const raw = JSON.parse(fixture(5)) as Record<string, unknown>;
+    const migrated = JSON.parse(serializeProject(open(5))) as Record<string, unknown>;
+    expect(migrated['schemaVersion']).toBe(6);
+    expect({ ...migrated, schemaVersion: 5 }).toEqual(raw);
+  });
+
+  it('the v5 fixture exercises what v6 must preserve (precomp at another fps, parenting, masks, effects, anchors)', () => {
+    const doc = open(5);
+    const layers = doc.compositions.flatMap((c) => c.layers);
+    expect(doc.compositions.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(doc.compositions.map((c) => c.settings.fpsNumerator / c.settings.fpsDenominator)).size).toBeGreaterThan(1);
+    expect(layers.some((l) => l.kind === 'composition-ref')).toBe(true);
+    expect(layers.some((l) => l.parentId)).toBe(true);
+    expect(layers.some((l) => (l.masks ?? []).length > 0)).toBe(true);
+    expect(layers.some((l) => (l.effects ?? []).length > 0)).toBe(true);
+    expect(layers.some((l) => l.anchor && (l.anchor.x !== 0 || l.anchor.y !== 0))).toBe(true);
+    // And it really animates between the golden frames.
+    const shas = new Set(Object.values(golden.sha256OfRenderedRgba8['v5']!));
+    expect(shas.size).toBeGreaterThan(2);
+  });
 
   it('animated frames are preserved too (v2 and v3 at frame 15)', () => {
     const reference = v3Reference(15);

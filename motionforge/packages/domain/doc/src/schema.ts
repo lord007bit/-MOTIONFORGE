@@ -44,11 +44,26 @@
  * - `inPoint` / `outPoint` — the frames a layer exists in. Optional; absent means always.
  * - `anchor` — the layer-local point that the transform's position places and that scale and
  *   rotation pivot about. Optional; absent means the origin, which is what every v4 layer did.
+ *
+ * **v6 (R4, ADR-0017).** Four optional fields, all absent from every v5 document, so the v5→v6
+ * migration changes nothing but the version. The version still changes because a v5 reader would
+ * misread v6 data: it would ignore colour animation and a layer's time offset and draw the frame
+ * differently.
+ * - `Composition.typedTracks` — colour and vec2 animation (`DocumentTypedTrack`).
+ * - `Composition.markers` — named frames.
+ * - `Composition.workArea` — the frame range playback loops over and export can use.
+ * - `Layer.startFrame` — the layer's time offset: where its own frame 0 sits in the composition.
  */
 import type { CompositionId, LayerId, ProjectId } from '@mf/core';
 import type { NodeGraph } from './graph-schema.js';
 
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
+
+/**
+ * The longest timeline the document allows, in frames: 24 hours at 100 fps. Bounds a layer's time
+ * offset (v6); the composition commands use the same limit for duration.
+ */
+export const MAX_TIMELINE_FRAMES = 8_640_000;
 export const DOCUMENT_KIND = 'motionforge.project' as const;
 
 export interface Rgba {
@@ -406,6 +421,14 @@ export interface Layer {
    * (0, 0), the layer's origin, which is how every layer behaved before v5.
    */
   readonly anchor?: Vec2;
+  /**
+   * The layer's time offset (v6, R4.4): the composition frame at which the layer's own frame 0
+   * sits. Absent means 0, which is how every layer behaved before v6. A `composition-ref` layer
+   * shows its composition's frame `mapFrame(frame − startFrame)`, so moving the layer in time moves
+   * the precomp's content with it. Any whole number, including negative (content that started
+   * before the composition did).
+   */
+  readonly startFrame?: number;
   /** Present iff `kind === 'shape'`. */
   readonly shape?: ShapeGeometry;
   /** Present iff `kind === 'shape'`. */
@@ -588,6 +611,61 @@ export interface DocumentTrack {
   readonly keys: readonly DocumentKeyframe[];
 }
 
+/**
+ * The timing of a typed segment (v6): a CSS-style cubic Bézier from (0, 0) to (1, 1) through
+ * (x1, y1) and (x2, y2), with x1 and x2 within 0..1 so the curve is a function of time.
+ *
+ * Typed keys store timing, not value handles: a colour or a point has no single "value axis" for a
+ * handle to sit on, so the curve says how fast the key's value travels towards the next one and
+ * the value interpolates component-wise along it. Scalar keys keep their absolute handles.
+ */
+export interface KeyEase {
+  readonly x1: number;
+  readonly y1: number;
+  readonly x2: number;
+  readonly y2: number;
+}
+
+/** One key of a typed track (v6). */
+export interface DocumentTypedKeyframe {
+  /** Integer frame index. */
+  readonly frame: number;
+  /** `[r, g, b, a]` in the project's input space for colour; `[x, y]` for vec2. */
+  readonly value: readonly number[];
+  /** Interpolation of the segment *leaving* this key. */
+  readonly interpolation: 'linear' | 'hold' | 'bezier';
+  /** Timing of that segment. Required for `bezier`, ignored otherwise. */
+  readonly ease?: KeyEase;
+}
+
+/**
+ * A colour or vec2 animation track (v6, R4.3), bound to a stable `(layerId, property)` pair like a
+ * scalar track. The property is a registry path (`solid.color`, `anchor`, `mask.mask-1.size`, …).
+ *
+ * Kept apart from `tracks` rather than mixed into it: every scalar consumer (graph editor, value
+ * handles, key-value editing) stays exactly as it was, and the type of a key is never inferred
+ * from the shape of its value.
+ */
+export interface DocumentTypedTrack {
+  readonly layerId: LayerId;
+  readonly property: string;
+  readonly valueType: 'color' | 'vec2';
+  readonly keys: readonly DocumentTypedKeyframe[];
+}
+
+/** A named frame on a composition's timeline (v6, R4.5). */
+export interface CompositionMarker {
+  readonly id: string;
+  readonly frame: number;
+  readonly name: string;
+}
+
+/** The frames playback loops over and export can use, `[start, end)` (v6, R4.5). */
+export interface WorkArea {
+  readonly start: number;
+  readonly end: number;
+}
+
 export interface Composition {
   readonly id: CompositionId;
   readonly name: string;
@@ -601,6 +679,12 @@ export interface Composition {
    * views of one truth rather than two copies of it.
    */
   readonly tracks: readonly DocumentTrack[];
+  /** Colour and vec2 tracks (v6). Absent means none, the one representation of "none". */
+  readonly typedTracks?: readonly DocumentTypedTrack[];
+  /** Markers, sorted by frame (v6). Absent means none. */
+  readonly markers?: readonly CompositionMarker[];
+  /** The work area (v6). Absent means the whole composition. */
+  readonly workArea?: WorkArea;
 }
 
 /**

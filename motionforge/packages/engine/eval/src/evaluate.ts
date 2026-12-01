@@ -15,11 +15,11 @@ import { placeDepthLayers } from './depth-placement.js';
  * built from that same array. Two evaluations of one frame are byte-identical,
  * and `evaluateFrame` is callable in any order without changing any result.
  */
-import { isLayerActiveAt, type Composition, type EmitterSettings, type Layer, type ProjectDocument, type SimulationSettings } from '@mf/doc';
+import { isLayerActiveAt, type ColorSpaceName, type Composition, type DocumentTypedTrack, type EmitterSettings, type Layer, type ProjectDocument, type SimulationSettings } from '@mf/doc';
 import { buildSnapshot, simulateParticles } from '@mf/sim';
 import { animateCluster } from './kinetic.js';
 import { cachedGlyphOutline, layoutText, loadedFont } from '@mf/text';
-import { animateLayer, effectTrackKey, indexTracks, narrowDocumentTracks, resolveTransform, sampleTrack, type Track } from '@mf/anim';
+import { animateLayer, sampleTypedKeys, typedTrackKey, effectTrackKey, indexTracks, narrowDocumentTracks, resolveTransform, sampleTrack, type Track } from '@mf/anim';
 import {
   COMPOSITION_LIMITS,
   IR_LIMITS,
@@ -706,11 +706,12 @@ function layerFallbackColor(index: number): ReturnType<typeof linearFromSrgb> {
 
 /** Colour authored in the document's input space, decoded to linear. */
 /** Ids of layers with at least one track on a non-transform property (see `animateLayer`). */
-function contentAnimatedLayers(tracks: ReadonlyMap<string, Track>): ReadonlySet<string> {
+function contentAnimatedLayers(tracks: ReadonlyMap<string, Track>, typed: ReadonlyMap<string, DocumentTypedTrack>): ReadonlySet<string> {
   const out = new Set<string>();
   for (const t of tracks.values()) {
     if (!(t.property as string).startsWith('transform.')) out.add(t.layerId);
   }
+  for (const t of typed.values()) out.add(t.layerId as string);
   return out;
 }
 
@@ -798,17 +799,25 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
    * is animated or not. Only layers with such a track are copied; the rest are used as they are.
    * Parents are looked up in the same map, so a parent's animated anchor places its children.
    */
-  const contentAnimated = contentAnimatedLayers(tracks);
+  const typedTracks = new Map<string, DocumentTypedTrack>();
+  for (const t of composition.typedTracks ?? []) typedTracks.set(typedTrackKey(t.layerId as string, t.property), t);
+  const contentAnimated = contentAnimatedLayers(tracks, typedTracks);
+  const inputSpace = (ctx.inputSpace === 'linear' || ctx.inputSpace === 'rec709' ? ctx.inputSpace : 'srgb') as ColorSpaceName;
   const byId = new Map<string, Layer>();
   for (const raw of composition.layers) {
     byId.set(
       raw.id as string,
       contentAnimated.has(raw.id as string)
         ? animateLayer(raw, (path, type) => {
-          if (type !== 'scalar') return null;
-          const track = tracks.get(`${raw.id as string}::${path}`);
-          const v = track ? sampleTrack(track, ctx.frame) : null;
-          return v !== null && Number.isFinite(v) ? v : null;
+          const key = `${raw.id as string}::${path}`;
+          if (type === 'scalar') {
+            const track = tracks.get(key);
+            const v = track ? sampleTrack(track, ctx.frame) : null;
+            return v !== null && Number.isFinite(v) ? v : null;
+          }
+          // A typed track whose declared type disagrees with the registry is ignored, never coerced.
+          const typed = typedTracks.get(key);
+          return typed && typed.valueType === type ? sampleTypedKeys(typed.keys, ctx.frame, type, inputSpace) : null;
         })
         : raw,
     );
@@ -1169,7 +1178,14 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
     // mapping is applied to the frame the *child* evaluates, so a 30 fps nested
     // composition inside a 60 fps parent advances one frame every two parent
     // frames instead of sampling a time the child cannot represent.
-    const nestedFrame = mapFrame(composition, target, ctx.frame);
+    //
+    // The layer's time offset (v6, R4.4) comes first: the precomp's frame 0 sits at the host's
+    // `startFrame`, so moving the layer in time moves its content with it. Before that frame the
+    // precomp has not started and the layer draws nothing (it is not an error, so nothing is
+    // reported as skipped).
+    const localFrame = ctx.frame - (layer.startFrame ?? 0);
+    if (localFrame < 0) return { ok: true, node: null };
+    const nestedFrame = mapFrame(composition, target, localFrame);
     const nested = evaluateComposition(
       target,
       { ...ctx, frame: nestedFrame, stack: [...ctx.stack, targetId] },

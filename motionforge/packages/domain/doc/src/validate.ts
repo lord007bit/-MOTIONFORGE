@@ -7,6 +7,7 @@ import { COMPOSITION_LIMITS } from '@mf/ir';
 import {
   CURRENT_SCHEMA_VERSION,
   DOCUMENT_KIND,
+  MAX_TIMELINE_FRAMES,
   type ProjectDocument,
   type Composition,
   type Layer,
@@ -136,6 +137,10 @@ function validateLayer(raw: unknown, path: string, issues: DomainIssue[]): void 
   const anchor = raw['anchor'];
   if (anchor !== undefined && (!isRecord(anchor) || !isFiniteNumber(anchor['x']) || !isFiniteNumber(anchor['y']))) {
     issues.push({ path: `${path}.anchor`, message: 'anchor must have finite x and y when present' });
+  }
+  const startFrame = raw['startFrame'];
+  if (startFrame !== undefined && (!Number.isInteger(startFrame) || Math.abs(startFrame as number) > MAX_TIMELINE_FRAMES)) {
+    issues.push({ path: `${path}.startFrame`, message: `must be a whole frame within ±${String(MAX_TIMELINE_FRAMES)} when present` });
   }
 
   if (kind === 'image') {
@@ -456,6 +461,110 @@ function validateComposition(raw: unknown, path: string, issues: DomainIssue[]):
     }
     tracks.forEach((track, i) => { validateTrack(track, `${path}.tracks[${String(i)}]`, issues); });
   }
+
+  // v6 (R4): typed tracks, markers, work area. All optional.
+  const typed = raw['typedTracks'];
+  if (typed !== undefined) {
+    if (!Array.isArray(typed)) {
+      issues.push({ path: `${path}.typedTracks`, message: 'typedTracks must be an array when present' });
+    } else {
+      const seen = new Set<string>();
+      typed.forEach((track, i) => {
+        const tp = `${path}.typedTracks[${String(i)}]`;
+        validateTypedTrack(track, tp, issues);
+        if (isRecord(track)) {
+          const key = `${String(track['layerId'])}::${String(track['property'])}`;
+          if (seen.has(key)) issues.push({ path: tp, message: 'a property has at most one typed track' });
+          seen.add(key);
+        }
+      });
+    }
+  }
+  const markers = raw['markers'];
+  if (markers !== undefined) {
+    if (!Array.isArray(markers)) {
+      issues.push({ path: `${path}.markers`, message: 'markers must be an array when present' });
+    } else {
+      const ids = new Set<string>();
+      let previous = -Infinity;
+      markers.forEach((m, i) => {
+        const mp = `${path}.markers[${String(i)}]`;
+        if (!isRecord(m)) { issues.push({ path: mp, message: 'marker must be an object' }); return; }
+        if (!isNonEmptyString(m['id'])) issues.push({ path: `${mp}.id`, message: 'required id' });
+        else if (ids.has(m['id'])) issues.push({ path: `${mp}.id`, message: 'marker ids must be unique' });
+        else ids.add(m['id']);
+        if (typeof m['name'] !== 'string' || m['name'].length > 120) issues.push({ path: `${mp}.name`, message: 'name must be a string of at most 120 characters' });
+        const frame = m['frame'];
+        if (!Number.isInteger(frame) || (frame as number) < 0) issues.push({ path: `${mp}.frame`, message: 'frame must be a non-negative whole frame' });
+        else {
+          if ((frame as number) < previous) issues.push({ path: `${mp}.frame`, message: 'markers must be sorted by frame' });
+          previous = frame as number;
+        }
+      });
+    }
+  }
+  const workArea = raw['workArea'];
+  if (workArea !== undefined) {
+    const duration = isFiniteNumber(s['durationFrames']) ? s['durationFrames'] : Infinity;
+    if (!isRecord(workArea) || !Number.isInteger(workArea['start']) || !Number.isInteger(workArea['end'])) {
+      issues.push({ path: `${path}.workArea`, message: 'workArea must have whole-frame start and end when present' });
+    } else if ((workArea['start'] as number) < 0 || (workArea['end'] as number) <= (workArea['start'] as number) || (workArea['end'] as number) > duration) {
+      issues.push({ path: `${path}.workArea`, message: 'workArea must satisfy 0 ≤ start < end ≤ duration' });
+    }
+  }
+}
+
+/** A colour or vec2 track (v6). */
+function validateTypedTrack(raw: unknown, path: string, issues: DomainIssue[]): void {
+  if (!isRecord(raw)) {
+    issues.push({ path, message: 'typed track must be an object' });
+    return;
+  }
+  if (!isNonEmptyString(raw['layerId'])) issues.push({ path: `${path}.layerId`, message: 'required layerId' });
+  const property = raw['property'];
+  if (!isNonEmptyString(property) || !/^[a-zA-Z]+(\.[A-Za-z0-9_-]+)*$/.test(property)) {
+    issues.push({ path: `${path}.property`, message: 'property must be a path such as solid.color or anchor' });
+  }
+  const valueType = raw['valueType'];
+  if (valueType !== 'color' && valueType !== 'vec2') {
+    issues.push({ path: `${path}.valueType`, message: 'valueType must be color | vec2' });
+    return;
+  }
+  const keys = raw['keys'];
+  if (!Array.isArray(keys) || keys.length === 0) {
+    issues.push({ path: `${path}.keys`, message: 'a non-empty keys array is required' });
+    return;
+  }
+  const size = valueType === 'color' ? 4 : 2;
+  let previous = -Infinity;
+  keys.forEach((key, i) => {
+    const kp = `${path}.keys[${String(i)}]`;
+    if (!isRecord(key)) { issues.push({ path: kp, message: 'key must be an object' }); return; }
+    const frame = key['frame'];
+    if (!Number.isInteger(frame)) issues.push({ path: `${kp}.frame`, message: 'frame must be an integer' });
+    else {
+      if ((frame as number) <= previous) issues.push({ path: `${kp}.frame`, message: `frame ${String(frame)} must be after ${String(previous)}` });
+      previous = frame as number;
+    }
+    const value = key['value'];
+    if (!Array.isArray(value) || value.length !== size || !value.every(isFiniteNumber)) {
+      issues.push({ path: `${kp}.value`, message: `value must be ${String(size)} finite numbers` });
+    } else if (valueType === 'color' && !value.every((c) => c >= 0 && c <= 1)) {
+      issues.push({ path: `${kp}.value`, message: 'colour channels must be within 0..1' });
+    }
+    const interp = key['interpolation'];
+    if (interp !== 'linear' && interp !== 'hold' && interp !== 'bezier') {
+      issues.push({ path: `${kp}.interpolation`, message: 'must be linear | hold | bezier' });
+    }
+    const ease = key['ease'];
+    if (ease !== undefined || interp === 'bezier') {
+      if (!isRecord(ease) || !(['x1', 'y1', 'x2', 'y2'] as const).every((k) => isFiniteNumber(ease[k]))) {
+        issues.push({ path: `${kp}.ease`, message: 'ease needs finite x1, y1, x2, y2 (required for bezier)' });
+      } else if ((ease['x1'] as number) < 0 || (ease['x1'] as number) > 1 || (ease['x2'] as number) < 0 || (ease['x2'] as number) > 1) {
+        issues.push({ path: `${kp}.ease`, message: 'ease x1 and x2 must be within 0..1' });
+      }
+    }
+  });
 }
 
 function validateTrack(raw: unknown, path: string, issues: DomainIssue[]): void {

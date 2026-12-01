@@ -5,7 +5,7 @@
  * the chain in order and re-validates afterwards, so a broken migration is a
  * test failure rather than a corrupt document. Steps registered: v1→v2 (tracks),
  * v2→v3 (colour config), v3→v4 (graph-layer placement, R2), v4→v5 (solid colour and size,
- * R3).
+ * R3), v5→v6 (typed tracks, markers, work area, layer time offset; R4).
  */
 import type { DomainError } from '@mf/core';
 import { CURRENT_SCHEMA_VERSION, type ColorSpaceName } from './schema.js';
@@ -167,6 +167,20 @@ export const MIGRATIONS: readonly Migration[] = Object.freeze([
         return changed ? { ...comp, layers: nextLayers } : comp;
       });
       return migrated;
+    },
+  },
+  {
+    from: 5,
+    to: 6,
+    describe: 'Version only: v6 adds colour/vec2 tracks, markers, a work area and a layer time offset, all absent from v5 projects (schema v6).',
+    migrate(input) {
+      /**
+       * Every v6 addition is optional and its absence means exactly what a v5 project did: no
+       * colour or vec2 animation, no markers, the whole composition as the work area, and every
+       * layer's frame 0 at the composition's frame 0. So nothing is written; the document is
+       * identical apart from `schemaVersion`, which `schema-fixtures.test.ts` asserts.
+       */
+      return { ...input, schemaVersion: 6 };
     },
   },
 ] satisfies readonly Migration[]);
