@@ -155,7 +155,19 @@ Final local run, on the final R5 code:
 | BUG-38 | 2/2 |
 | BUG-39 (CSS) | 2/2 |
 
-**CI:** CI_PLACEHOLDER
+**CI** on the final R5 code (`c6b22fc`, `[ci browser]`), run
+[46723096609](https://github.com/lord007bit/-MOTIONFORGE/actions/runs/46723096609): **green**.
+- Typecheck, unit, layers, build, scorecards and links: passed.
+- E2E suite: 247 passed, 21 skipped, 0 failed. This includes `ux-r5`, `r5-effects`, J3 and J5.
+- GPU suite (SwiftShader), including the reference comparison: passed.
+- Attempt 1 had one GPU-suite timeout. `p5-throughput` stalled inside a single `page.evaluate` for
+  its full 10 minutes, with no assertion failure. It takes 19.5 s on `37acd67`, 22 s locally on
+  the final code (every phase healthy, no per-frame resource growth) and 20.4 s on attempt 2.
+  The fixture uses none of the R5 passes, and the R5 executor changes add no asynchronous waits.
+  The stall is recorded as a CI-runner stall, not an R5 defect. If it recurs, R8's QA stage should
+  give the fixture per-phase timeouts so a stall names its phase.
+- Earlier R5 commits were green in CI: `37acd67` and `c499e58` with the browser job, and
+  `cd66e5d`, `7a3710b` and `86fe8a7` with the base job.
 
 ## Performance (plan §4.2 and R5.6)
 
