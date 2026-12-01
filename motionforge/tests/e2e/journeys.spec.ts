@@ -322,10 +322,113 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
     expect(lefts, 'host frame k shows precomp frame ⌊0.999·k⌋ (frames 0 and 1 identical)').toEqual(expected);
   });
 
-  test.fixme('keyframe colour, scrub and assert pixels per frame, export the PNG sequence as one ZIP [GAP-05 R4, GAP-09 R7]', () => {
-    // Steps: set keys on colour (GAP-05) → scrub and assert pixels per frame → export the PNG sequence
-    // as one ZIP (GAP-09: today N separate downloads) → decode each frame and compare with the preview.
-    // The precomp part of J2 is real since R3.6 (the test above).
+  /**
+   * R4 (GAP-05): colour animation, keyed entirely from the property tree, exports with the values
+   * the preview shows. Red at frame 0 → green at frame 10, interpolated in linear light, so frame 5
+   * is encode(½) = 188 on both red and green (an sRGB-space mix would give 128). Preview and export
+   * are both compared with that golden value at frames 0, 5 and 10, and with each other.
+   */
+  test('key a colour in the property tree, scrub, export: preview and PNGs agree at 3 frames [GAP-05]', async ({ page }) => {
+    test.setTimeout(240_000);
+    await createProject(page);
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByRole('dialog', { name: /^Composition settings — Composition 1$/ });
+    await dialog.getByLabel('Width', { exact: true }).fill('320');
+    await dialog.getByLabel('Height', { exact: true }).fill('180');
+    await dialog.getByLabel('Duration (frames)', { exact: true }).fill('12');
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect(dialog).toBeHidden();
+
+    // A solid that covers the whole frame, pure red.
+    await addFromMenu(page, 'Solid');
+    await layersPanel(page).getByRole('row').first().click();
+    for (const axis of ['X', 'Y'] as const) {
+      const f = page.getByRole('spinbutton', { name: `Size ${axis}`, exact: true });
+      await f.fill('2000');
+      await f.press('Enter');
+    }
+    const hex = page.getByRole('textbox', { name: 'Colour', exact: true });
+    await hex.fill('#ff0000');
+    await hex.press('Enter');
+
+    // Animate › Solid › Colour, from the keyboard: stopwatch at frame 0.
+    const animate = page.locator('section[data-section="animate"]');
+    await animate.locator('button[aria-expanded]').first().click();
+    const tree = page.getByTestId('property-tree');
+    await tree.getByRole('button', { name: 'Solid', exact: true }).click();
+    const stopwatch = tree.getByRole('button', { name: 'Animate Solid Colour', exact: true });
+    await stopwatch.focus();
+    await page.keyboard.press('Enter');
+    await expect(tree.getByRole('button', { name: 'Stop animating Solid Colour', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+    // Frame 10: green, typed into the tree's colour field (an edit of an animated property keys it).
+    const playhead = page.getByRole('slider', { name: 'Playhead position' }).first();
+    const seek = async (frame: number) => {
+      await playhead.focus();
+      await page.keyboard.press('Home');
+      for (let i = 0; i < frame; i += 1) await page.keyboard.press('ArrowRight');
+      await expect(playhead).toHaveAttribute('aria-valuenow', String(frame));
+    };
+    await seek(10);
+    const treeHex = tree.getByRole('textbox', { name: 'Solid Colour', exact: true });
+    await treeHex.fill('#00ff00');
+    await treeHex.press('Enter');
+    await expect(tree.getByRole('button', { name: 'Remove Solid Colour key at frame 10', exact: true })).toBeVisible();
+
+    const doc = (await readDoc(page)) as unknown as { compositions: { typedTracks?: { property: string; valueType: string; keys: { frame: number; value: number[] }[] }[] }[] };
+    const track = doc.compositions[0]!.typedTracks!.find((t) => t.property === 'solid.color')!;
+    expect(track.valueType).toBe('color');
+    expect(track.keys.map((k) => [k.frame, k.value])).toEqual([[0, [1, 0, 0, 1]], [10, [0, 1, 0, 1]]]);
+
+    // Scrub: the preview's centre pixel at frames 0, 5 and 10.
+    const canvas = page.locator('canvas[data-render-status]');
+    const previewAt = async (frame: number): Promise<number[]> => {
+      await seek(frame);
+      await expect(canvas).toHaveAttribute('data-rendered-frame', String(frame), { timeout: 20_000 });
+      await expect(canvas).toHaveAttribute('data-render-status', 'ready', { timeout: 20_000 });
+      return page.evaluate(() => {
+        const c = document.querySelector('canvas[data-render-status]') as HTMLCanvasElement;
+        const scratch = document.createElement('canvas');
+        scratch.width = c.width;
+        scratch.height = c.height;
+        const ctx = scratch.getContext('2d')!;
+        ctx.drawImage(c, 0, 0);
+        const d = ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
+        return [d[0]!, d[1]!, d[2]!];
+      });
+    };
+    const GOLDEN: Record<number, number[]> = { 0: [255, 0, 0], 5: [188, 188, 0], 10: [0, 255, 0] };
+    const near = (a: readonly number[], b: readonly number[]) => a.every((v, i) => Math.abs(v - b[i]!) <= 2);
+    const preview: Record<number, number[]> = {};
+    for (const f of [0, 5, 10]) {
+      preview[f] = await previewAt(f);
+      expect(near(preview[f]!, GOLDEN[f]!), `preview frame ${String(f)}: ${String(preview[f])} vs ${String(GOLDEN[f])}`).toBe(true);
+    }
+
+    // Export the sequence and decode the same frames.
+    await page.getByRole('button', { name: 'Export media' }).click();
+    await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
+    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    const queue = page.getByTestId('export-queue');
+    await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
+    const downloads: Download[] = [];
+    page.on('download', (d) => { downloads.push(d); });
+    await queue.getByRole('button', { name: 'Save 12 files' }).click();
+    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(12);
+    const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
+    files.sort((a, b) => a.name.localeCompare(b.name));
+    for (const f of [0, 5, 10]) {
+      const png = decodePng(files[f]!.bytes);
+      const i = (Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4;
+      const exported = [png.pixels[i]!, png.pixels[i + 1]!, png.pixels[i + 2]!];
+      expect(near(exported, GOLDEN[f]!), `export frame ${String(f)} (${files[f]!.name}): ${String(exported)} vs ${String(GOLDEN[f])}`).toBe(true);
+      expect(near(exported, preview[f]!), `export frame ${String(f)} matches the preview`).toBe(true);
+    }
+  });
+
+  test.fixme('export the PNG sequence as one ZIP [GAP-09 R7]', () => {
+    // Steps: export the PNG sequence as one ZIP (GAP-09: today N separate downloads) → decode each
+    // frame and compare with the preview. Colour keys (GAP-05) are real since R4 (the test above).
   });
 });
 

@@ -448,7 +448,7 @@ Each stage ends with a **completion checkpoint**:
 
 ### R4 — Timeline and animation renovation
 
-> **Status (2026-11-30): in progress.** R4.1 done (property registry; BUG-26, BUG-27). R4.3 done (schema v6: typed colour/vec2 tracks, layer time offset, markers, work area — ADR-0017; v5 fixture migrates losslessly).
+> **Status (2026-11-30): in progress.** R4.1 done (property registry; BUG-26, BUG-27). R4.3 done (schema v6: typed colour/vec2 tracks, layer time offset, markers, work area — ADR-0017; v5 fixture migrates losslessly). R4.2 done (property tree in the Inspector: every registry property animatable and keyable, coverage report `docs/renovation/R4_PROPERTY_COVERAGE.md` — 91/91; edits of animated properties key them from every panel).
 
 **Objective.** A complete, professional timeline and an animation system that covers the properties users expect to animate.
 

@@ -283,7 +283,7 @@ function validateLayer(raw: unknown, path: string, issues: DomainIssue[]): void 
  * accident that would make shaping take seconds per frame. The bound is here so the
  * failure is a validation message the author can act on rather than a frozen tab.
  */
-const TEXT_LIMITS = {
+export const TEXT_LIMITS = {
   maxLength: 10_000,
   maxFontSize: 4096,
   minFontSize: 0.5,

@@ -35,7 +35,7 @@
  * (plan S-22); graph parameters in R5 (GAP-05, graph part). Both still animate through
  * `isAnimatableProperty`/`sampleTrack`; they are simply not listed by `propertiesOf` yet.
  */
-import type { EffectType, Layer, Mask, Rgba, ShapeGeometry } from '@mf/doc';
+import { MAX_SOLID_SIZE, TEXT_LIMITS, type EffectType, type Layer, type Mask, type Rgba, type ShapeGeometry } from '@mf/doc';
 
 export type PropertyType = 'scalar' | 'color' | 'vec2';
 export type PropertyValue = number | readonly number[];
@@ -265,6 +265,7 @@ const SOLID_SIZE: PropertySpec = {
   groupId: 'content',
   unit: 'px',
   min: 1,
+  max: MAX_SOLID_SIZE,
   step: 1,
   defaultValue: [100, 100],
   read: (layer) => (layer.solid ? [layer.solid.width, layer.solid.height] : null),
@@ -348,7 +349,8 @@ const TEXT_SIZE: PropertySpec = {
   group: 'Text',
   groupId: 'content',
   unit: 'px',
-  min: 1,
+  min: TEXT_LIMITS.minFontSize,
+  max: TEXT_LIMITS.maxFontSize,
   step: 1,
   defaultValue: 48,
   read: (layer) => (layer.text ? layer.text.fontSize : null),

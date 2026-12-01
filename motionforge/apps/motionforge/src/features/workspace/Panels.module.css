@@ -876,3 +876,55 @@
 .extras { display: flex; flex-direction: column; gap: var(--mf-space-2); margin-block: var(--mf-space-2); padding: 0 var(--mf-space-3); /* aligned with the .kv rows above */ }
 .extras > .smallButton { align-self: flex-start; margin-top: 0; }
 .sectionTitle > .smallButton { float: right; margin-top: -3px; text-transform: none; letter-spacing: normal; }
+
+/*
+ * Property tree (R4.2). One row per registry property: stopwatch, key navigation, editor. The
+ * columns are fixed so the editors form one edge down the tree, as the transform fields do.
+ */
+.propertyTree { display: flex; flex-direction: column; gap: 4px; }
+.propertyTreeFilter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--mf-font-size-xs);
+  color: var(--mf-text-secondary);
+}
+.propertyGroup { border-top: 1px solid var(--mf-border-subtle); padding-top: 2px; }
+.propertyGroupToggle {
+  width: 100%;
+  padding: 3px 2px;
+  background: transparent;
+  border: 0;
+  color: var(--mf-text-primary);
+  font-size: var(--mf-font-size-xs);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.propertyGroupToggle:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+.propertyGroupMeta { font-weight: 400; color: var(--mf-text-tertiary); }
+.propertyRow {
+  display: grid;
+  grid-template-columns: 20px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  padding: 1px 0 1px 8px;
+}
+.stopwatch, .keyNav {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 3px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  color: var(--mf-text-secondary);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+.stopwatch:hover:not(:disabled), .keyNav:hover:not(:disabled) { background: var(--mf-surface-3); color: var(--mf-text-primary); }
+.stopwatch:focus-visible, .keyNav:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
+.stopwatch[aria-pressed='true'], .keyNav[aria-pressed='true'] { color: var(--mf-accent); }
+.stopwatch:disabled, .keyNav:disabled { color: var(--mf-text-disabled); cursor: not-allowed; }
+.propertyNav { display: inline-flex; gap: 1px; }
+.propertyEditor { min-width: 0; }
