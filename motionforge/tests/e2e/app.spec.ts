@@ -243,9 +243,9 @@ test.describe('shell interaction', () => {
     await newProject(page);
     const ruler = page.getByRole('slider', { name: 'Playhead position' });
 
-    await page.getByRole('button', { name: 'Play' }).click();
+    await page.getByRole('button', { name: 'Play', exact: true }).click();
     await page.waitForTimeout(400);
-    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
     const advanced = Number(await ruler.getAttribute('aria-valuenow'));
     expect(advanced).toBeGreaterThan(0);
   });

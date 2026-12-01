@@ -18,6 +18,8 @@ export type AppCommandId =
   | 'view.toggleGraph'
   | 'view.resetLayout'
   | 'help.shortcuts'
+  /** R4 UX track: search and run commands; also shows the full keyboard map. */
+  | 'help.commandPalette'
   | 'help.about'
   | 'edit.undo'
   | 'edit.redo'
@@ -79,6 +81,7 @@ export const APP_COMMANDS: readonly AppCommand[] = Object.freeze([
   { id: 'graph.createForLayer', label: 'Add node graph to layer', group: 'Edit', enabled: (c) => c.hasProject, hidden: true },
   { id: 'graph.detachFromLayer', label: 'Remove node graph from layer', group: 'Edit', enabled: (c) => c.hasProject, hidden: true },
   { id: 'theme.toggle', label: 'Toggle theme', chord: 'Mod+Shift+L', group: 'View' },
+  { id: 'help.commandPalette', label: 'Command palette', chord: 'F1', group: 'Help', description: 'Search commands and the keyboard map' },
   { id: 'help.shortcuts', label: 'Keyboard shortcuts', chord: 'Shift+?', group: 'Help' },
   { id: 'help.about', label: 'About MOTIONFORGE', group: 'Help' },
 ]);
@@ -134,4 +137,37 @@ export const LAYER_PANEL_SHORTCUTS: readonly { readonly label: string; readonly 
   { label: 'Select all layers', chords: ['Mod+A'] },
   { label: 'Extend the selection', chords: ['Shift+↓', 'Shift+↑'] },
   { label: 'Layer actions menu', chords: ['Shift+F10'] },
+];
+
+/**
+ * Timeline keys (R4.4–R4.6), shown in the shortcuts dialog. Each is the keyboard equivalent of a
+ * timeline drag, or a transport action; they act while the timeline (or the named item) has focus.
+ */
+export const TIMELINE_SHORTCUTS: readonly { readonly label: string; readonly chords: readonly string[] }[] = [
+  { label: 'Nudge selected keys / focused layer bar, marker or work area', chords: ['Alt+←', 'Alt+→'] },
+  { label: 'Select all keys', chords: ['Mod+A'] },
+  { label: 'Ease selected keys in and out (more presets in the graph editor)', chords: ['F9'] },
+  { label: 'Copy / paste keys at the playhead', chords: ['Mod+C', 'Mod+V'] },
+  { label: 'Trim focused layer bar in / out to the playhead', chords: ['Alt+[', 'Alt+]'] },
+  { label: 'Slip a focused precomp bar’s content', chords: ['Mod+Alt+←', 'Mod+Alt+→'] },
+  { label: 'Work area start / end at the playhead', chords: ['B', 'N'] },
+  { label: 'Add a marker at the playhead', chords: ['M'] },
+  { label: 'Previous / next marker', chords: ['J', 'K'] },
+  { label: 'Loop playback', chords: ['L'] },
+  { label: 'Rename the focused marker', chords: ['F2'] },
+];
+
+/** Keys handled by the graph editor while it has focus (R4.7). */
+export const GRAPH_SHORTCUTS: readonly { readonly label: string; readonly chords: readonly string[] }[] = [
+  { label: 'Frame the selected keys (every key when none is selected)', chords: ['F'] },
+  { label: 'Ease selected keys in and out', chords: ['F9'] },
+  { label: 'Delete selected keys', chords: ['Delete'] },
+  { label: 'Zoom the time axis', chords: ['Mod+Wheel'] },
+];
+
+/** Every panel's keyboard map, in display order: shown by the shortcuts dialog and the command palette. */
+export const PANEL_SHORTCUTS: readonly { readonly panel: string; readonly shortcuts: typeof LAYER_PANEL_SHORTCUTS }[] = [
+  { panel: 'Layers panel', shortcuts: LAYER_PANEL_SHORTCUTS },
+  { panel: 'Timeline', shortcuts: TIMELINE_SHORTCUTS },
+  { panel: 'Graph editor', shortcuts: GRAPH_SHORTCUTS },
 ];

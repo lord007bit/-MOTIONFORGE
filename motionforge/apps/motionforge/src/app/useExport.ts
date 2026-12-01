@@ -27,6 +27,7 @@
  * It does not retry in a loop and it does not offer a format that would fail on click — the OQ-5
  * decision, enforced in the UI rather than in a document.
  */
+import { workAreaExportRange } from '../commands/transportCommands.js';
 import { createExportArtifactStore } from './export-artifacts.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -66,6 +67,11 @@ export interface ExportRequest {
    * what every request meant before compositions could be chosen.
    */
   readonly compositionId?: string;
+  /**
+   * Which frames (R4.5): the whole composition (default) or its work area. A composition without a
+   * work area exports whole either way.
+   */
+  readonly range?: 'composition' | 'workArea';
 }
 
 export interface ExportController {
@@ -243,12 +249,13 @@ export function useExport(options: UseExportOptions): ExportController {
        * fails rather than silently shipping a silent file labelled "+ audio". Returning an empty
        * bed here would be the dishonest middle ground.
        */
-      resolveAudio: async (_settings, source) => {
+      resolveAudio: async (settings, source) => {
         const { project: current, audioSources: readSources } = liveRef.current;
         if (!current) throw new Error('no project is open, so there is no audio to mix');
         const clips = (current.audio?.clips ?? []).map((clip) => ({
           assetId: clip.assetId,
-          startFrame: clip.startFrame,
+          // The bed starts at the export's first frame (R4.5: a work area need not start at 0).
+          startFrame: clip.startFrame - settings.startFrame,
           gain: clip.gain,
           muted: clip.muted,
         }));
@@ -366,8 +373,9 @@ export function useExport(options: UseExportOptions): ExportController {
         format: request.kind === 'video' ? 'webm' : 'png',
         compositionId: composition.id as string,
         scale: request.scale,
-        startFrame: 0,
-        frameCount: composition.settings.durationFrames,
+        ...(request.range === 'workArea'
+          ? workAreaExportRange(composition)
+          : { startFrame: 0, frameCount: composition.settings.durationFrames }),
         ...(request.kind === 'video' && request.videoCodec ? { videoCodec: request.videoCodec as 'vp8' | 'vp9' | 'av1' } : {}),
         /**
          * `'opus'` when the operator asked for a soundtrack, `null` when they did not.

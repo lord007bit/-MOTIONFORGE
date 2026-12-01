@@ -6,6 +6,8 @@ import { DEFAULT_AUDIO_ANALYSIS, type ProjectDocument } from '@mf/doc';
 import * as layerCommands from './commands/layerCommands.js';
 import { keyAnimatedChanges, layerAtFrame, propertyCommands, propertyGroups, propertyIsAnimated, propertyValueAt } from './commands/propertyCommands.js';
 import { PropertyTree } from './features/workspace/PropertyTree.js';
+import { LayerTimingFields } from './features/workspace/LayerTimingFields.js';
+import * as layerTimeCommands from './commands/layerTimeCommands.js';
 import * as parentCommands from './commands/parentCommands.js';
 import * as compositionCommands from './commands/compositionCommands.js';
 import { CompositionBar, CompositionSettingsDialog } from './features/workspace/CompositionBar.js';
@@ -32,7 +34,7 @@ import { useWorkspaceLayout, LEFT_MIN, RIGHT_MIN, BOTTOM_MIN, GRAPH_MIN, GRAPH_M
 import { Stage4Panel } from './features/workspace/Stage4Panel.js';
 import { Scene3DPanel } from './features/workspace/Scene3DPanel.js';
 import { stage4Commands } from './commands/stage4Commands.js';
-import { useCoordination, useDispatch } from './app/coordination/store.js';
+import { useCoordination, useCoordinationStore, useDispatch } from './app/coordination/store.js';
 import { createAudioPlayback } from './platform/audio-playback.js';
 import { activeLayerId, selectedLayerIds as selectedLayerIdsSelector } from './app/coordination/selectors.js';
 import { propertiesOf, type AnimatableProperty } from '@mf/anim';
@@ -44,7 +46,7 @@ import { attachGraph, canHostGraph, detachGraph, findLayer, graphForLayer, repla
 import { Viewport } from './features/workspace/Viewport.js';
 import { Viewport3D } from './features/viewport3d/Viewport3D.js';
 import { StatusBar } from './features/workspace/StatusBar.js';
-import { RenameDialog, ShortcutsDialog, AboutDialog } from './features/workspace/Dialogs.js';
+import { RenameDialog, ShortcutsDialog, AboutDialog, CommandPalette } from './features/workspace/Dialogs.js';
 import { useShortcuts } from './commands/useShortcuts.js';
 import type { AppCommandId } from './commands/registry.js';
 import { useDocumentHistory } from './commands/useDocumentHistory.js';
@@ -213,7 +215,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
    */
   const workspaceLayout = useWorkspaceLayout();
   const layout = workspaceLayout.layout;
-  const [dialog, setDialog] = useState<'open' | 'rename' | 'shortcuts' | 'about' | 'composition-settings' | null>(null);
+  const [dialog, setDialog] = useState<'open' | 'rename' | 'shortcuts' | 'about' | 'composition-settings' | 'palette' | null>(null);
   // Selection is owned by the coordination layer (ADR-0001, E-a). The workspace
   // reads the derived active layer; it never keeps a copy. Two authorities is
   // exactly what made the timeline and the Inspector disagree before this change.
@@ -354,6 +356,9 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         break;
       case 'help.shortcuts':
         setDialog('shortcuts');
+        break;
+      case 'help.commandPalette':
+        setDialog('palette');
         break;
       case 'help.about':
         setDialog('about');
@@ -510,11 +515,20 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
   );
 
   /** Key the selected layer's X and Y at the playhead, as one undo entry. */
+  // The playhead is read at call time, so this callback (a graph editor prop) does not change on
+  // every playhead step and the memoised graph editor stays put while scrubbing.
+  const coordinationStore = useCoordinationStore();
+  const runHistory = history.run;
   const keySelectedPosition = useCallback(() => {
     if (!document || !composition || !selectedLayerId) return;
-    const edit = layerCommands.keyPosition(document, composition.id, selectedLayerId, playheadFrame);
-    if (edit) history.run(edit.label, edit.doc);
-  }, [document, composition, selectedLayerId, playheadFrame, history]);
+    const edit = layerCommands.keyPosition(document, composition.id, selectedLayerId, coordinationStore.getState().playhead);
+    if (edit) runHistory(edit.label, edit.doc);
+  }, [document, composition, selectedLayerId, coordinationStore, runHistory]);
+  const graphCommand = useCallback((label: string, fn: (doc: ProjectDocument) => ProjectDocument) => {
+    if (document) runHistory(label, fn(document));
+  }, [document, runHistory]);
+  const notify = store.notify;
+  const notifyWarning = useCallback((message: string) => { notify('warning', message); }, [notify]);
 
   /** The composition new layers go into: the active one, read fresh at call time. */
   const targetComposition = useCallback(
@@ -1254,6 +1268,33 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
           />
         ),
       });
+      // R4.4: exact in / out / precomp start — the numeric twin of the timeline bar's drags.
+      const runTime = (fn: (d: ProjectDocument) => layerTimeCommands.TimeEdit): void => {
+        const current = boot.session.current();
+        if (!current) return;
+        const r = fn(current);
+        if (r && 'refused' in r) store.notify('warning', r.refused);
+        else runEdit(r);
+      };
+      const span = layerTimeCommands.layerSpan(composition, selectedLayer);
+      out.push({
+        id: 'timing',
+        title: 'Timing',
+        meta: `${String(span.start)}–${String(span.end - 1)}`,
+        defaultOpen: false,
+        content: (
+          <LayerTimingFields
+            start={span.start}
+            end={span.end}
+            playhead={playheadFrame}
+            isPrecomp={selectedLayer.kind === 'composition-ref'}
+            startFrame={selectedLayer.startFrame ?? 0}
+            disabledReason={selectedLayer.locked ? 'The layer is locked. Unlock it to change its timing.' : null}
+            onTrim={(edge, f) => { runTime((d) => layerTimeCommands.layerTimeCommands.trimLayer(d, compId, layerId, edge, f)); }}
+            onSetStartFrame={(f) => { runTime((d) => layerTimeCommands.layerTimeCommands.setStartFrame(d, compId, layerId, f)); }}
+          />
+        ),
+      });
     }
 
     if (available.shape) {
@@ -1631,6 +1672,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                     frames: c.settings.durationFrames,
                     fpsNumerator: c.settings.fpsNumerator,
                     fpsDenominator: c.settings.fpsDenominator,
+                    ...(c.workArea ? { workArea: c.workArea } : {}),
                   }))}
                   activeCompositionId={(composition?.id as string | undefined) ?? null}
                   onEnqueue={(request) => { exporter.enqueue(request); }}
@@ -1936,11 +1978,10 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                 {showGraph && !selectedGraph && (
                   <GraphEditor
                     composition={composition}
-                    onCommand={(label, fn) => {
-                      if (document) history.run(label, fn(document));
-                    }}
+                    onCommand={graphCommand}
                     onKeyPosition={keySelectedPosition}
-                    onNotice={(message) => { store.notify('warning', message); }}
+                    onNotice={notifyWarning}
+                    document={document}
                   />
                 )}
               </div>
@@ -2021,6 +2062,12 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         onConfirm={(name) => { store.renameProject(name); setDialog(null); }}
       />
       <ShortcutsDialog open={dialog === 'shortcuts'} onClose={() => { setDialog(null); }} />
+      <CommandPalette
+        open={dialog === 'palette'}
+        onClose={() => { setDialog((d) => (d === 'palette' ? null : d)); }}
+        onRun={runCommand}
+        context={{ hasProject: document !== null, dirty }}
+      />
       <AboutDialog open={dialog === 'about'} onClose={() => { setDialog(null); }} version="0.1.0-stage1" />
 
     </div>

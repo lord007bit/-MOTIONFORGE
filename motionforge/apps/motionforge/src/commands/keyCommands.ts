@@ -12,7 +12,7 @@
  * the user is preserving.
  */
 import type { Composition, DocumentKeyframe, DocumentTypedKeyframe, ProjectDocument } from '@mf/doc';
-import { propertiesOf, propertySpec } from '@mf/anim';
+import { easingPreset, presetHandles, propertiesOf, propertySpec } from '@mf/anim';
 import { animCommands, keyCollisionMessage } from './animCommands.js';
 import { typedTrackCommands } from './typedTrackCommands.js';
 import { compositionById, type LabelledEdit } from './layerCommands.js';
@@ -140,6 +140,67 @@ export const keyCommands = {
     if (next === doc) return null;
     const n = moved.length;
     return { label: `Move ${plural(n)}`, doc: next, keys: moved };
+  },
+
+  /**
+   * Apply an easing preset (R4.7) to the segments of the referenced keys, across tracks, as one
+   * edit. A segment is eased when its first key is referenced; a referenced key that is the last of
+   * its track eases the segment arriving at it (so "select the end key, ease in" works). Scalar keys
+   * get absolute handles from the preset, typed keys its curve as `ease`. Linear and Hold set the
+   * interpolation and drop the handles they no longer use.
+   */
+  applyEasing(doc: ProjectDocument, compositionId: string, refs: readonly KeyRef[], presetId: string): KeyEdit {
+    const comp = compositionById(doc, compositionId);
+    const preset = easingPreset(presetId);
+    if (!comp || !preset) return null;
+    const groups = byTrack(comp, refs);
+    if (groups.size === 0) return null;
+    for (const g of groups.values()) {
+      if (comp.layers.find((l) => l.id === g.layerId)?.locked) return { refused: 'Easing not applied: a layer in the selection is locked.' };
+    }
+    let next = doc;
+    let segments = 0;
+    for (const g of groups.values()) {
+      const all = [...framesOf(comp, g.layerId, g.property)!].sort((a, b) => a - b);
+      // A set: when the last key and the one before it are both chosen, the segment between them
+      // is added twice and eased once.
+      const starts = new Set<number>();
+      for (const f of g.frames) {
+        const i = all.indexOf(f);
+        if (i < all.length - 1) starts.add(f);
+        else if (i > 0) starts.add(all[i - 1]!);
+      }
+      for (const from of starts) {
+        const to = all[all.indexOf(from) + 1]!;
+        if (isTyped(comp, g.layerId, g.property)) {
+          const track = comp.typedTracks!.find((t) => t.layerId === g.layerId && t.property === g.property)!;
+          const a = track.keys.find((k) => k.frame === from)!;
+          const { ease: _e, ...plain } = a;
+          const key: DocumentTypedKeyframe = preset.curve
+            ? { ...plain, interpolation: 'bezier', ease: { ...preset.curve } }
+            : { ...plain, interpolation: preset.interpolation };
+          next = typedTrackCommands.setKey(next, g.layerId, g.property, key);
+        } else {
+          const track = comp.tracks.find((t) => t.layerId === g.layerId && t.property === g.property)!;
+          const a = track.keys.find((k) => k.frame === from)!;
+          const b = track.keys.find((k) => k.frame === to)!;
+          const { outHandle: _o, ...aPlain } = a;
+          const { inHandle: _i, ...bPlain } = b;
+          if (preset.curve) {
+            const h = presetHandles(a, b, preset.curve);
+            next = animCommands.setKey(next, g.layerId, g.property, { ...aPlain, interpolation: 'bezier', outHandle: h.outHandle } as DocumentKeyframe);
+            next = animCommands.setKey(next, g.layerId, g.property, { ...bPlain, inHandle: h.inHandle } as DocumentKeyframe);
+          } else {
+            next = animCommands.setKey(next, g.layerId, g.property, { ...aPlain, interpolation: preset.interpolation } as DocumentKeyframe);
+            next = animCommands.setKey(next, g.layerId, g.property, bPlain as DocumentKeyframe);
+          }
+        }
+        segments += 1;
+      }
+    }
+    if (next === doc) return null;
+    const kept = [...groups.values()].flatMap((g) => g.frames.map((frame) => ({ layerId: g.layerId, property: g.property, frame })));
+    return { label: `${preset.label}: ${String(segments)} segment${segments === 1 ? '' : 's'}`, doc: next, keys: kept };
   },
 
   /** Delete every referenced key, as one edit. */

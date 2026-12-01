@@ -11,6 +11,7 @@
  * - save → reload keeps the clip, the analysis settings and the binding.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { waitForPresented } from '../support/preview-presented.js';
 
 const GPU_ARGS = [
   '--enable-unsafe-webgpu',
@@ -150,6 +151,8 @@ async function inkAtFrame(page: Page, frame: number): Promise<number> {
     String(frame),
     { timeout: 20_000 },
   );
+  // The attribute means "drawn"; the canvas shows it a compositor frame later.
+  await waitForPresented(page, async () => String(await litPixels(page)));
   return litPixels(page);
 }
 

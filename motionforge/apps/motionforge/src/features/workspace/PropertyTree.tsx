@@ -164,7 +164,10 @@ function PropertyEditor({ name, row, inputSpace, disabled, onSetValue }: {
   if (spec.type === 'scalar' && typeof value === 'number') {
     return (
       <NumberField
-        label={name}
+        // The row sits under its group heading, so the visible label drops the group ("Position X"
+        // under "Transform") and fits the Inspector's width; the input keeps the full name.
+        label={spec.label}
+        ariaLabel={name}
         value={value}
         disabled={disabled}
         testId={`property-value-${spec.path}`}
@@ -180,7 +183,8 @@ function PropertyEditor({ name, row, inputSpace, disabled, onSetValue }: {
   if (spec.type === 'vec2' && Array.isArray(value)) {
     return (
       <Vec2Field
-        label={name}
+        label={spec.label}
+        ariaLabel={name}
         x={value[0] ?? 0}
         y={value[1] ?? 0}
         disabled={disabled}

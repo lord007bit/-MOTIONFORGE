@@ -37,6 +37,12 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, ty
 
 export interface NumberFieldProps {
   readonly label: string;
+  /**
+   * Accessible name of the input, when the visible label leans on its context (a property tree
+   * shows "Position X" under a "Transform" heading; the input is named "Transform Position X").
+   * Default: `label`.
+   */
+  readonly ariaLabel?: string;
   readonly value: number;
   readonly onCommit: (value: number) => void;
   /** Lower bound. Values are clamped on commit, not while typing. */
@@ -91,6 +97,7 @@ const tidy = (v: number, precision: number): number => Number.parseFloat(v.toFix
 
 export function NumberField({
   label,
+  ariaLabel,
   value,
   onCommit,
   min = Number.NEGATIVE_INFINITY,
@@ -263,7 +270,7 @@ export function NumberField({
           aria-valuenow={Number.isFinite(value) ? value : undefined}
           aria-valuemin={Number.isFinite(min) ? min : undefined}
           aria-valuemax={Number.isFinite(max) ? max : undefined}
-          aria-label={label}
+          aria-label={ariaLabel ?? label}
           disabled={disabled}
           value={display}
           data-testid={testId}

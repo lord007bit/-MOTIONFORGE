@@ -143,7 +143,7 @@ test('a marquee selects keys across tracks; Ctrl+A selects every key; both then 
 
   // A click on an empty lane clears the key selection.
   await page.mouse.click(start.x, start.y);
-  await expect(timeline.locator('[data-selected="true"]')).toHaveCount(0);
+  await expect(timeline.locator('[data-key-id][data-selected="true"]')).toHaveCount(0);
 
   // Ctrl+A in the timeline selects every key (not every layer); Delete removes them; one undo.
   await page.keyboard.press('Control+a');

@@ -169,3 +169,11 @@ describe('NumberField — display formatting', () => {
     expect((screen.getByTestId('px') as HTMLInputElement).value).toBe('2.05');
   });
 });
+
+describe('NumberField ariaLabel (R4)', () => {
+  it('names the input by ariaLabel while the visible label stays short', () => {
+    render(<NumberField label="Position X" ariaLabel="Transform Position X" value={1} onCommit={() => {}} />);
+    expect(screen.getByRole('spinbutton', { name: 'Transform Position X' })).toBeTruthy();
+    expect(screen.getByText('Position X').className).toContain('mf-number-label');
+  });
+});

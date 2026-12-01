@@ -18,6 +18,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { decodePng } from './png-decode.js';
+import { waitForPresented } from '../support/preview-presented.js';
 
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'];
 test.use({ launchOptions: { args: GPU_ARGS }, viewport: { width: 1600, height: 1000 } });
@@ -386,7 +387,7 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
       await seek(frame);
       await expect(canvas).toHaveAttribute('data-rendered-frame', String(frame), { timeout: 20_000 });
       await expect(canvas).toHaveAttribute('data-render-status', 'ready', { timeout: 20_000 });
-      return page.evaluate(() => {
+      const centre = () => page.evaluate(() => {
         const c = document.querySelector('canvas[data-render-status]') as HTMLCanvasElement;
         const scratch = document.createElement('canvas');
         scratch.width = c.width;
@@ -396,6 +397,9 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
         const d = ctx.getImageData(Math.floor(c.width / 2), Math.floor(c.height / 2), 1, 1).data;
         return [d[0]!, d[1]!, d[2]!];
       });
+      // The attribute means "drawn"; the canvas shows it a compositor frame later.
+      await waitForPresented(page, async () => String(await centre()));
+      return centre();
     };
     const GOLDEN: Record<number, number[]> = { 0: [255, 0, 0], 5: [188, 188, 0], 10: [0, 255, 0] };
     const near = (a: readonly number[], b: readonly number[]) => a.every((v, i) => Math.abs(v - b[i]!) <= 2);
@@ -677,7 +681,85 @@ test.describe('J8 · long timeline: zoom, scroll, edit the last frame, work-area
     await expect.poll(lastVisible).toBeGreaterThan(narrow);
   });
 
-  test.fixme('a work area on a long composition exports only its frames [GAP-04 R4, R7]', () => {
-    // Steps: set a work area (GAP-04) → export only the work area (R7) and assert the frame count.
+  /**
+   * R4.5 (GAP-04): set a work area with the keyboard, export it, and get exactly its frames, named by
+   * composition frame, with the content of those frames. The solid's colour runs red (0) → green (20)
+   * in linear light, so frame 10 is the J2 golden (188, 188, 0) and frame 14 is visibly different.
+   */
+  test('a work area exports only its frames, named by composition frame [GAP-04 R4.5]', async ({ page }) => {
+    test.setTimeout(240_000);
+    await createProject(page);
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByRole('dialog', { name: /^Composition settings — Composition 1$/ });
+    await dialog.getByLabel('Width', { exact: true }).fill('320');
+    await dialog.getByLabel('Height', { exact: true }).fill('180');
+    await dialog.getByLabel('Duration (frames)', { exact: true }).fill('24');
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect(dialog).toBeHidden();
+
+    await addFromMenu(page, 'Solid');
+    await layersPanel(page).getByRole('row').first().click();
+    for (const axis of ['X', 'Y'] as const) {
+      const f = page.getByRole('spinbutton', { name: `Size ${axis}`, exact: true });
+      await f.fill('2000');
+      await f.press('Enter');
+    }
+    const hex = page.getByRole('textbox', { name: 'Colour', exact: true });
+    await hex.fill('#ff0000');
+    await hex.press('Enter');
+    const animate = page.locator('section[data-section="animate"]');
+    await animate.locator('button[aria-expanded]').first().click();
+    const tree = page.getByTestId('property-tree');
+    await tree.getByRole('button', { name: 'Solid', exact: true }).click();
+    await tree.getByRole('button', { name: 'Animate Solid Colour', exact: true }).click();
+
+    const playhead = page.getByRole('slider', { name: 'Playhead position' }).first();
+    const seek = async (frame: number) => {
+      await playhead.focus();
+      await page.keyboard.press('Home');
+      for (let i = 0; i < frame; i += 1) await page.keyboard.press('ArrowRight');
+      await expect(playhead).toHaveAttribute('aria-valuenow', String(frame));
+    };
+    await seek(20);
+    const treeHex = tree.getByRole('textbox', { name: 'Solid Colour', exact: true });
+    await treeHex.fill('#00ff00');
+    await treeHex.press('Enter');
+
+    // Work area 10–14 from the keyboard: B at 10, N at 14 (the timeline panel, not the ruler, has focus).
+    await seek(10);
+    await page.getByTestId('timeline').focus();
+    await page.keyboard.press('b');
+    await seek(14);
+    await page.getByTestId('timeline').focus();
+    await page.keyboard.press('n');
+    await expect(page.getByRole('button', { name: 'Work area, frames 10 to 14' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Export media' }).click();
+    const range = page.getByRole('combobox', { name: 'Export frames' });
+    await expect(range, 'with a work area set, export defaults to it').toHaveValue('workArea');
+    await expect(range.locator('option:checked')).toHaveText('Work area (10–14, 5 frames)');
+    await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
+    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    const queue = page.getByTestId('export-queue');
+    await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
+    const downloads: Download[] = [];
+    page.on('download', (d) => { downloads.push(d); });
+    await queue.getByRole('button', { name: 'Save 5 files' }).click();
+    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(5);
+    await page.waitForTimeout(500);
+    expect(downloads, 'exactly the work area’s frames, no more').toHaveLength(5);
+    const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
+    files.sort((a, b) => a.name.localeCompare(b.name));
+    expect(files.map((f) => /-(\d{4})\.png$/.exec(f.name)?.[1])).toEqual(['0010', '0011', '0012', '0013', '0014']);
+
+    const centre = (bytes: Uint8Array): number[] => {
+      const png = decodePng(bytes);
+      const i = (Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4;
+      return [png.pixels[i]!, png.pixels[i + 1]!, png.pixels[i + 2]!];
+    };
+    const first = centre(files[0]!.bytes);
+    expect(first.every((v, i) => Math.abs(v - [188, 188, 0][i]!) <= 2), `file 0010 is composition frame 10: ${String(first)}`).toBe(true);
+    const last = centre(files[4]!.bytes);
+    expect(last[1]! - last[0]!, `file 0014 is later in the fade (greener): ${String(last)}`).toBeGreaterThan(40);
   });
 });

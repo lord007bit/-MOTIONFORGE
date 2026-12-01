@@ -39,7 +39,7 @@ export interface ExportPanelProps {
   readonly compositions: readonly ExportCompositionOption[];
   /** The composition being edited: the default choice, and the choice again whenever it changes. */
   readonly activeCompositionId: string | null;
-  readonly onEnqueue: (request: { kind: ExportKind; videoCodec?: ExportVideoCodec; withAudio: boolean; scale: number; compositionId: string }) => void;
+  readonly onEnqueue: (request: { kind: ExportKind; videoCodec?: ExportVideoCodec; withAudio: boolean; scale: number; compositionId: string; range: 'composition' | 'workArea' }) => void;
   readonly onCancel: (jobId: string) => void;
   readonly onDownload: (jobId: string, fileName: string) => void;
   readonly onClearFinished: () => void;
@@ -100,6 +100,8 @@ export interface ExportCompositionOption {
   readonly frames: number;
   readonly fpsNumerator: number;
   readonly fpsDenominator: number;
+  /** The composition's work area `[start, end)`, when it has one (R4.5). */
+  readonly workArea?: { readonly start: number; readonly end: number };
 }
 
 export function ExportPanel(props: ExportPanelProps): React.ReactElement {
@@ -159,8 +161,15 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
   const compositionHeight = chosen?.height ?? 0;
   const compositionFrames = chosen?.frames ?? 0;
   const fps = chosen ? chosen.fpsNumerator / chosen.fpsDenominator : 0;
+  /**
+   * Which frames (R4.5). "Work area" is offered only when the chosen composition has one, and is the
+   * default then: a work area is set precisely to say "these are the frames I care about".
+   */
+  const [rangeChoice, setRangeChoice] = useState<'composition' | 'workArea'>('workArea');
+  const workArea = chosen?.workArea;
+  const range: 'composition' | 'workArea' = workArea ? rangeChoice : 'composition';
   const onEnqueue = (request: { kind: ExportKind; videoCodec?: ExportVideoCodec; withAudio: boolean; scale: number }): void => {
-    if (chosen) enqueueFor({ ...request, compositionId: chosen.id });
+    if (chosen) enqueueFor({ ...request, compositionId: chosen.id, range });
   };
 
   const audioAvailable = videoOptions.some((o) => o.withAudio);
@@ -218,6 +227,19 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
           </dl>
 
           <div className={styles.sectionTitle}>Export</div>
+          <label className={styles.rowMeta} style={{ display: 'flex', alignItems: 'center', gap: 'var(--mf-space-2)', marginBottom: 'var(--mf-space-2)' }}>
+            <span>Frames</span>
+            <select
+              value={range}
+              onChange={(event) => { setRangeChoice(event.currentTarget.value === 'workArea' ? 'workArea' : 'composition'); }}
+              aria-label="Export frames"
+              data-testid="export-range"
+              style={{ flex: 1, padding: '2px 4px' }}
+            >
+              <option value="composition">{`Whole composition (0–${String(Math.max(0, compositionFrames - 1))})`}</option>
+              {workArea && <option value="workArea">{`Work area (${String(workArea.start)}–${String(workArea.end - 1)}, ${String(workArea.end - workArea.start)} frames)`}</option>}
+            </select>
+          </label>
           <label className={styles.rowMeta} style={{ display: 'flex', alignItems: 'center', gap: 'var(--mf-space-2)', marginBottom: 'var(--mf-space-2)' }}>
             <span>Size</span>
             <select

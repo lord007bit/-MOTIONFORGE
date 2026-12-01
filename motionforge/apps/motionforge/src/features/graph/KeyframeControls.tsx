@@ -16,7 +16,8 @@ export function KeyframeControls({ composition, onCommand }: {
   const [error, setError] = useState<string | null>(null);
   const choices = composition.tracks.flatMap(track => track.keys.map(key => ({ track, key,
     id: `${track.layerId}::${track.property}::${key.frame}` })));
-  const selected = choices.filter(c => selection.some(s => s.layerId === c.track.layerId && s.property === c.track.property && s.frame === c.key.frame));
+  const selectedIds = new Set(selection.map(s => `${s.layerId}::${s.property}::${s.frame}`));
+  const selected = choices.filter(c => selectedIds.has(c.id));
   const current = selected[0];
   const choose = (id: string) => {
     const c = choices.find(c => c.id === id);
@@ -52,12 +53,13 @@ export function KeyframeControls({ composition, onCommand }: {
     });
     dispatch({ type: 'selectKeys', keys: moving.map(c => ({ layerId: c.track.layerId, property: c.track.property, frame: c.key.frame + amount })) });
   };
+  const layerNames = new Map<string, string>(composition.layers.map(l => [l.id as string, l.name]));
   return <details className={styles.keyProperties} data-testid="key-properties">
     <summary>Key properties</summary>
     <div className={styles.keyFields}>
       <label>Animation key<select aria-label="Animation key" value={current?.id ?? ''} onChange={e => choose(e.target.value)}>
         <option value="" disabled>Select a key</option>
-        {choices.map(c => <option key={c.id} value={c.id}>{composition.layers.find(l => l.id === c.track.layerId)?.name ?? c.track.layerId} · {c.track.property} · {c.key.frame}</option>)}
+        {choices.map(c => <option key={c.id} value={c.id}>{layerNames.get(c.track.layerId) ?? c.track.layerId} · {c.track.property} · {c.key.frame}</option>)}
       </select></label>
       {current && <>
         <NumberField label="Key frame" precision={0} value={current.key.frame} onCommit={value => move(value - current.key.frame, [current])} />

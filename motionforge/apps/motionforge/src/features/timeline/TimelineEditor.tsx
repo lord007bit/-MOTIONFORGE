@@ -34,9 +34,14 @@ import {
 import type { Composition, Layer, ProjectDocument } from '@mf/doc';
 import { formatTimecode, propertySpec, rational } from '@mf/anim';
 import { useCoordination, useCoordinationStore, useDispatch } from '../../app/coordination/store.js';
+import { layerSpan, layerTimeCommands, type TimeEdit } from '../../commands/layerTimeCommands.js';
+import { LayerBar } from './LayerBar.js';
 import { keyCommands, keyIdOf, parseKeyId, timelineTracks, type KeyClipboard, type KeyRef } from '../../commands/keyCommands.js';
 import { activeLayerId, timelineSelection } from '../../app/coordination/selectors.js';
 import { useTransport } from './useTransport.js';
+import { MarkerStrip } from './MarkerStrip.js';
+import { TransportIcon } from './TransportIcons.js';
+import { adjacentMarkerFrame, transportCommands, type TransportEdit } from '../../commands/transportCommands.js';
 import {
   clampScroll,
   followPlayhead,
@@ -74,6 +79,8 @@ export interface TimelineEditorProps {
 const ROW_H = 24;
 /** Ruler height in CSS pixels; must match `.ruler` in Timeline.module.css. */
 const RULER_H = 24;
+/** The work area / marker strip under the ruler (R4.5); a wheel over it zooms, as over the ruler. */
+const STRIP_H = 18;
 const TRACK_HEADER_W = 168;
 
 /**
@@ -159,6 +166,18 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
     [scroll, zoom],
   );
 
+  /**
+   * Each layer's tracks as the timeline lists them, built once per composition change. Built per
+   * layer per render before, which re-scanned every track for every layer on every playhead step
+   * (R4 200-layer measurement).
+   */
+  const tracksByLayer = useMemo(() => {
+    const out = new Map<string, ReturnType<typeof timelineTracks>>();
+    if (!composition) return out;
+    for (const l of composition.layers) out.set(l.id as string, timelineTracks(composition, l.id as string));
+    return out;
+  }, [composition]);
+
   const layerRows = useMemo(() => {
     const layers = composition?.layers ?? [];
     const rows: { layer: Layer; index: number }[] = [];
@@ -168,12 +187,20 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
 
   /** Snap a frame to a nearby key boundary within the pixel threshold. */
   const snapFrame = useCallback(
-    (frame: number, exclude: ReadonlySet<string> = new Set()): number => {
+    (frame: number, exclude: ReadonlySet<string> = new Set(), barOf?: string): number => {
       if (!composition) return frame;
       // R4.6: keys of every track (scalar and typed) on every layer, the playhead, the ends, the
       // markers and the work area, so a key can be lined up with anything visible on the timeline.
+      // R4.4: a layer bar (`barOf`) also snaps to the other layers' in/out points and the end, and
+      // ignores its own keys (they move with it).
       const candidates: number[] = [0, duration > 0 ? duration - 1 : 0, playhead];
+      if (barOf !== undefined) candidates.push(duration);
       for (const layer of composition.layers) {
+        if (barOf !== undefined) {
+          if (layer.id === barOf) continue;
+          const span = layerSpan(composition, layer);
+          candidates.push(span.start, span.end);
+        }
         for (const track of timelineTracks(composition, layer.id as string)) {
           for (const k of track.keys) {
             if (!exclude.has(keyIdOf({ layerId: track.layerId, property: track.property, frame: k.frame }))) candidates.push(k.frame);
@@ -234,7 +261,7 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
     const onWheel = (event: WheelEvent): void => {
       const state = store.getState();
       const rect = el.getBoundingClientRect();
-      const overRuler = event.clientY - rect.top < RULER_H;
+      const overRuler = event.clientY - rect.top < RULER_H + STRIP_H;
       const action = wheelAction(
         event,
         { scroll: state.timelineScroll, zoom: state.timelineZoom, durationFrames: duration, laneWidth },
@@ -406,6 +433,31 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
     };
   })();
 
+  /** Run a layer timing edit (R4.4) as one undo entry; show a refusal. */
+  const selectedLayerIds = useCoordination((s) => s.selection.layerIds);
+  const runTimeEdit = (make: (doc: ProjectDocument) => TimeEdit): void => {
+    if (!document) return;
+    const probe = make(document);
+    if (!probe) return;
+    if ('refused' in probe) { onNotice?.(probe.refused); return; }
+    onCommand(probe.label, (doc) => {
+      const r = make(doc);
+      return r && 'doc' in r ? r.doc : doc;
+    });
+  };
+
+  /** Run a work area / marker edit (R4.5) as one undo entry; show a refusal. */
+  const runTransportEdit = (make: (doc: ProjectDocument) => TransportEdit): void => {
+    if (!document) return;
+    const probe = make(document);
+    if (!probe) return;
+    if ('refused' in probe) { onNotice?.(probe.refused); return; }
+    onCommand(probe.label, (doc) => {
+      const r = make(doc);
+      return r && 'doc' in r ? r.doc : doc;
+    });
+  };
+
   /** Run a key edit as one undo entry; show a refusal; keep the resulting keys selected. */
   const runKeyEdit = (
     make: (doc: ProjectDocument) => ReturnType<typeof keyCommands.moveKeys>,
@@ -533,6 +585,20 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
     }
     if (!composition) return;
     const compId = composition.id as string;
+    // R4.5: work area (B / N at the playhead), markers (M adds; J / K go to previous / next), loop (L).
+    if (!mod && !event.altKey && !event.shiftKey) {
+      const k = event.key.toLowerCase();
+      if (k === 'b') { handled(); runTransportEdit((doc) => transportCommands.setWorkAreaStart(doc, compId, playhead)); return; }
+      if (k === 'n') { handled(); runTransportEdit((doc) => transportCommands.setWorkAreaEnd(doc, compId, playhead)); return; }
+      if (k === 'm') { handled(); runTransportEdit((doc) => transportCommands.addMarker(doc, compId, playhead)); return; }
+      if (k === 'l') { handled(); transport.toggleLoop(); return; }
+      if (k === 'j' || k === 'k') {
+        handled();
+        const target = adjacentMarkerFrame(composition, playhead, k === 'k' ? 1 : -1);
+        if (target !== null) dispatch({ type: 'setPlayhead', frame: target, max: Math.max(1, duration) - 1 });
+        return;
+      }
+    }
     // R4.6 keyboard equivalent of a key drag: Alt+←/→ nudges the selection 1 frame, Shift for 10.
     if (event.altKey && !mod && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       const refs = selectedRefs();
@@ -540,6 +606,14 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
       handled();
       const step = (event.shiftKey ? 10 : 1) * (event.key === 'ArrowLeft' ? -1 : 1);
       runKeyEdit((doc) => keyCommands.moveKeys(doc, compId, refs, step), (r) => ({ ...r, frame: r.frame + step }));
+      return;
+    }
+    // R4.7: F9 eases the selected keys' segments in and out (the graph editor offers every preset).
+    if (!mod && !event.altKey && !event.shiftKey && event.key === 'F9') {
+      const refs = selectedRefs();
+      if (refs.length === 0) return;
+      handled();
+      runKeyEdit((doc) => keyCommands.applyEasing(doc, compId, refs, 'ease-in-out'));
       return;
     }
     // Select every key in the composition: the keyboard equivalent of a marquee around everything.
@@ -595,7 +669,15 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
           aria-label="Go to start"
           onClick={() => { dispatch({ type: 'setPlayhead', frame: 0, max: totalDuration - 1 }); }}
         >
-          ⏮
+          <TransportIcon name="start" />
+        </button>
+        <button
+          type="button"
+          className={styles.transportButton}
+          aria-label="Step back one frame"
+          onClick={() => { dispatch({ type: 'setPlayhead', frame: playhead - 1, max: totalDuration - 1 }); }}
+        >
+          <TransportIcon name="stepBack" />
         </button>
         <button
           type="button"
@@ -604,7 +686,7 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
           aria-pressed={transport.playing}
           onClick={() => { transport.toggle(); }}
         >
-          {transport.playing ? '⏸' : '▶'}
+          <TransportIcon name={transport.playing ? 'pause' : 'play'} />
         </button>
         <button
           type="button"
@@ -612,7 +694,7 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
           aria-label="Step forward one frame"
           onClick={() => { dispatch({ type: 'setPlayhead', frame: playhead + 1, max: totalDuration - 1 }); }}
         >
-          ⏵
+          <TransportIcon name="step" />
         </button>
         <button
           type="button"
@@ -620,7 +702,60 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
           aria-label="Go to end"
           onClick={() => { dispatch({ type: 'setPlayhead', frame: totalDuration - 1, max: totalDuration - 1 }); }}
         >
-          ⏭
+          <TransportIcon name="end" />
+        </button>
+        <button
+          type="button"
+          className={styles.transportButton}
+          aria-label="Loop playback"
+          aria-pressed={transport.loop}
+          aria-keyshortcuts="L"
+          title={`Loop ${composition.workArea ? 'the work area' : 'the composition'} (L)`}
+          onClick={() => { transport.toggleLoop(); }}
+        >
+          <TransportIcon name="loop" />
+        </button>
+        <span className={styles.transportDivider} aria-hidden="true" />
+        <button
+          type="button"
+          className={styles.transportButton}
+          aria-label="Set work area start at playhead"
+          aria-keyshortcuts="B"
+          title="Work area starts at the playhead (B)"
+          onClick={() => { runTransportEdit((doc) => transportCommands.setWorkAreaStart(doc, composition.id as string, playhead)); }}
+        >
+          <TransportIcon name="waStart" />
+        </button>
+        <button
+          type="button"
+          className={styles.transportButton}
+          aria-label="Set work area end at playhead"
+          aria-keyshortcuts="N"
+          title="Work area ends at the playhead (N)"
+          onClick={() => { runTransportEdit((doc) => transportCommands.setWorkAreaEnd(doc, composition.id as string, playhead)); }}
+        >
+          <TransportIcon name="waEnd" />
+        </button>
+        {composition.workArea && (
+          <button
+            type="button"
+            className={styles.transportButton}
+            aria-label="Clear work area"
+            title="Play and export the whole composition again"
+            onClick={() => { runTransportEdit((doc) => transportCommands.clearWorkArea(doc, composition.id as string)); }}
+          >
+            <TransportIcon name="waClear" />
+          </button>
+        )}
+        <button
+          type="button"
+          className={styles.transportButton}
+          aria-label="Add marker at playhead"
+          aria-keyshortcuts="M"
+          title="Add a marker at the playhead (M). J / K go to the previous / next marker."
+          onClick={() => { runTransportEdit((doc) => transportCommands.addMarker(doc, composition.id as string, playhead)); }}
+        >
+          <TransportIcon name="marker" />
         </button>
         <span className={styles.timecode} data-testid="timeline-timecode">
           {formatTimecode(playhead, fps)}
@@ -749,8 +884,30 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
                 <span className={styles.tickLabel}>{String(frame)}</span>
               </div>
             ))}
+            {composition.workArea && (
+              <>
+                <div className={styles.rulerOutside} aria-hidden="true" style={{ left: 0, width: Math.max(0, xForFrame(composition.workArea.start) - TRACK_HEADER_W) }} />
+                <div className={styles.rulerOutside} aria-hidden="true" style={{ left: Math.max(0, xForFrame(composition.workArea.end) - TRACK_HEADER_W), right: 0 }} />
+              </>
+            )}
           </div>
         </div>
+
+        <MarkerStrip
+          duration={totalDuration}
+          zoom={zoom}
+          workArea={composition.workArea}
+          markers={composition.markers ?? []}
+          xForFrame={(f) => xForFrame(f) - TRACK_HEADER_W}
+          snap={(f) => snapFrame(f)}
+          onSetWorkArea={(start, end) => { runTransportEdit((doc) => transportCommands.setWorkArea(doc, composition.id as string, start, end)); }}
+          onMoveWorkArea={(delta) => { runTransportEdit((doc) => transportCommands.moveWorkArea(doc, composition.id as string, delta)); }}
+          onClearWorkArea={() => { runTransportEdit((doc) => transportCommands.clearWorkArea(doc, composition.id as string)); }}
+          onGoTo={(frame) => { dispatch({ type: 'setPlayhead', frame, max: totalDuration - 1 }); }}
+          onMoveMarker={(id, frame) => { runTransportEdit((doc) => transportCommands.moveMarker(doc, composition.id as string, id, frame)); }}
+          onRenameMarker={(id, name) => { runTransportEdit((doc) => transportCommands.renameMarker(doc, composition.id as string, id, name)); }}
+          onRemoveMarker={(id) => { runTransportEdit((doc) => transportCommands.removeMarker(doc, composition.id as string, id)); }}
+        />
 
         {/* Tracks ------------------------------------------------------ */}
         <div
@@ -768,7 +925,7 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
           {layerRows.map(({ layer }) => {
             const isExpanded = expanded.includes(layer.id);
             const isActive = layer.id === activeLayer;
-            const propertyTracks = timelineTracks(composition, layer.id as string);
+            const propertyTracks = tracksByLayer.get(layer.id as string) ?? [];
             /** Where a key is drawn: dragged keys follow the pointer before the move is committed. */
             const shownFrame = (id: string, frame: number) => (dragFrames !== 0 && keyIds.has(id) ? frame + dragFrames : frame);
 
@@ -802,6 +959,36 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
                 </div>
 
                 <div className={styles.lane} style={{ height: ROW_H }}>
+                  {/* R4.4: the layer's time bar — move, trim, slip (pointer and keyboard). */}
+                  {(() => {
+                    const span = layerSpan(composition, layer);
+                    const compId = composition.id as string;
+                    const id = layer.id as string;
+                    return (
+                      <LayerBar
+                        layer={layer}
+                        start={span.start}
+                        end={span.end}
+                        zoom={zoom}
+                        playhead={playhead}
+                        selected={selectedLayerIds.includes(id)}
+                        xForFrame={(f) => xForFrame(f) - TRACK_HEADER_W}
+                        snap={(f) => snapFrame(f, new Set(), id)}
+                        onSelect={(additive) => {
+                          dispatch(additive
+                            ? { type: 'selectLayers', layerIds: selectedLayerIds.includes(id) ? selectedLayerIds.filter((l) => l !== id) : [...selectedLayerIds, id], anchorId: id }
+                            : { type: 'selectLayer', layerId: id });
+                        }}
+                        onMove={(delta) => {
+                          // A selected bar moves every selected layer, as a selected key moves the selection.
+                          const ids = selectedLayerIds.includes(id) ? selectedLayerIds : [id];
+                          runTimeEdit((doc) => layerTimeCommands.moveLayers(doc, compId, ids, delta));
+                        }}
+                        onTrim={(edge, frame) => { runTimeEdit((doc) => layerTimeCommands.trimLayer(doc, compId, id, edge, frame)); }}
+                        onSlip={(delta) => { runTimeEdit((doc) => layerTimeCommands.slipLayer(doc, compId, id, delta)); }}
+                      />
+                    );
+                  })()}
                   {/* Summary keys on the collapsed layer row. */}
                   {!isExpanded &&
                     propertyTracks.flatMap((track) =>

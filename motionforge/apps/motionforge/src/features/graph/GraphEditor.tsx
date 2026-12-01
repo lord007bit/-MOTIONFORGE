@@ -14,20 +14,24 @@
  * Frame on X (the shared playhead axis), property value on Y. Pan and zoom are
  * independent per axis, held in the coordination layer with the rest of the
  * navigation state.
+ *
+ * ## R4.7
+ *
+ * - **Value / Speed views.** Speed is the curve's rate of change in units per second, sampled from
+ *   the same `sampleKeys` (a centred difference over one frame), so it cannot disagree with the
+ *   value curve. Keys are shown on the speed curve but are edited in the value view.
+ * - **Easing presets** for the selected keys (`keyCommands.applyEasing`), also F9 for ease in-out.
+ * - **Frame selected keys** (F): zoom and pan so the selection — or every key — fills the view.
+ * - Numeric key and handle entry: "Key properties" (`KeyframeControls`).
  */
-import {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-} from 'react';
+import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Composition, DocumentKeyframe, ProjectDocument } from '@mf/doc';
 import { sampleKeys, type Keyframe } from '@mf/anim';
 import { useCoordination, useDispatch, useCoordinationStore } from '../../app/coordination/store.js';
 import { keyId, selectedKeyIds } from '../../app/coordination/selectors.js';
 import { animCommands, keyCollisionMessage, keyMoveCollisions } from '../../commands/animCommands.js';
+import { EASING_PRESETS, presetOfSegment } from '@mf/anim';
+import { keyCommands, parseKeyId, type KeyRef } from '../../commands/keyCommands.js';
 import styles from './Graph.module.css';
 import { KeyframeControls } from './KeyframeControls.js';
 
@@ -45,7 +49,11 @@ export interface GraphEditorProps {
    * needs, and it goes through `animCommands.setKey` like every other keying path.
    */
   readonly onKeyPosition?: (() => void) | undefined;
+  /** The project, to probe edits that can be refused (easing a locked layer's keys). */
+  readonly document?: ProjectDocument | null;
 }
+
+type GraphView = 'value' | 'speed';
 
 /** Distinct hues per property so six curves are separable at a glance. */
 const CURVE_COLOR: Record<string, string> = {
@@ -71,16 +79,26 @@ interface ViewBox {
   readonly h: number;
 }
 
-export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }: GraphEditorProps) {
+/**
+ * Memoised: the app shell re-renders on every playhead step, and the graph has nothing that moves
+ * with the playhead except `GraphPlayhead` / `PlayheadFrame`, which subscribe themselves.
+ */
+export const GraphEditor = memo(GraphEditorImpl);
+
+function GraphEditorImpl({ composition, onCommand, onKeyPosition, onNotice, document }: GraphEditorProps) {
   const dispatch = useDispatch();
   const store = useCoordinationStore();
   const selectedIds = useCoordination(selectedKeyIds);
   const activeLayer = useCoordination((s) => s.selection.anchor?.layerId ?? s.selection.layerIds[0] ?? null);
-  const playhead = useCoordination((s) => s.playhead);
+  // The playhead is read where it is drawn (`PlayheadFrame`, `GraphPlayhead`) and imperatively in
+  // handlers, so a playhead step does not re-render the whole graph (R4 200-layer measurement).
+  const coordinationStore = useCoordinationStore();
+  const playheadNow = (): number => coordinationStore.getState().playhead;
   const pan = useCoordination((s) => s.graphPan);
   const zoom = useCoordination((s) => s.graphZoom);
 
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [view, setView] = useState<GraphView>('value');
   const svgRef = useRef<SVGSVGElement>(null);
   const dragRef = useRef<{ kind: 'key' | 'handle'; id: string; frame: number; property: string; layerId: string; which?: 'in' | 'out'; startHandle?: { frame: number; value: number } } | null>(null);
 
@@ -98,10 +116,33 @@ export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }:
     return scoped.length > 0 ? scoped : withKeys;
   }, [composition, activeLayer]);
 
+  const fps = composition ? composition.settings.fpsNumerator / composition.settings.fpsDenominator : 30;
+  /** Rate of change at `frame`, units per second: a centred difference of the sampled curve. */
+  const speedAt = useCallback((keys: readonly Keyframe[], frame: number): number | null => {
+    const a = sampleKeys(keys, frame - 0.5);
+    const b = sampleKeys(keys, frame + 0.5);
+    return a === null || b === null ? null : (b - a) * fps;
+  }, [fps]);
+
   /** Value range across the visible tracks, padded so curves are not clipped. */
   const range = useMemo(() => {
     let lo = Infinity;
     let hi = -Infinity;
+    if (view === 'speed') {
+      const last = composition?.settings.durationFrames ?? 0;
+      for (const t of tracks) {
+        for (let f = 0; f <= last; f += 1) {
+          const v = speedAt(t.keys as readonly Keyframe[], f);
+          if (v === null) continue;
+          if (v < lo) lo = v;
+          if (v > hi) hi = v;
+        }
+      }
+      if (!Number.isFinite(lo) || !Number.isFinite(hi)) return { lo: -1, hi: 1 };
+      if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+      const pad = (hi - lo) * 0.12;
+      return { lo: lo - pad, hi: hi + pad };
+    }
     for (const t of tracks) {
       for (const k of t.keys) {
         if (k.value < lo) lo = k.value;
@@ -114,7 +155,7 @@ export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }:
     if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
     const pad = (hi - lo) * 0.12;
     return { lo: lo - pad, hi: hi + pad };
-  }, [tracks]);
+  }, [tracks, view, speedAt, composition]);
 
   const duration = Math.max(1, composition?.settings.durationFrames ?? 300);
 
@@ -142,6 +183,31 @@ export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }:
     (value: number): number => PAD_T + (1 - (value - box.valueMin) / (box.valueMax - box.valueMin)) * (height - PAD_T - PAD_B),
     [box, height],
   );
+  /**
+   * Each curve's polyline, sampled once per visible frame. Memoised on what it depends on — the
+   * tracks, the view box, the plot size and the view — and **not** the playhead: R4's 200-layer
+   * measurement found the graph re-sampling every curve on every playhead step (600 curves × 300
+   * frames ≈ 125 ms a step), the largest single cost of scrubbing a heavy project.
+   */
+  const curvePoints = useMemo(() => {
+    const out = new Map<(typeof tracks)[number], string>();
+    const framesOut = Math.max(1, Math.ceil(box.frameMax - box.frameMin));
+    for (const track of tracks) {
+      const keys = track.keys as readonly Keyframe[];
+      const pts: string[] = [];
+      for (let i = 0; i <= framesOut; i += 1) {
+        const frame = box.frameMin + i;
+        // Sampled with the SAME function the renderer uses — the graph cannot
+        // disagree with the evaluated output because it is not a second model.
+        const v = view === 'speed' ? speedAt(keys, frame) : sampleKeys(keys, frame);
+        if (v === null) continue;
+        pts.push(`${xFor(frame).toFixed(2)},${yFor(v).toFixed(2)}`);
+      }
+      out.set(track, pts.join(' '));
+    }
+    return out;
+  }, [tracks, box, view, speedAt, xFor, yFor]);
+
   const frameFor = useCallback(
     (px: number): number => box.frameMin + ((px - PAD_L) / (width - PAD_L - PAD_R)) * (box.frameMax - box.frameMin),
     [box, width],
@@ -206,7 +272,7 @@ export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }:
       drag: {
         kind: 'keyframes',
         origin: { x: event.clientX, y: event.clientY },
-        startFrame: playhead,
+        startFrame: playheadNow(),
         delta: { frames: 0, x: 0, y: 0 },
         moved: false,
       },
@@ -230,7 +296,7 @@ export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }:
       drag: {
         kind: 'handle',
         origin: { x: event.clientX, y: event.clientY },
-        startFrame: playhead,
+        startFrame: playheadNow(),
         delta: { frames: 0, x: 0, y: 0 },
         moved: false,
       },
@@ -306,10 +372,13 @@ export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }:
    * place. Editable targets are excluded for the same reason as in the timeline.
    */
   const onGraphKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
     const target = event.target as HTMLElement | null;
     const tag = target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+    if (plain && event.key.toLowerCase() === 'f') { event.preventDefault(); event.stopPropagation(); frameSelection(); return; }
+    if (plain && event.key === 'F9') { event.preventDefault(); event.stopPropagation(); applyEasing('ease-in-out'); return; }
+    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
     const selected = [...selectedIds];
     if (selected.length === 0) return;
     const parsed = selected
@@ -329,6 +398,76 @@ export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }:
     dispatch({ type: 'clearKeySelection' });
   };
 
+  const selectedRefs = (): KeyRef[] => [...selectedIds].map(parseKeyId).filter((k): k is KeyRef => k !== null);
+
+  /** Apply an easing preset to the selected keys' segments, as one undo entry. */
+  const applyEasing = (presetId: string): void => {
+    const refs = selectedRefs();
+    if (refs.length === 0) { onNotice?.('Select keys to ease first.'); return; }
+    const compId = composition.id as string;
+    if (document) {
+      const probe = keyCommands.applyEasing(document, compId, refs, presetId);
+      if (!probe) return;
+      if ('refused' in probe) { onNotice?.(probe.refused); return; }
+      onCommand(probe.label, (doc) => {
+        const r = keyCommands.applyEasing(doc, compId, refs, presetId);
+        return r && 'doc' in r ? r.doc : doc;
+      });
+    }
+  };
+
+  /**
+   * Zoom and pan so the selected keys (or every key shown) fill the plot. The segments touching a
+   * selected key are framed too, sampled per frame so an overshoot is not cut off: framing one
+   * key right after easing it shows the eased segment, not ten frames around a dot.
+   */
+  const frameSelection = (): void => {
+    const valueAt = (keys: readonly Keyframe[], f: number): number =>
+      (view === 'speed' ? speedAt(keys, f) : sampleKeys(keys, f)) ?? 0;
+    const chosen: { frame: number; value: number }[] = [];
+    for (const t of tracks) {
+      const keys = t.keys as readonly Keyframe[];
+      keys.forEach((k, i) => {
+        if (selectedIds.size > 0 && !selectedIds.has(`${t.layerId}::${t.property}::${String(k.frame)}`)) return;
+        const from = keys[i - 1]?.frame ?? k.frame;
+        const to = keys[i + 1]?.frame ?? k.frame;
+        for (let f = from; f <= to; f += 1) chosen.push({ frame: f, value: valueAt(keys, f) });
+        chosen.push({ frame: k.frame, value: valueAt(keys, k.frame) });
+      });
+    }
+    if (chosen.length === 0) return;
+    let f0 = Infinity;
+    let f1 = -Infinity;
+    let v0 = Infinity;
+    let v1 = -Infinity;
+    for (const c of chosen) {
+      if (c.frame < f0) f0 = c.frame;
+      if (c.frame > f1) f1 = c.frame;
+      if (c.value < v0) v0 = c.value;
+      if (c.value > v1) v1 = c.value;
+    }
+    if (f1 - f0 < 10) { const mid = (f0 + f1) / 2; f0 = mid - 5; f1 = mid + 5; }
+    const fPad = (f1 - f0) * 0.08;
+    const full = range.hi - range.lo;
+    if (v1 - v0 < full * 0.02) { const mid = (v0 + v1) / 2; v0 = mid - full * 0.05; v1 = mid + full * 0.05; }
+    const vSpan = (v1 - v0) * 1.24;
+    dispatch({ type: 'setGraphZoom', x: duration / (f1 - f0 + 2 * fPad), y: full / vSpan });
+    dispatch({ type: 'setGraphPan', x: f0 - fPad, y: (v0 + v1) / 2 - (range.lo + range.hi) / 2 });
+  };
+
+  /** The easing the selected keys share, for the picker's displayed value ('' when mixed or none). */
+  const sharedEasing = (() => {
+    const ids = new Set<string | null>();
+    for (const t of tracks) {
+      t.keys.forEach((k, i) => {
+        if (!selectedIds.has(`${t.layerId}::${t.property}::${String(k.frame)}`)) return;
+        const next = t.keys[i + 1];
+        if (next) ids.add(presetOfSegment(k as Keyframe, next as Keyframe));
+      });
+    }
+    return ids.size === 1 ? ([...ids][0] ?? '') : '';
+  })();
+
   if (tracks.length === 0) {
     return (
       <div className={styles.graph} data-testid="graph-editor">
@@ -343,7 +482,7 @@ export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }:
           </p>
           {activeLayer && onKeyPosition ? (
             <button type="button" className={styles.fitButton} onClick={onKeyPosition}>
-              Key position at frame {String(playhead)}
+              Key position at frame <PlayheadFrame />
             </button>
           ) : null}
         </div>
@@ -359,18 +498,61 @@ export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }:
       <div className={styles.header}>
         <h2 className={styles.title}>Graph</h2>
         <span className={styles.subtitle}>
-          {String(tracks.length)} curve{tracks.length === 1 ? '' : 's'} · frame {String(playhead)}
+          {String(tracks.length)} curve{tracks.length === 1 ? '' : 's'} · frame <PlayheadFrame />
         </span>
-        <button
-          type="button"
-          className={styles.fitButton}
-          onClick={() => {
-            dispatch({ type: 'setGraphPan', x: 0, y: 0 });
-            dispatch({ type: 'setGraphZoom', x: 1, y: 1 });
-          }}
-        >
-          Fit
-        </button>
+        <div className={styles.headerTools}>
+          <div className={styles.viewToggle} role="group" aria-label="Graph shows">
+            {(['value', 'speed'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                className={styles.viewButton}
+                aria-pressed={view === v}
+                title={v === 'value' ? 'Value graph: the property over time' : 'Speed graph: how fast it changes, in units per second'}
+                onClick={() => {
+                  if (v === view) return;
+                  setView(v);
+                  // Value and speed have different units: keep the time axis, reset the vertical one.
+                  dispatch({ type: 'setGraphPan', x: pan.x, y: 0 });
+                  dispatch({ type: 'setGraphZoom', x: zoom.x, y: 1 });
+                }}
+              >
+                {v === 'value' ? 'Value' : 'Speed'}
+              </button>
+            ))}
+          </div>
+          <select
+            className={styles.easingSelect}
+            aria-label="Easing for selected keys"
+            title="Apply an easing to the segments leaving the selected keys (F9: ease in and out)"
+            value={sharedEasing}
+            disabled={selectedIds.size === 0}
+            onChange={(e) => { if (e.currentTarget.value) applyEasing(e.currentTarget.value); }}
+            data-testid="graph-easing"
+          >
+            <option value="" disabled>{selectedIds.size === 0 ? 'Easing: select keys' : 'Easing…'}</option>
+            {EASING_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+          <button
+            type="button"
+            className={styles.fitButton}
+            aria-keyshortcuts="F"
+            title="Zoom to the selected keys, or to every key when none is selected (F)"
+            onClick={frameSelection}
+          >
+            Frame selected
+          </button>
+          <button
+            type="button"
+            className={styles.fitButton}
+            onClick={() => {
+              dispatch({ type: 'setGraphPan', x: 0, y: 0 });
+              dispatch({ type: 'setGraphZoom', x: 1, y: 1 });
+            }}
+          >
+            Fit
+          </button>
+        </div>
       </div>
 
       <KeyframeControls composition={composition} onCommand={onCommand} />
@@ -380,7 +562,8 @@ export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }:
         viewBox={`0 0 ${String(width)} ${String(height)}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label="Animation graph"
+        aria-label={view === 'speed' ? 'Speed graph' : 'Animation graph'}
+        data-view={view}
         onPointerDown={onBackgroundPointerDown}
         onPointerMove={(e) => { onBackgroundPointerMove(e); onDragMove(e); }}
         onPointerUp={endDrag}
@@ -402,30 +585,27 @@ export function GraphEditor({ composition, onCommand, onKeyPosition, onNotice }:
         ))}
 
         {/* playhead */}
-        <line className={styles.playhead} x1={xFor(playhead)} y1={0} x2={xFor(playhead)} y2={height - PAD_B} />
-        <polygon
-          className={styles.playheadHead}
-          points={`${String(xFor(playhead) - 4)},0 ${String(xFor(playhead) + 4)},0 ${String(xFor(playhead))},6`}
-        />
+        <GraphPlayhead xFor={xFor} bottom={height - PAD_B} />
 
         {/* curves */}
         {tracks.map((track) => {
           const color = CURVE_COLOR[track.property] ?? 'var(--mf-text-secondary)';
           const keys = track.keys as readonly Keyframe[];
-          const framesOut = Math.max(1, Math.ceil((box.frameMax - box.frameMin) / 1));
-          const pts: string[] = [];
-          for (let i = 0; i <= framesOut; i += 1) {
-            const frame = box.frameMin + i;
-            // Sampled with the SAME function the renderer uses — the graph cannot
-            // disagree with the evaluated output because it is not a second model.
-            const v = sampleKeys(keys, frame);
-            if (v === null) continue;
-            pts.push(`${xFor(frame).toFixed(2)},${yFor(v).toFixed(2)}`);
-          }
           return (
             <g key={`${track.layerId}:${track.property}`}>
-              <polyline className={styles.curve} points={pts.join(' ')} style={{ stroke: color }} />
-              {track.keys.map((k) => {
+              <polyline className={styles.curve} points={curvePoints.get(track) ?? ''} style={{ stroke: color }} data-testid="graph-curve" />
+              {view === 'speed' && track.keys.map((k) => (
+                <circle
+                  key={k.frame}
+                  className={styles.speedKey}
+                  cx={xFor(k.frame)}
+                  cy={yFor(speedAt(keys, k.frame) ?? 0)}
+                  r={2.5}
+                  style={{ fill: color }}
+                  data-testid="graph-speed-key"
+                />
+              ))}
+              {view === 'value' && track.keys.map((k) => {
                 const id = `${track.layerId}::${track.property}::${String(k.frame)}`;
                 const isSel = selectedIds.has(id);
                 return (
@@ -515,3 +695,19 @@ function niceTicks(min: number, max: number, count: number): number[] {
 }
 
 const formatTick = (v: number): string => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Number(v.toFixed(2))));
+
+/** The current frame as text; subscribes on its own so its parent need not. */
+function PlayheadFrame() {
+  return <>{String(useCoordination((s) => s.playhead))}</>;
+}
+
+/** The playhead line and head in the plot; the only part of the graph that moves with it. */
+function GraphPlayhead({ xFor, bottom }: { readonly xFor: (frame: number) => number; readonly bottom: number }) {
+  const x = xFor(useCoordination((s) => s.playhead));
+  return (
+    <>
+      <line className={styles.playhead} x1={x} y1={0} x2={x} y2={bottom} />
+      <polygon className={styles.playheadHead} points={`${String(x - 4)},0 ${String(x + 4)},0 ${String(x)},6`} />
+    </>
+  );
+}

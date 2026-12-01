@@ -22,7 +22,9 @@ export function Dialog({ open, title, onClose, children, footer }: DialogProps) 
     if (!open) return;
     restoreRef.current = document.activeElement as HTMLElement | null;
     const node = dialogRef.current;
-    const focusable = node?.querySelector<HTMLElement>(
+    // Content can name its own initial focus (`data-autofocus`, e.g. a search field); otherwise
+    // the first focusable element.
+    const focusable = node?.querySelector<HTMLElement>('[data-autofocus]') ?? node?.querySelector<HTMLElement>(
       'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
     );
     (focusable ?? node)?.focus();

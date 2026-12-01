@@ -280,7 +280,13 @@ async function runSequence(
         image: frame.image,
         format: settings.format === 'jpeg' ? 'jpeg' : 'png',
         quality: settings.quality ?? 0.92,
-        fileNameStem: sequenceFileName(stem, index, source.frameCount),
+        /**
+         * Named by composition frame, not by position in the range (R4.5): a work-area export of
+         * frames 120–149 writes `…-0120.png` to `…-0149.png`, so the files line up with the
+         * timeline and with a full export of the same composition. For a range starting at 0 the
+         * two are the same.
+         */
+        fileNameStem: sequenceFileName(stem, frame.compositionFrame, settings.startFrame + source.frameCount),
       },
       services.imageEncoder,
       services.decodeImage,

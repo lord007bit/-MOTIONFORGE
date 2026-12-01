@@ -45,6 +45,7 @@ import styles from './InspectorShell.module.css';
 export type InspectorSectionId =
   | 'properties'
   | 'animate'
+  | 'timing'
   | 'shape'
   | 'text'
   | 'particles'
