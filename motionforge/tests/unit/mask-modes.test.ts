@@ -34,11 +34,14 @@ const subject = (masks: readonly IrMask[]): ShapeNode => ({
 });
 
 const frameOf = (node: ShapeNode): EvaluatedFrame => ({
+  irVersion: 2,
   frame: 0,
+  timeSeconds: 0,
   width: W,
   height: H,
-  background: { ...linearFromSrgb(0, 0, 0), a: 0 },
+  background: linearFromSrgb(0, 0, 0, 0),
   nodes: [node],
+  tree: [node],
 });
 
 /** Left box: x 0..16. Right box: x 40..56. */
