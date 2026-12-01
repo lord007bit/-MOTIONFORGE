@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { validateProjectDocument, serializeProject, deserializeProject, type ProjectDocument } from '@mf/doc';
 import { decodeAudioAsset, buildFeatureGrid, bindingOverrides, sampleGrid } from '@mf/audio';
 import { evaluateFrame } from '@mf/eval';
+import { renderComposition } from '@mf/render-ref';
 import { DEMOS, buildDemo } from '../../apps/motionforge/src/app/demos.js';
 
 const ids = DEMOS.map((d) => d.id);
@@ -245,5 +246,36 @@ describe('feature values reach the grid the demo binds', () => {
     expect(quiet / values.length).toBeGreaterThan(0.5);
     const sampleAt = sampleGrid(grid, 'onset', undefined, 39);
     expect(sampleAt).not.toBeNull();
+  });
+});
+
+describe('demo solids draw their own colour at their own size (BUG-20)', () => {
+  /** Evaluated without audio overrides: the authored look, before any binding moves it. */
+  const rendered = new Map<string, ReturnType<typeof renderComposition>>();
+  const pixel = (id: (typeof ids)[number], x: number, y: number) => {
+    let img = rendered.get(id);
+    if (!img) {
+      const e = evaluateFrame(buildDemo(id).document, 0);
+      if (!e.ok) throw new Error(e.detail);
+      img = renderComposition(e.frame);
+      rendered.set(id, img);
+    }
+    const at = (Math.round(y) * img.width + Math.round(x)) * 4;
+    return { rgb: [...img.data.slice(at, at + 3)].map(Number), w: img.width, h: img.height };
+  };
+
+  it('Pulse is a 360 px light-blue square centred in the frame, not a frame-filling index colour', () => {
+    const { w, h } = pixel('pulse', 0, 0);
+    expect(pixel('pulse', w / 2, h / 2).rgb).toEqual([120, 200, 255]);
+    expect(pixel('pulse', w / 2 + 170, h / 2).rgb).toEqual([120, 200, 255]);
+    expect(pixel('pulse', w / 2 + 190, h / 2).rgb).not.toEqual([120, 200, 255]);
+    expect(pixel('pulse', 4, 4).rgb).not.toEqual([120, 200, 255]);
+  });
+
+  it('Spectrum bars stand on one baseline and grow upward', () => {
+    const { w, h } = pixel('spectrum', 0, 0);
+    // First bar: centred at 0.3 w, bottom at 0.8 h, 420 px tall.
+    expect(pixel('spectrum', w * 0.3, h * 0.8 - 5).rgb).toEqual([90, 170, 255]);
+    expect(pixel('spectrum', w * 0.3, h * 0.8 + 5).rgb).not.toEqual([90, 170, 255]);
   });
 });
