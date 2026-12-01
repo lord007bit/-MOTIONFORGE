@@ -182,16 +182,17 @@ interface Resolved {
   readonly layer: Layer;
   /** Own transform composed with every ancestor group transform. */
   readonly transform: ReturnType<typeof mat3FromTRS>;
-  /** Product of this layer's opacity and every ancestor group's opacity. */
-  readonly opacity: number;
   /**
-   * This layer's **own** opacity, before inheritance.
+   * The opacity this node is drawn at **inside its container**: its own opacity.
    *
-   * Containers need this rather than the product: a group composites its children
-   * once and applies its own opacity to that result, while each child was already
-   * rendered at the inherited product. Using the product on the container would
-   * square the inheritance for every level below it. Leaves use `opacity`.
+   * BUG-21 (fixed in R3.4): this used to be the product of the layer's and every ancestor group's
+   * opacity, while each group container also applied its own opacity to its composited children —
+   * so a group at 50% drew its contents at 25%. Every group is emitted as a container that both
+   * renderers composite once at the group's own opacity (that is what makes overlapping children
+   * blend as one picture), so a child must carry only its own; the inheritance happens by nesting.
    */
+  readonly opacity: number;
+  /** This layer's own opacity, which containers apply to their composited result. */
   readonly ownOpacity: number;
   readonly hidden: boolean;
 }
@@ -263,8 +264,7 @@ function resolveLayer(
     if (node.anchor && (node.anchor.x !== 0 || node.anchor.y !== 0)) {
       transform = multiplyMat3(transform, mat3FromTRS(-node.anchor.x, -node.anchor.y, 1, 1, 0));
     }
-    opacity *= t.opacity;
-    if (i === chain.length - 1) ownOpacity = t.opacity;
+    if (i === chain.length - 1) { ownOpacity = t.opacity; opacity = t.opacity; }
     if (!node.visible) hidden = true;
   }
   return { layer, transform, opacity, ownOpacity, hidden };

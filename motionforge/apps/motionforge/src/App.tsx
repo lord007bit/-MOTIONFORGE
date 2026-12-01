@@ -4,6 +4,7 @@ import { DepthPlacementPanel } from './features/workspace/DepthPlacementPanel.js
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_AUDIO_ANALYSIS, type ProjectDocument } from '@mf/doc';
 import * as layerCommands from './commands/layerCommands.js';
+import * as parentCommands from './commands/parentCommands.js';
 import type { CreatedLayer, ShapeKind, TransformDelta } from './commands/layerCommands.js';
 import { resolveActiveComposition, useActiveCompositionId } from './app/active-composition.js';
 import { createIdSource } from '@mf/core';
@@ -527,6 +528,13 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     runCreated(layerCommands.createTextLayer(current, target, ids), true);
   }, [boot.session, targetComposition, runCreated]);
 
+  const addNewGroup = useCallback(() => {
+    const current = boot.session.current();
+    const target = current ? targetComposition(current) : null;
+    if (!current || !target) return;
+    runCreated(layerCommands.createGroupLayer(current, target, ids), true);
+  }, [boot.session, targetComposition, runCreated]);
+
   const addNew3dLayer = useCallback(() => {
     const current = boot.session.current();
     const target = current ? targetComposition(current) : null;
@@ -803,8 +811,9 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       { id: 'text', label: 'Text', onSelect: () => { addNewTextLayer(); } },
       { id: 'particle', label: 'Particle system', onSelect: () => { addNewParticleLayer(); } },
       { id: 'scene3d', label: '3D scene', onSelect: () => { addNew3dLayer(); } },
+      { id: 'group', label: 'Group', onSelect: () => { addNewGroup(); } },
     ],
-    [addNewShape, addNewTextLayer, addNewParticleLayer, addNew3dLayer],
+    [addNewShape, addNewTextLayer, addNewParticleLayer, addNew3dLayer, addNewGroup],
   );
 
   /**
@@ -957,6 +966,42 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     runEdit(layerCommands.setLayersLocked(current, ids, !allLocked));
   }, [boot.session, activeCompositionId, runEdit]);
 
+  /**
+   * Parenting (R3.4). Every reparent keeps the layer where it is drawn at the playhead; when that
+   * can only be approximated (skew, or eased motion under a rotated parent) the user is told.
+   */
+  const groupSelected = useCallback((layerIds: readonly string[]) => {
+    const t = activeTarget();
+    if (t) selectCreated(parentCommands.groupLayers(t.current, t.target, layerIds, ids));
+  }, [activeTarget, selectCreated]);
+  const ungroupSelected = useCallback((groupIds: readonly string[]) => {
+    const t = activeTarget();
+    const r = t ? parentCommands.ungroupLayers(t.current, t.target, groupIds, playheadFrame) : null;
+    if (!r) return;
+    if ('refused' in r) { store.notify('warning', r.refused); return; }
+    history.run(r.label, r.doc);
+    dispatch({ type: 'selectLayers', layerIds: r.layerIds });
+    if (r.approximate) store.notify('info', 'Ungrouped. The group’s animation, opacity, masks or effects could not all be carried over exactly — check the result.');
+  }, [activeTarget, playheadFrame, history, dispatch, store]);
+  const setSelectedParent = useCallback((parentId: string | null) => {
+    const t = activeTarget();
+    if (!t || !selectedLayerId) return;
+    const r = parentCommands.setLayerParent(t.current, t.target, selectedLayerId, parentId, playheadFrame);
+    if (!r) return;
+    if ('refused' in r) { store.notify('warning', r.refused); return; }
+    history.run(r.label, r.doc);
+    if (r.approximate) store.notify('info', 'Kept in place on this frame. Its new parent skews it, or its eased motion between keyframes, so it may differ slightly elsewhere.');
+  }, [activeTarget, selectedLayerId, playheadFrame, history, store]);
+  const layerRows = useMemo(() => {
+    if (!composition) return [];
+    const depths = parentCommands.layerDepths(composition);
+    const byId = new Map(composition.layers.map((l) => [l.id as string, l]));
+    return composition.layers.map((l) => {
+      const parent = l.parentId ? byId.get(l.parentId as string) : undefined;
+      return { ...l, depth: depths.get(l.id as string) ?? 0, ...(parent ? { parentName: parent.name } : {}) };
+    });
+  }, [composition]);
+
   /** Toggle a layer's document visibility as one undo entry. */
   const toggleLayerVisibility = useCallback(
     (id: string) => {
@@ -1014,6 +1059,16 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
           onCreateGraph={() => { runCommand('graph.createForLayer'); }}
           onDetachGraph={() => { runCommand('graph.detachFromLayer'); }}
           chrome="bare"
+          parent={selectedLayer && composition ? {
+            value: (selectedLayer.parentId as string | null | undefined) ?? null,
+            options: parentCommands.parentCandidates(composition, selectedLayer.id as string).map((g) => ({
+              id: g.id as string,
+              name: g.name,
+              depth: layerRows.find((r) => r.id === g.id)?.depth ?? 0,
+            })),
+            blockedReason: parentCommands.parentBlockReason(composition, selectedLayer),
+            onChange: setSelectedParent,
+          } : undefined}
         />
         <DepthPlacementPanel composition={composition} layer={selectedLayer} onCommand={(label, apply) => { if (document) history.run(label, apply(document)); }} />
         </>
@@ -1150,6 +1205,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     addNewTextLayer, fonts, importFont, addNewParticleLayer, isPlaying,
     addNew3dLayer, threeViewOpen, ids, store.audioGrids, store.audioBusy,
     store.refreshAudioGrids, importAudioAndPlace, createTestSignal, loadDemo,
+    setSelectedParent, layerRows,
   ]);
 
   /**
@@ -1334,7 +1390,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
               )}
               {activePanel === 'layers' && (
                 <LayersPanel
-                  layers={composition?.layers ?? []}
+                  layers={layerRows}
                   selectedIds={selectedLayerIds}
                   anchorId={selectedLayerId}
                   onSelectionChange={(layerIds, anchorId) => { dispatch({ type: 'selectLayers', layerIds, anchorId }); }}
@@ -1355,6 +1411,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                   canPaste={layerClipboard !== null}
                   onStep={stepLayers}
                   onMove={moveLayers}
+                  onGroup={groupSelected}
+                  onUngroup={ungroupSelected}
                 />
               )}
               {activePanel === 'appearance' && (

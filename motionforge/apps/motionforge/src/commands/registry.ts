@@ -117,6 +117,7 @@ export const LAYER_PANEL_SHORTCUTS: readonly { readonly label: string; readonly 
   { label: 'Copy / paste layers', chords: ['Mod+C', 'Mod+V'] },
   { label: 'Bring forward / send backward', chords: ['Mod+]', 'Mod+['] },
   { label: 'Lock or unlock', chords: ['Mod+L'] },
+  { label: 'Group / ungroup', chords: ['Mod+G', 'Mod+Shift+G'] },
   { label: 'Select all layers', chords: ['Mod+A'] },
   { label: 'Extend the selection', chords: ['Shift+↓', 'Shift+↑'] },
   { label: 'Layer actions menu', chords: ['Shift+F10'] },

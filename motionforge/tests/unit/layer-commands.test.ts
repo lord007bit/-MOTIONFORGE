@@ -35,6 +35,7 @@ describe('layer creation targets the given composition', () => {
     ['text', (d, c) => layerCommands.createTextLayer(d, c, ids)],
     ['3D', (d, c) => layerCommands.create3dLayer(d, c, ids)],
     ['particles', (d, c) => layerCommands.createParticleLayer(d, c, ids, 7)],
+    ['group', (d, c) => layerCommands.createGroupLayer(d, c, ids)],
   ];
   for (const [name, create] of cases) {
     it(`${name}: lands in the second composition, the first is untouched, and the result validates`, () => {
@@ -47,6 +48,14 @@ describe('layer creation targets the given composition', () => {
       valid(next);
     });
   }
+
+  it('the undo label names the layer that was added, not the project', () => {
+    const { doc } = twoComps();
+    expect(layerCommands.createSolidLayer(doc, 'comp-2', ids)!.label).toBe('Add Solid 1');
+    const g1 = layerCommands.createGroupLayer(doc, 'comp-2', ids)!;
+    expect(g1.label).toBe('Add Group 1');
+    expect(layerCommands.createGroupLayer(g1.doc, 'comp-2', ids)!.label).toBe('Add Group 2');
+  });
 
   it('a composition id that does not exist creates nothing', () => {
     const { doc } = twoComps();

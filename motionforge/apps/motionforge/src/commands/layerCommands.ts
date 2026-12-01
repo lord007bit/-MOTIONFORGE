@@ -81,14 +81,29 @@ export function createSolidLayer(doc: ProjectDocument, compositionId: string, id
   if (!comp) return null;
   const existing = comp.layers.length;
   const step = 64;
+  const name = `Solid ${String(existing + 1)}`;
   const next = addLayer(doc, {
     ids,
     compositionId,
-    name: `Solid ${String(existing + 1)}`,
+    name,
     kind: 'solid',
     transform: plain(80 + (existing % 6) * step, 80 + (existing % 6) * step),
   });
-  return { label: `Add ${next.name}`, doc: next, layerId: createdIn(next, compositionId) };
+  // The layer's name. This read `next.name` — the *project's* name — so the undo entry said
+  // "Add Untitled Project"; invisible until R3.2 put undo labels in the Edit menu.
+  return { label: `Add ${name}`, doc: next, layerId: createdIn(next, compositionId) };
+}
+
+/** An empty group, to collect layers into with the Parent control or by dragging (R3.4). */
+export function createGroupLayer(doc: ProjectDocument, compositionId: string, ids: IdSource): CreatedLayer | null {
+  const comp = compositionById(doc, compositionId);
+  if (!comp) return null;
+  const used = new Set(comp.layers.map((l) => l.name));
+  let n = 1;
+  while (used.has(`Group ${String(n)}`)) n += 1;
+  const name = `Group ${String(n)}`;
+  const next = addLayer(doc, { ids, compositionId, name, kind: 'group' });
+  return { label: `Add ${name}`, doc: next, layerId: createdIn(next, compositionId) };
 }
 
 /**
@@ -199,7 +214,7 @@ export function createParticleLayer(doc: ProjectDocument, compositionId: string,
  * ------------------------------------------------------------------ */
 
 /** The composition's transform tracks in the shape `resolveTransform` reads. */
-function transformTracks(comp: Composition): Map<string, Track> {
+export function transformTracks(comp: Composition): Map<string, Track> {
   const tracks = new Map<string, Track>();
   for (const t of comp.tracks) {
     if (!(ANIMATABLE_PROPERTIES as readonly string[]).includes(t.property)) continue;
@@ -382,7 +397,7 @@ export interface CreatedLayers extends LabelledEdit {
 }
 
 /** The ids plus every descendant (a group takes its children with it), in paint order. */
-function withDescendants(comp: Composition, layerIds: readonly string[]): string[] {
+export function withDescendants(comp: Composition, layerIds: readonly string[]): string[] {
   const wanted = new Set(layerIds.filter((id) => comp.layers.some((l) => l.id === id)));
   let grew = true;
   while (grew) {
@@ -398,7 +413,7 @@ function withDescendants(comp: Composition, layerIds: readonly string[]): string
 }
 
 /** Whether the layer or any ancestor is locked: a locked group protects what it contains. */
-function lockedInChain(comp: Composition, layer: Layer): boolean {
+export function lockedInChain(comp: Composition, layer: Layer): boolean {
   const guard = new Set<string>();
   let cursor: Layer | undefined = layer;
   while (cursor && !guard.has(cursor.id as string)) {
@@ -410,8 +425,8 @@ function lockedInChain(comp: Composition, layer: Layer): boolean {
   return false;
 }
 
-const quoted = (name: string) => `“${name}”`;
-const countLabel = (verb: string, layers: readonly Layer[]) =>
+export const quoted = (name: string) => `“${name}”`;
+export const countLabel = (verb: string, layers: readonly Layer[]) =>
   layers.length === 1 ? `${verb} ${quoted(layers[0]!.name)}` : `${verb} ${String(layers.length)} layers`;
 
 /** The result of a delete, with how many locked layers it left alone (for the notice). */

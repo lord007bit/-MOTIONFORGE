@@ -536,7 +536,10 @@ describe('evaluation of the composition model', () => {
     expect(child.transform.m[7]).toBe(50);
   });
 
-  it('multiplies opacity down the hierarchy', () => {
+  // BUG-21: a child used to carry the product (0.25 here) while the group container also applied its
+  // own 0.5, so the child was drawn at 0.125. Inheritance now happens once, by nesting: the child
+  // carries its own opacity and the group node carries the group's.
+  it('inherits opacity through the group container, not by multiplying it into the child', () => {
     const g = groupLayer('g', {
       transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 0.5 },
     });
@@ -548,7 +551,10 @@ describe('evaluation of the composition model', () => {
     if (!res.ok) return;
     const child = flattenScene(res.frame.tree ?? []).find((n) => n.id === 'c');
     if (!child || child.kind !== 'shape') throw new Error('child missing');
-    expect(child.opacity).toBeCloseTo(0.25, 10);
+    expect(child.opacity).toBeCloseTo(0.5, 10);
+    const group = (res.frame.tree ?? []).find((n) => n.id === 'g');
+    expect(group?.kind).toBe('group');
+    expect((group as { opacity: number }).opacity).toBeCloseTo(0.5, 10);
   });
 
   it('hides the children of a hidden group', () => {

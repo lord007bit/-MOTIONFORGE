@@ -25,7 +25,7 @@
  * - **Rows are listed bottom-first** (document order), so moving a row *down* the list brings the
  *   layer *forward* in paint order. The insertion line shows exactly where a drop lands.
  */
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { ContextMenu, EmptyState, Menu, Panel, type MenuItem } from '@mf/ui';
 import { formatChord } from '../../commands/registry.js';
 import { Icon, type IconName } from '../../lib/icons.js';
@@ -57,8 +57,12 @@ export interface LayerRowData {
   readonly kind: string;
   readonly visible: boolean;
   readonly locked?: boolean;
-  /** Set when the layer is in a group; indents the row. */
+  /** Set when the layer is in a group. */
   readonly parentId?: string | null;
+  /** Nesting depth (0 at the composition root); indents the row. */
+  readonly depth?: number;
+  /** The parent group's name, read out to screen readers ("in Group 1"). */
+  readonly parentName?: string;
   readonly inPoint?: number;
   readonly outPoint?: number;
 }
@@ -98,6 +102,10 @@ export interface LayersPanelProps {
   readonly canPaste: boolean;
   readonly onStep: (ids: readonly string[], direction: 'up' | 'down') => void;
   readonly onMove: (ids: readonly string[], targetId: string, position: DropPosition) => void;
+  /** Put the layers in a new group (R3.4). */
+  readonly onGroup: (ids: readonly string[]) => void;
+  /** Dissolve the given groups, keeping their contents in place (R3.4). */
+  readonly onUngroup: (groupIds: readonly string[]) => void;
 }
 
 const isMod = (e: { ctrlKey: boolean; metaKey: boolean }) => e.ctrlKey || e.metaKey;
@@ -105,7 +113,7 @@ const isMod = (e: { ctrlKey: boolean; metaKey: boolean }) => e.ctrlKey || e.meta
 export function LayersPanel(props: LayersPanelProps) {
   const {
     layers, selectedIds, onSelectionChange, anchorId, onAddLayer, addLayerItems, durationFrames,
-    onToggleVisibility, onToggleLock, onSetVisible, onRename, onDelete, onDuplicate, onCopy, onPaste, canPaste, onStep, onMove,
+    onToggleVisibility, onToggleLock, onSetVisible, onRename, onDelete, onDuplicate, onCopy, onPaste, canPaste, onStep, onMove, onGroup, onUngroup,
   } = props;
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; rowId: string } | null>(null);
@@ -146,11 +154,14 @@ export function LayersPanel(props: LayersPanelProps) {
     const allLocked = rows.length > 0 && rows.every((l) => l.locked);
     const allHidden = rows.length > 0 && rows.every((l) => !l.visible);
     const many = ids.length > 1;
+    const groups = rows.filter((l) => l.kind === 'group').map((l) => l.id);
     return [
       { id: 'rename', label: 'Rename', shortcut: 'F2', disabled: many, onSelect: () => { setRenaming(rowId); } },
       { id: 'duplicate', label: many ? `Duplicate ${String(ids.length)} layers` : 'Duplicate', shortcut: formatChord('Mod+D'), onSelect: () => { onDuplicate(ids); } },
       { id: 'copy', label: 'Copy', shortcut: formatChord('Mod+C'), onSelect: () => { onCopy(ids); } },
       { id: 'paste', label: 'Paste', shortcut: formatChord('Mod+V'), disabled: !canPaste, onSelect: onPaste },
+      { id: 'group', label: many ? `Group ${String(ids.length)} layers` : 'Group layer', shortcut: formatChord('Mod+G'), separatorBefore: true, onSelect: () => { onGroup(ids); } },
+      { id: 'ungroup', label: 'Ungroup', shortcut: formatChord('Mod+Shift+G'), disabled: groups.length === 0, onSelect: () => { onUngroup(groups); } },
       { id: 'forward', label: 'Bring forward', shortcut: formatChord('Mod+]'), separatorBefore: true, onSelect: () => { onStep(ids, 'up'); } },
       { id: 'backward', label: 'Send backward', shortcut: formatChord('Mod+['), onSelect: () => { onStep(ids, 'down'); } },
       { id: 'lock', label: allLocked ? 'Unlock' : 'Lock', shortcut: formatChord('Mod+L'), separatorBefore: true, onSelect: () => { onToggleLock(ids); } },
@@ -193,6 +204,12 @@ export function LayersPanel(props: LayersPanelProps) {
       else if (k === 'v') { handled(); if (canPaste) onPaste(); }
       else if (k === 'a') { handled(); if (layers.length > 0) onSelectionChange(layers.map((l) => l.id), anchorId ?? rowId); }
       else if (k === 'l') { handled(); onToggleLock(targetsFrom(rowId)); }
+      else if (k === 'g' && e.shiftKey) {
+        handled();
+        const groups = layers.filter((l) => targetsFrom(rowId).includes(l.id) && l.kind === 'group').map((l) => l.id);
+        if (groups.length > 0) onUngroup(groups);
+      }
+      else if (k === 'g') { handled(); onGroup(targetsFrom(rowId)); }
       else if (key === ']') { handled(); onStep(targetsFrom(rowId), 'up'); }
       else if (key === '[') { handled(); onStep(targetsFrom(rowId), 'down'); }
     }
@@ -268,7 +285,8 @@ export function LayersPanel(props: LayersPanelProps) {
                 aria-selected={selected.has(layer.id)}
                 data-drop={drop?.targetId === layer.id ? drop.edge : undefined}
                 data-locked={layer.locked ? 'true' : undefined}
-                data-depth={layer.parentId ? 1 : 0}
+                data-depth={layer.depth ?? (layer.parentId ? 1 : 0)}
+                style={{ '--layer-depth': layer.depth ?? (layer.parentId ? 1 : 0) } as CSSProperties}
                 tabIndex={layer.id === (anchorId ?? layers[0]?.id) ? 0 : -1}
                 draggable={renaming !== layer.id}
                 onClick={(e: MouseEvent<HTMLDivElement>) => { select(layer.id, e); }}
@@ -324,7 +342,10 @@ export function LayersPanel(props: LayersPanelProps) {
                       onCancel={() => { setRenaming(null); focusRow(layer.id); }}
                     />
                   ) : (
-                    layer.name
+                    <>
+                      {layer.name}
+                      {layer.parentName ? <span className="mf-visually-hidden">, in {layer.parentName}</span> : null}
+                    </>
                   )}
                 </span>
                 <span role="gridcell" className={styles['layerKind']}>{layer.kind}</span>

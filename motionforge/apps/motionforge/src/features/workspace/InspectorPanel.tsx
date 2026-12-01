@@ -42,6 +42,16 @@ export interface InspectorPanelProps {
    * "border around every group" pattern — the shell's section boundary already expresses the edge.
    */
   readonly chrome?: 'bare' | 'framed';
+  /**
+   * The Parent control (R3.4): the groups the selected layer may be put in (its own descendants
+   * are left out, so a cycle cannot be chosen), and why it cannot be reparented when it cannot.
+   */
+  readonly parent?: {
+    readonly value: string | null;
+    readonly options: readonly { readonly id: string; readonly name: string; readonly depth: number }[];
+    readonly blockedReason: string | null;
+    readonly onChange: (parentId: string | null) => void;
+  } | undefined;
 }
 
 const PROPERTY_LABEL: Record<AnimatableProperty, string> = {
@@ -75,6 +85,7 @@ export function InspectorPanel({
   onCreateGraph,
   onDetachGraph,
   chrome = 'framed',
+  parent,
 }: InspectorPanelProps) {
   if (!project || !composition) {
     return (
@@ -141,7 +152,29 @@ export function InspectorPanel({
         <dt>Kind</dt><dd>{layer.kind}</dd>
         <dt>Visible</dt><dd>{layer.visible ? 'Yes' : 'Hidden'}</dd>
         <dt>Locked</dt><dd>{layer.locked ? 'Yes' : 'No'}</dd>
+        {parent ? (
+          <>
+            <dt><label htmlFor="inspector-parent">Parent</label></dt>
+            <dd>
+              <select
+                id="inspector-parent"
+                className={styles['select']}
+                value={parent.value ?? ''}
+                disabled={parent.blockedReason !== null}
+                aria-describedby={parent.blockedReason ? 'inspector-parent-why' : undefined}
+                title={parent.blockedReason ?? 'The group this layer belongs to. It stays where it is on screen.'}
+                onChange={(e) => { parent.onChange(e.currentTarget.value === '' ? null : e.currentTarget.value); }}
+              >
+                <option value="">None</option>
+                {parent.options.map((o) => (
+                  <option key={o.id} value={o.id}>{`${'\u2003'.repeat(o.depth)}${o.name}`}</option>
+                ))}
+              </select>
+            </dd>
+          </>
+        ) : null}
       </dl>
+      {parent?.blockedReason ? <p id="inspector-parent-why" className={styles['rowMeta']}>{parent.blockedReason}</p> : null}
       {/* Same wording the viewport caption and export queue use (skip-presentation.ts). */}
       {skipReason ? (
         <p className={styles['skipNotice']} role="status" data-testid="inspector-skip-reason">

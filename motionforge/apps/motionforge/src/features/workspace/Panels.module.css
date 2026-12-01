@@ -826,8 +826,8 @@
 .layerToggle[data-locked='true'] { color: var(--mf-accent); }
 .layerToggle svg { width: 14px; height: 14px; }
 
-/* A child of a group is indented one step, so the group reads as a container. */
-.layerRow[data-depth='1'] .layerName { padding-left: var(--mf-space-3); }
+/* A group's contents are indented one step per level, so the group reads as a container. */
+.layerName { padding-left: calc(var(--layer-depth, 0) * var(--mf-space-3)); }
 
 /* A locked layer's name is shown in italics: locked is a state, not disabled. */
 .layerRow[data-locked='true'] .layerName { font-style: italic; }

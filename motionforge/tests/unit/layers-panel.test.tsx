@@ -21,11 +21,11 @@ const LAYERS: LayerRowData[] = [
 
 type Spies = { [K in keyof LayersPanelProps]: LayersPanelProps[K] extends (...a: infer A) => infer R ? ReturnType<typeof vi.fn<(...a: A) => R>> : never };
 
-function Host({ spies, initial = [] as string[], canPaste = false }: { spies: Partial<Spies>; initial?: string[]; canPaste?: boolean }) {
+function Host({ spies, initial = [] as string[], canPaste = false, layers = LAYERS }: { spies: Partial<Spies>; initial?: string[]; canPaste?: boolean; layers?: LayerRowData[] }) {
   const [sel, setSel] = useState<{ ids: readonly string[]; anchor: string | null }>({ ids: initial, anchor: initial.at(-1) ?? null });
   return (
     <LayersPanel
-      layers={LAYERS}
+      layers={layers}
       selectedIds={sel.ids}
       anchorId={sel.anchor}
       onSelectionChange={(ids, anchor) => { spies.onSelectionChange?.(ids, anchor); setSel({ ids, anchor: ids.length ? anchor : null }); }}
@@ -42,6 +42,8 @@ function Host({ spies, initial = [] as string[], canPaste = false }: { spies: Pa
       canPaste={canPaste}
       onStep={spies.onStep ?? (() => {})}
       onMove={spies.onMove ?? (() => {})}
+      onGroup={spies.onGroup ?? (() => {})}
+      onUngroup={spies.onUngroup ?? (() => {})}
     />
   );
 }
@@ -254,5 +256,41 @@ describe('LayersPanel — drag reorder', () => {
     drag(row(/Solid 2/), 'dragover', dt, 115);
     drag(row(/Solid 2/), 'drop', dt, 115);
     expect(onMove).not.toHaveBeenCalled();
+  });
+});
+
+describe('LayersPanel — groups (R3.4)', () => {
+  const NESTED: LayerRowData[] = [
+    { id: 'g', name: 'Group 1', kind: 'group', visible: true, locked: false, depth: 0 },
+    { id: 'x', name: 'Inner', kind: 'solid', visible: true, locked: false, parentId: 'g', parentName: 'Group 1', depth: 1 },
+    { id: 'y', name: 'Outer', kind: 'solid', visible: true, locked: false, depth: 0 },
+  ];
+
+  it('indents by depth and tells screen readers which group a row is in', () => {
+    render(<Host spies={{}} layers={NESTED} />);
+    expect(row(/Inner/).getAttribute('data-depth')).toBe('1');
+    expect(row(/Inner/).style.getPropertyValue('--layer-depth')).toBe('1');
+    expect(row(/Inner/).textContent).toContain(', in Group 1');
+    expect(row(/Outer/).textContent).not.toContain(', in');
+  });
+
+  it('Ctrl+G groups the selection; Ctrl+Shift+G ungroups only the groups in it', () => {
+    const onGroup = vi.fn();
+    const onUngroup = vi.fn();
+    render(<Host spies={{ onGroup, onUngroup }} layers={NESTED} initial={['g', 'y']} />);
+    fireEvent.keyDown(row(/Outer/), { key: 'g', ctrlKey: true });
+    expect(onGroup).toHaveBeenCalledWith(['g', 'y']);
+    fireEvent.keyDown(row(/Outer/), { key: 'G', ctrlKey: true, shiftKey: true });
+    expect(onUngroup).toHaveBeenCalledWith(['g']);
+  });
+
+  it('Ungroup is disabled in the menu when no group is targeted, and inert on the key', () => {
+    const onUngroup = vi.fn();
+    render(<Host spies={{ onUngroup }} layers={NESTED} initial={['y']} />);
+    fireEvent.keyDown(row(/Outer/), { key: 'G', ctrlKey: true, shiftKey: true });
+    expect(onUngroup).not.toHaveBeenCalled();
+    fireEvent.contextMenu(row(/Outer/), { clientX: 1, clientY: 1 });
+    expect((screen.getByRole('menuitem', { name: /Ungroup/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Group layer/ }));
   });
 });
