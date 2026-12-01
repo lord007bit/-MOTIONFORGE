@@ -35,6 +35,14 @@
       "15": "e556db7b4507b26ebe8eccef1ad0414beb88bd203b335f31c03a3dd1b0348fd6",
       "29": "0c6e6bec8a3a9ba793636b1601225e29adab8d156f25678913cea182e151f99f",
       "45": "981d9dde401f1a0169390277f947e1ffc934d4f73fbbb73ea6880492e6c50034"
+    },
+    "v5": {
+      "0": "80551067157ee55e2e4b8fd4917166d8f6265dd96b60e366cd1470b51fc1c83a",
+      "7": "596810be248a2ff15f8b865423dae875d856ac95954e3613ebe8f19d0238f3d8",
+      "15": "7454252a2794b69aa951b0a2e6b0578f04b095ccb41e836ee9ff938c03c3ca51",
+      "29": "031134a1c9e35b1f0469c1ae1a4d76f9b324850dbe52516c487b99dd0663bef1",
+      "45": "dc6534eca350941ffce021ead42d9bd9699f71c1d629c783d49d6fae121000b8"
     }
-  }
+  },
+  "capturedWithV5": "schema v5 evaluator + @mf/render-ref at 23a3527 (R3 signed off), before any R4 change"
 }
