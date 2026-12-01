@@ -467,7 +467,10 @@ function validateTrack(raw: unknown, path: string, issues: DomainIssue[]): void 
   const property = raw['property'];
   if (!isNonEmptyString(property)) {
     issues.push({ path: `${path}.property`, message: 'required property path' });
-  } else if (!/^[a-zA-Z]+(\.[a-zA-Z]+)+$/.test(property)) {
+  } else if (!/^[a-zA-Z]+(\.[A-Za-z0-9_-]+)+$/.test(property)) {
+    // BUG-27 (R4.1): segments after the first were letters only, but effect and mask ids are
+    // generated as `fx-1` / `mask-1`, so a track on `effect.fx-1.radius` made the whole project
+    // fail validation on its next load. The first segment names the family and stays letters.
     issues.push({ path: `${path}.property`, message: 'property must be a dotted path such as transform.x' });
   }
   const keys = raw['keys'];

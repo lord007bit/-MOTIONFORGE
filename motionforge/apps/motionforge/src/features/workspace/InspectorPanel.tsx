@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { ColorField, NumberField, Panel, Vec2Field } from '@mf/ui';
 import type { Composition, ProjectDocument } from '@mf/doc';
-import { ANIMATABLE_PROPERTIES, resolveTransform, type AnimatableProperty } from '@mf/anim';
+import { ANIMATABLE_PROPERTIES, TRANSFORM_PROPERTY_SPECS, resolveTransform, type AnimatableProperty } from '@mf/anim';
 import type { DocumentKeyframe } from '@mf/doc';
 import styles from './Panels.module.css';
 
@@ -71,14 +71,8 @@ export interface InspectorPanelProps {
   readonly onCompositionSettings?: (() => void) | undefined;
 }
 
-const PROPERTY_LABEL: Record<AnimatableProperty, string> = {
-  'transform.x': 'Position X',
-  'transform.y': 'Position Y',
-  'transform.scaleX': 'Scale X',
-  'transform.scaleY': 'Scale Y',
-  'transform.rotationDeg': 'Rotation',
-  'transform.opacity': 'Opacity',
-};
+/** Labels come from the property registry (R4.1), the one place every surface reads them from. */
+const PROPERTY_LABEL = Object.fromEntries(TRANSFORM_PROPERTY_SPECS.map((p) => [p.path, p.label])) as Record<AnimatableProperty, string>;
 
 /**
  * Read-only inspector for Stage 1. It reports the real values held in the

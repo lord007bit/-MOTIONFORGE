@@ -32,7 +32,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { Composition, Layer, ProjectDocument } from '@mf/doc';
-import { formatTimecode, rational } from '@mf/anim';
+import { formatTimecode, propertySpec, rational } from '@mf/anim';
 import { useCoordination, useCoordinationStore, useDispatch } from '../../app/coordination/store.js';
 import { animCommands, keyCollisionMessage, keyMoveCollisions } from '../../commands/animCommands.js';
 import { activeLayerId, timelineSelection } from '../../app/coordination/selectors.js';
@@ -76,15 +76,15 @@ const ROW_H = 24;
 const RULER_H = 24;
 const TRACK_HEADER_W = 168;
 
-/** Properties shown as sub-rows when a layer is expanded. */
-const PROPERTY_LABELS: Record<string, string> = {
-  'transform.x': 'Position X',
-  'transform.y': 'Position Y',
-  'transform.scaleX': 'Scale X',
-  'transform.scaleY': 'Scale Y',
-  'transform.rotationDeg': 'Rotation',
-  'transform.opacity': 'Opacity',
-};
+/**
+ * Label of a property row, from the property registry (R4.1). Properties outside the Transform
+ * group carry their group, so two "Radius" rows (a blur and a polygon mask) can be told apart.
+ */
+function trackLabel(layer: Layer, property: string): string {
+  const spec = propertySpec(layer, property);
+  if (!spec) return property;
+  return spec.groupId === 'transform' ? spec.label : `${spec.group} › ${spec.label}`;
+}
 
 export function TimelineEditor({ document: _document, composition, onCommand, snapPx = SNAP_PX, onNotice }: TimelineEditorProps) {
   void _document;
@@ -669,8 +669,8 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
                             data-testid="keyframe"
                             data-key-id={id}
                             style={{ left: xForFrame(k.frame) - TRACK_HEADER_W }}
-                            title={`${PROPERTY_LABELS[track.property] ?? track.property} @ ${String(k.frame)}`}
-                            aria-label={`Keyframe ${PROPERTY_LABELS[track.property] ?? track.property} frame ${String(k.frame)}`}
+                            title={`${trackLabel(layer, track.property)} @ ${String(k.frame)}`}
+                            aria-label={`Keyframe ${trackLabel(layer, track.property)} frame ${String(k.frame)}`}
                             onClick={(e) => { if (e.detail === 0) dispatch({ type: 'selectKey', layerId: layer.id, property: track.property, frame: k.frame, additive: e.shiftKey }); }}
                             onPointerDown={(e) => beginKeyDrag(e, layer.id, track.property, k.frame)}
                             onPointerMove={moveKeyDrag}
@@ -685,7 +685,7 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
                   propertyTracks.map((track) => (
                     <div key={track.property} className={styles.subRow}>
                       <div className={styles.subHeader}>
-                        {PROPERTY_LABELS[track.property] ?? track.property}
+                        {trackLabel(layer, track.property)}
                       </div>
                       <div className={styles.lane} style={{ height: ROW_H }}>
                         {track.keys.map((k) => {
@@ -700,7 +700,7 @@ export function TimelineEditor({ document: _document, composition, onCommand, sn
                               data-testid="keyframe"
                               data-key-id={id}
                               style={{ left: xForFrame(k.frame) - TRACK_HEADER_W }}
-                              aria-label={`Keyframe ${PROPERTY_LABELS[track.property] ?? track.property} frame ${String(k.frame)} value ${String(k.value)}`}
+                              aria-label={`Keyframe ${trackLabel(layer, track.property)} frame ${String(k.frame)} value ${String(k.value)}`}
                               onClick={(e) => { if (e.detail === 0) dispatch({ type: 'selectKey', layerId: layer.id, property: track.property, frame: k.frame, additive: e.shiftKey }); }}
                             onPointerDown={(e) => beginKeyDrag(e, layer.id, track.property, k.frame)}
                               onPointerMove={moveKeyDrag}

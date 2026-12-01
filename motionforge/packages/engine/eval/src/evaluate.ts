@@ -19,7 +19,7 @@ import { isLayerActiveAt, type Composition, type EmitterSettings, type Layer, ty
 import { buildSnapshot, simulateParticles } from '@mf/sim';
 import { animateCluster } from './kinetic.js';
 import { cachedGlyphOutline, layoutText, loadedFont } from '@mf/text';
-import { effectTrackKey, indexTracks, narrowDocumentTracks, resolveTransform, sampleTrack, type Track } from '@mf/anim';
+import { animateLayer, effectTrackKey, indexTracks, narrowDocumentTracks, resolveTransform, sampleTrack, type Track } from '@mf/anim';
 import {
   COMPOSITION_LIMITS,
   IR_LIMITS,
@@ -705,6 +705,15 @@ function layerFallbackColor(index: number): ReturnType<typeof linearFromSrgb> {
 }
 
 /** Colour authored in the document's input space, decoded to linear. */
+/** Ids of layers with at least one track on a non-transform property (see `animateLayer`). */
+function contentAnimatedLayers(tracks: ReadonlyMap<string, Track>): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const t of tracks.values()) {
+    if (!(t.property as string).startsWith('transform.')) out.add(t.layerId);
+  }
+  return out;
+}
+
 function decodeColor(c: { r: number; g: number; b: number; a: number }, inputSpace: string): ReturnType<typeof linearFromSrgb> {
   // `linearFromSrgb` is the sRGB decode; other registered spaces decode through
   // the same registry the renderer uses, so there is one definition of each.
@@ -781,9 +790,29 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
   }
 
   const { roots, childrenOf } = indexHierarchy(composition);
-  const byId = new Map<string, Layer>();
-  for (const layer of composition.layers) byId.set(layer.id as string, layer);
   const tracks = ctx.tracksByComposition.get(composition.id as string) ?? new Map<string, Track>();
+  /**
+   * Animated content (R4.1): every non-transform property in the registry (colours, sizes, font
+   * size, stroke width, mask geometry and feather, effect parameters) is sampled here and written
+   * into a per-frame copy of the layer, so the code below reads one value per property whether it
+   * is animated or not. Only layers with such a track are copied; the rest are used as they are.
+   * Parents are looked up in the same map, so a parent's animated anchor places its children.
+   */
+  const contentAnimated = contentAnimatedLayers(tracks);
+  const byId = new Map<string, Layer>();
+  for (const raw of composition.layers) {
+    byId.set(
+      raw.id as string,
+      contentAnimated.has(raw.id as string)
+        ? animateLayer(raw, (path, type) => {
+          if (type !== 'scalar') return null;
+          const track = tracks.get(`${raw.id as string}::${path}`);
+          const v = track ? sampleTrack(track, ctx.frame) : null;
+          return v !== null && Number.isFinite(v) ? v : null;
+        })
+        : raw,
+    );
+  }
 
   /**
    * Build one layer, or report a hard failure.
@@ -795,7 +824,8 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
    */
   type BuildOutcome = { readonly ok: true; readonly node: SceneNode | null } | { readonly ok: false; readonly failure: EvaluateFailure };
 
-  const build = (layer: Layer): BuildOutcome => {
+  const build = (raw: Layer): BuildOutcome => {
+    const layer = byId.get(raw.id as string) ?? raw;
     /**
      * In and out points (v5). Outside `[inPoint, outPoint)` the layer does not exist: nothing is
      * resolved, simulated, drawn or reported as skipped, and a group takes its children with it.
@@ -1046,7 +1076,7 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
           transform: resolved.transform,
           paint: {
             kind: 'solid',
-            color: solid ? decodeColor(solid.color, ctx.inputSpace) : layerFallbackColor(composition.layers.indexOf(layer)),
+            color: solid ? decodeColor(solid.color, ctx.inputSpace) : layerFallbackColor(composition.layers.findIndex((l) => l.id === layer.id)),
           },
           opacity: resolved.opacity,
           masks: resolveMasks(layer),

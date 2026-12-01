@@ -13,7 +13,7 @@
  */
 import type { Composition, DocumentKeyframe, DocumentTrack, Layer, ProjectDocument } from '@mf/doc';
 import type { LayerId } from '@mf/core';
-import { resolveOnKeyRemoval, withKeyedEdit } from '@mf/anim';
+import { propertySpec, resolveOnKeyRemoval, withKeyedEdit } from '@mf/anim';
 
 /** Locate the composition owning `layerId`, and the track for a property. */
 function findTrack(
@@ -57,37 +57,39 @@ function layerFor(doc: ProjectDocument, layerId: string): Layer | undefined {
   return undefined;
 }
 
-/** Authored value of the property a track path names, or 0 when it is not a transform field. */
+/**
+ * Authored (static) value of the property a track path names, read through the property registry.
+ *
+ * BUG-26: this used to assume every path was `transform.<field>`. For `effect.<id>.radius` it read
+ * `transform["<id>"]` (absent, so 0), and `writeStatic` below wrote `transform["<id>"] = …`: removing
+ * the last key of an effect parameter added a junk field to the layer's transform and never touched
+ * the parameter, and a keyed edit recorded 0 as the value to restore. Paths the registry does not
+ * list (3D object paths, keyed in the 3D panel until R6) have no static here: 0 is used as before,
+ * and nothing is written.
+ */
 function staticValueFor(doc: ProjectDocument, layerId: string, property: string): number {
-  const field = property.split('.')[1];
   const layer = layerFor(doc, layerId);
-  if (!field || !layer) return 0;
-  const value = (layer.transform as unknown as Record<string, number>)[field];
+  const value = layer ? propertySpec(layer, property)?.read(layer) : null;
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-/** Write a property's authored value back onto its layer, leaving other fields alone. */
+/** Write a property's authored value back onto its layer, leaving every other field alone. */
 function writeStatic(
   doc: ProjectDocument,
   layerId: string,
   property: string,
   value: number,
 ): ProjectDocument {
-  const field = property.split('.')[1];
   const layer = layerFor(doc, layerId);
-  if (!field || !layer) return doc;
-  const transform = layer.transform as unknown as Record<string, number>;
-  if (transform[field] === value) return doc;
+  const spec = layer ? propertySpec(layer, property) : null;
+  if (!layer || !spec || spec.type !== 'scalar') return doc;
+  const next = spec.write(layer, value);
+  if (next === layer) return doc;
   return {
     ...doc,
     compositions: doc.compositions.map((c) =>
       c.layers.some((l) => l.id === layerId)
-        ? {
-            ...c,
-            layers: c.layers.map((l) =>
-              l.id === layerId ? { ...l, transform: { ...l.transform, [field]: value } } : l,
-            ),
-          }
+        ? { ...c, layers: c.layers.map((l) => (l.id === layerId ? next : l)) }
         : c,
     ),
   };

@@ -63,10 +63,22 @@ export const isScene3DPath = (property: string): boolean =>
     property,
   );
 
+/**
+ * Scalar content paths from the property registry (R4.1): stroke width, font size, and a mask's
+ * feather, corner radius, radius and rotation. Recognised here for the same reason as the 3D
+ * family: a track this boundary does not recognise is dropped before it reaches the evaluator.
+ * Colour and vec2 properties are typed tracks (R4.3), not scalar tracks, and are not listed.
+ */
+export const isContentScalarPath = (property: string): boolean =>
+  property === 'shape.stroke.width' ||
+  property === 'text.fontSize' ||
+  /^mask\.[A-Za-z0-9_-]+\.(?:feather|cornerRadius|radius|rotationDeg)$/.test(property);
+
 export const isAnimatableProperty = (property: string): boolean =>
   (ANIMATABLE_PROPERTIES as readonly string[]).includes(property) ||
   /^effect\.[A-Za-z0-9_-]+\.[A-Za-z0-9_]+$/.test(property) ||
-  isScene3DPath(property);
+  isScene3DPath(property) ||
+  isContentScalarPath(property);
 
 export interface Track {
   /** Layer this track drives. Stable document identity, not an index. */
