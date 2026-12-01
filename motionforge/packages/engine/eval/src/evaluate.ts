@@ -1166,9 +1166,15 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
       transform: placement,
       opacity: resolved.ownOpacity,
       blend: BLEND_OF(layer),
-      masks: resolveMasks(layer),
+      // A precomp shows its own frame and nothing outside it, as in every compositor: the
+      // composition's bounds, in its own pixel space, intersect whatever the layer's masks allow.
+      masks: [...resolveMasks(layer), compositionBoundsMask(layer.id as string, target)],
       effects: resolveEffects(layer, ctx.frame, tracks),
-      children: nested.nodes,
+      // BUG-23: the nested nodes are evaluated in the target's own pixel space, and both renderers
+      // paint a container's children as they are (a group's children already carry the whole
+      // chain). So the placement must be folded into every nested node, exactly as a group's
+      // transform is; leaving it on the container drew every precomp at the origin, unscaled.
+      children: nested.nodes.map((n) => placeNode(n, placement)),
       width: target.settings.width,
       height: target.settings.height,
       },
@@ -1186,14 +1192,53 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
 
 /** Map a parent frame into a nested composition's timeline, exactly. */
 export function mapFrame(parent: Composition, child: Composition, frame: number): number {
-  const parentFps = parent.settings.fpsNumerator / parent.settings.fpsDenominator;
-  const childFps = child.settings.fpsNumerator / child.settings.fpsDenominator;
-  if (parentFps === childFps) return frame;
-  const seconds = frame / parentFps;
-  // Integer target frames: sub-frame placement would make a nested composition
-  // depend on a time the document cannot express, and two renderers sampling at
-  // different sub-frame offsets would disagree.
-  return Math.round(seconds * childFps);
+  /**
+   * BUG-12 (fixed in R3.6): exact rational arithmetic, and the frame whose interval contains the time.
+   *
+   * Parent frame `f` starts at `f · pd / pn` seconds; the child frame showing then is
+   * `⌊f · pd · cn / (pn · cd)⌋`. Two things were wrong before:
+   *  - it went through floating-point fps (`30000/1001` is not exact), so equality and rounding
+   *    near frame boundaries depended on representation error;
+   *  - it rounded to the *nearest* child frame, so a 30 fps precomp in a 60 fps parent showed its
+   *    frame 1 at t = 1/60 s, half a frame before that frame begins.
+   * Integer target frames are kept: sub-frame placement would make a nested composition depend on
+   * a time the document cannot express, and two renderers sampling differently would disagree.
+   */
+  const { fpsNumerator: pn, fpsDenominator: pd } = parent.settings;
+  const { fpsNumerator: cn, fpsDenominator: cd } = child.settings;
+  if (pn * cd === cn * pd) return frame;
+  return floorDiv(frame * pd * cn, pn * cd);
+}
+
+/**
+ * `⌊a / b⌋` for non-negative safe integers, exact. The float quotient can land on the integer
+ * above when the true quotient is just below it; one correction step each way makes it exact.
+ */
+export function floorDiv(a: number, b: number): number {
+  let q = Math.floor(a / b);
+  if (q * b > a) q -= 1;
+  else if ((q + 1) * b <= a) q += 1;
+  return q;
+}
+
+/** Fold a placement into a node and, for containers, everything inside it. */
+function placeNode(node: SceneNode, placement: Mat3): SceneNode {
+  const transform = multiplyMat3(placement, node.transform);
+  if (node.kind === 'group' || node.kind === 'composition-ref') {
+    return { ...node, transform, children: node.children.map((c) => placeNode(c, placement)) };
+  }
+  return { ...node, transform };
+}
+
+/** An intersect mask covering a composition's own frame, in its pixel space. */
+function compositionBoundsMask(layerId: string, target: Composition): IrMask {
+  return {
+    id: `${layerId}:bounds`,
+    mode: 'intersect',
+    inverted: false,
+    feather: 0,
+    geometry: { kind: 'rect', x: 0, y: 0, width: target.settings.width, height: target.settings.height, cornerRadius: 0 },
+  };
 }
 
 /**
