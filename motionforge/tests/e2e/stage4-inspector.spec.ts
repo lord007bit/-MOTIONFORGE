@@ -83,13 +83,13 @@ async function setUpShapeLayer(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Add layer' }).click();
   await page.getByRole('menuitem', { name: 'Rectangle' }).click();
   await expect(layersPanel(page).getByRole('row')).toHaveCount(1);
-  await expect(page.getByTestId('stage4-panel')).toHaveAttribute('data-layer-id', /.+/);
+  await expect(page.getByTestId('effects-panel')).toHaveAttribute('data-layer-id', /.+/);
 }
 
 test.describe('Stage 4 inspector', () => {
   test('every effect control writes the document and is undoable', async ({ page }) => {
     await setUpShapeLayer(page);
-    const panel = page.getByTestId('stage4-panel');
+    const panel = page.getByTestId('effects-panel');
 
     // ---- add: the catalogue's four effects, one at a time ---------------
     await panel.getByTestId('add-effect-gaussian-blur').click();
@@ -167,7 +167,7 @@ test.describe('Stage 4 inspector', () => {
 
   test('every mask control writes the document, and mode changes the render', async ({ page }) => {
     await setUpShapeLayer(page);
-    const panel = page.getByTestId('stage4-panel');
+    const panel = page.getByTestId('effects-panel');
 
     await panel.getByTestId('add-mask-ellipse').click();
     let layer = await readLayer(page);
@@ -217,7 +217,7 @@ test.describe('Stage 4 inspector', () => {
 
   test('blend mode selection is stored, and normal removes the field', async ({ page }) => {
     await setUpShapeLayer(page);
-    const panel = page.getByTestId('stage4-panel');
+    const panel = page.getByTestId('effects-panel');
     const select = panel.getByTestId('blend-select');
 
     for (const mode of ['multiply', 'screen', 'add', 'difference', 'overlay'] as const) {
@@ -234,7 +234,7 @@ test.describe('Stage 4 inspector', () => {
 
   test('shape geometry and stroke edit real render inputs', async ({ page }) => {
     await setUpShapeLayer(page);
-    const panel = page.getByTestId('stage4-panel');
+    const panel = page.getByTestId('effects-panel');
 
     for (const kind of ['ellipse', 'polygon', 'line', 'path', 'rect'] as const) {
       await panel.getByTestId(`shape-kind-${kind}`).click();
@@ -259,7 +259,7 @@ test.describe('Stage 4 inspector', () => {
 
   test('the effect stack survives a save and reload', async ({ page }) => {
     await setUpShapeLayer(page);
-    const panel = page.getByTestId('stage4-panel');
+    const panel = page.getByTestId('effects-panel');
     await panel.getByTestId('add-effect-hue-saturation').click();
     await panel.getByTestId('blend-select').selectOption('screen');
     await panel.getByTestId('add-mask-polygon').click();

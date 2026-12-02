@@ -14,7 +14,7 @@ import {
   propertyGroups,
   propertyValueAt,
 } from '../../apps/motionforge/src/commands/propertyCommands.js';
-import { defaultEffect, stage4Commands } from '../../apps/motionforge/src/commands/stage4Commands.js';
+import { defaultEffect, effectCommands } from '../../apps/motionforge/src/commands/effectCommands.js';
 import { propertySpec } from '@mf/anim';
 
 const RED = { r: 1, g: 0, b: 0, a: 1 };
@@ -119,10 +119,10 @@ describe('propertyCommands', () => {
 });
 
 describe('keyAnimatedChanges: older panels key animated properties', () => {
-  it('an effect parameter edited through stage4Commands while animated becomes a key, not an invisible static', () => {
+  it('an effect parameter edited through effectCommands while animated becomes a key, not an invisible static', () => {
     const { doc, compId, layerId } = project();
     const d = animate(doc, compId, layerId, 'effect.fx-1.radius', 0, 20);
-    const staticEdit = stage4Commands.setEffectParam(d, layerId, 'fx-1', 'radius', 50);
+    const staticEdit = effectCommands.setEffectParam(d, layerId, 'fx-1', 'radius', 50);
     const keyed = keyAnimatedChanges(d, staticEdit, 5);
     expect(layerOf(keyed).effects![0]!.params['radius']).toBe(layerOf(d).effects![0]!.params['radius']);
     expect(keyed.compositions[0]!.tracks[0]!.keys.map((k) => [k.frame, k.value])).toEqual([[0, 0], [5, 50], [10, 20]]);
@@ -135,7 +135,7 @@ describe('keyAnimatedChanges: older panels key animated properties', () => {
     const comp = d.compositions[0]!;
     // The Shape panel shows `layerAtFrame` and rebuilds the whole stroke when only the width changes.
     const shownLayer = layerAtFrame(d, comp, comp.layers[0]!, 5);
-    const staticEdit = stage4Commands.setLayerStroke(d, layerId, { ...shownLayer.stroke!, width: 6 });
+    const staticEdit = effectCommands.setLayerStroke(d, layerId, { ...shownLayer.stroke!, width: 6 });
     const out = keyAnimatedChanges(d, staticEdit, 5);
     expect(layerOf(out).stroke!.width).toBe(6); // unanimated: the static edit stands
     expect(out.compositions[0]!.typedTracks![0]!.keys.map((k) => k.frame)).toEqual([0, 10]); // no spurious colour key
@@ -144,7 +144,7 @@ describe('keyAnimatedChanges: older panels key animated properties', () => {
 
   it('leaves edits of unanimated layers, and no-ops, exactly as they were', () => {
     const { doc, layerId } = project();
-    const edit = stage4Commands.setEffectParam(doc, layerId, 'fx-1', 'radius', 30);
+    const edit = effectCommands.setEffectParam(doc, layerId, 'fx-1', 'radius', 30);
     expect(keyAnimatedChanges(doc, edit, 5)).toBe(edit);
     expect(keyAnimatedChanges(doc, doc, 5)).toBe(doc);
   });

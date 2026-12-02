@@ -212,8 +212,14 @@ const applyEffect = (source: GraphSurface, target: GraphSurface, effect: EffectO
     }
     return;
   }
-  if (effect.type === 'drop-shadow') {
-    // Not used by any graph node; the composition pipeline owns it. Copy through
+  if (
+    effect.type === 'drop-shadow' ||
+    effect.type === 'glow' ||
+    effect.type === 'gradient-ramp' ||
+    effect.type === 'fill' ||
+    effect.type === 'tint'
+  ) {
+    // Not used by any graph node; the composition pipeline owns these. Copy through
     // rather than silently doing nothing, so a plan built elsewhere still renders.
     target.data.set(source.data);
     return;

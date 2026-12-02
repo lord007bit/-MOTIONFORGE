@@ -37,7 +37,7 @@
 
 import type { GraphConnection, GraphNode, NodeGraph } from '@mf/doc';
 import type { DrawCommand, EffectOp } from '@mf/render';
-import { nodeDefinition, resolveParams, type GraphParamValue } from './registry.js';
+import { GRAPH_TIME_ZERO, nodeDefinition, resolveParams, type GraphParamValue, type GraphTime } from './registry.js';
 import { validateGraph, type GraphIssue, type GraphValidation } from './validate.js';
 
 /* ------------------------------------------------------------------ *
@@ -188,6 +188,11 @@ export interface CompileOptions {
    * content" is a fact about the caller's situation, not about the graph.
    */
   readonly layerTarget?: string;
+  /**
+   * The frame the graph is evaluated at (R5.1). Absent means frame 0, which is what every graph
+   * looked like before time existed; only `value.time` reads it.
+   */
+  readonly time?: GraphTime;
 }
 
 export function compileGraph(graph: NodeGraph, validation: GraphValidation = validateGraph(graph), options: CompileOptions = {}): GraphCompileResult {
@@ -353,7 +358,7 @@ export function compileGraph(graph: NodeGraph, validation: GraphValidation = val
           return connection ? numbers.get(connection.from.node) : undefined;
         })
         .filter((v): v is number => v !== undefined);
-      numbers.set(id, def.compute ? def.compute(params, inputValues) : 0);
+      numbers.set(id, def.compute ? def.compute(params, inputValues, options.time ?? GRAPH_TIME_ZERO) : 0);
       continue;
     }
 
@@ -803,6 +808,14 @@ export function compileGraph(graph: NodeGraph, validation: GraphValidation = val
     }),
     ...graph.connections.map((c) => `${c.from.node}:${c.from.port}>${c.to.node}:${c.to.port}`),
     graph.outputNodeId ?? '',
+    /**
+     * Every computed number (R5.1). Parameters alone identified the output while numbers were a
+     * pure function of parameters; with `value.time` they also depend on the frame, and a
+     * signature that left them out would let the cache serve frame 0's picture at frame 30.
+     * Only numbers — not the time itself — so a graph with no time node keeps one signature
+     * across the whole timeline.
+     */
+    ...[...numbers].map(([nodeId, value]) => `#${nodeId}=${String(value)}`),
   ]);
 
   return {

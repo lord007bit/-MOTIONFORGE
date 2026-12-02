@@ -140,3 +140,23 @@ export function canHostGraph(layer: Layer | null): boolean {
   if (!layer) return false;
   return layer.kind !== 'group';
 }
+
+/**
+ * The document the **preview** renders while "View on canvas" (R5.5) shows `nodeId` of `graphId`:
+ * that graph's output retargeted to the node, everything else identical. Never saved or exported —
+ * the caller passes it to the viewport only. Returns `document` itself when there is nothing to
+ * view (no override, the graph or node is gone, or the node is already the output), so the
+ * preview's caches see an unchanged document.
+ */
+export function withGraphOutputView(
+  document: ProjectDocument | null,
+  view: { readonly graphId: string; readonly nodeId: string } | null,
+): ProjectDocument | null {
+  if (!document || !view) return document;
+  const graph = document.graphs?.find((g) => g.id === view.graphId);
+  if (!graph || graph.outputNodeId === view.nodeId || !graph.nodes.some((n) => n.id === view.nodeId)) return document;
+  return {
+    ...document,
+    graphs: document.graphs!.map((g) => (g === graph ? { ...g, outputNodeId: view.nodeId as NodeGraph['outputNodeId'] } : g)),
+  };
+}

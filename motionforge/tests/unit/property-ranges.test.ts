@@ -23,7 +23,7 @@ import {
 } from '@mf/doc';
 import { EFFECT_CATALOGUE, propertiesOf, propertySpec, type PropertySpec } from '@mf/anim';
 import { propertyCommands } from '../../apps/motionforge/src/commands/propertyCommands.js';
-import { defaultEffect, defaultGeometry, stage4Commands } from '../../apps/motionforge/src/commands/stage4Commands.js';
+import { defaultEffect, defaultGeometry, effectCommands } from '../../apps/motionforge/src/commands/effectCommands.js';
 
 const RED = { r: 1, g: 0, b: 0, a: 1 };
 
@@ -111,15 +111,15 @@ describe('BUG-28: edits within the registry range saved projects the validator r
   it('legacy effects panel: Input black cannot reach Input white, nor white reach black', () => {
     const doc = shape();
     const id = levelsId();
-    const black = stage4Commands.setEffectParam(doc, 'L1', id, 'inLow', 1);
+    const black = effectCommands.setEffectParam(doc, 'L1', id, 'inLow', 1);
     const fx = (d: ProjectDocument) => d.compositions[0]!.layers[0]!.effects!.find((e) => e.id === id)!.params;
     expect(fx(black)['inLow']).toBeCloseTo(0.99, 10);
     expect(issuesOf(black)).toEqual([]);
-    const white = stage4Commands.setEffectParam(doc, 'L1', id, 'inHigh', 0);
+    const white = effectCommands.setEffectParam(doc, 'L1', id, 'inHigh', 0);
     expect(fx(white)['inHigh']).toBeCloseTo(0.01, 10);
     expect(issuesOf(white)).toEqual([]);
     // Unrelated parameters keep their plain range.
-    expect(fx(stage4Commands.setEffectParam(doc, 'L1', id, 'outLow', 1))['outLow']).toBe(1);
+    expect(fx(effectCommands.setEffectParam(doc, 'L1', id, 'outLow', 1))['outLow']).toBe(1);
   });
 
   it('property tree: mask size and polygon radius cannot be set to 0', () => {

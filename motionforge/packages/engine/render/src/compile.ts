@@ -41,6 +41,7 @@ import type {
   GroupNode,
   ImageNode,
   IrEffect,
+  IrTrackMatte,
   IrMask,
   IrShapeGeometry,
   SceneNode,
@@ -182,6 +183,7 @@ function effectToOp(effect: IrEffect): EffectOp {
     opacity: clamp01(effect.opacity),
     params: effect.params,
     ...(effect.color ? { color: { ...effect.color } } : {}),
+    ...(effect.secondaryColor ? { secondaryColor: { ...effect.secondaryColor } } : {}),
   };
 }
 
@@ -539,7 +541,8 @@ export function compileFrame(frame: EvaluatedFrame, options: CompileOptions = {}
     const effects = (node.effects ?? []).filter((e) => e.enabled && e.opacity > 0);
     const blend = node.blend ?? 'normal';
     const hasStroke = node.kind === 'shape' && node.stroke !== null && node.stroke.width > 0;
-    return masks.length > 0 || effects.length > 0 || blend !== 'normal' || hasStroke || fillIsAnalytic(node);
+    // A matted layer is multiplied by its matte as a whole, so it needs a surface of its own (R5.3).
+    return masks.length > 0 || effects.length > 0 || blend !== 'normal' || hasStroke || fillIsAnalytic(node) || node.matte !== undefined;
   };
 
   /**
@@ -559,8 +562,14 @@ export function compileFrame(frame: EvaluatedFrame, options: CompileOptions = {}
     let current = startTarget;
     let other = spare;
     let currentDeps = deps;
+    /**
+     * A later `add` mask needs the unmasked layer (BUG-36), so the chain must not overwrite it:
+     * a third target takes its place in the ping-pong and `startTarget` stays intact.
+     */
+    const needsUnmasked = masks.some((m, i) => i > 0 && m.mode === 'add');
+    const scratch = needsUnmasked ? newTarget() : null;
 
-    for (const mask of masks) {
+    for (const [index, mask] of masks.entries()) {
       const op = maskToOp(mask, transform);
       if (!op) {
         diagnostics.push({
@@ -574,12 +583,18 @@ export function compileFrame(frame: EvaluatedFrame, options: CompileOptions = {}
       passSeq += 1;
       // Read from `current`, write to `other`: the ping-pong keeps source and
       // destination distinct, which WebGPU requires.
-      pushPass({ kind: 'mask', id, source: current, target: other, masks: [op] }, currentDeps);
+      const union = index > 0 && mask.mode === 'add';
+      pushPass(
+        { kind: 'mask', id, source: current, target: other, masks: [op], ...(union ? { unmaskedSource: startTarget } : {}) },
+        currentDeps,
+      );
       currentDeps = [...currentDeps, id];
       const swap = current;
       current = other;
-      other = swap;
+      other = scratch !== null && swap === startTarget ? scratch : swap;
     }
+    // The extra target is released here; the caller releases the pair it handed in.
+    if (scratch !== null) dropTarget();
     return { target: current, spare: other, deps: currentDeps };
   };
 
@@ -598,15 +613,73 @@ export function compileFrame(frame: EvaluatedFrame, options: CompileOptions = {}
       if (!effect.enabled || effect.opacity <= 0) continue;
       const op = effectToOp(effect);
 
+      if (effect.type === 'glow') {
+        /**
+         * Glow (R5.4, spec §5.6) is four passes: a bright pass into a scratch target, the
+         * gaussian-blur kernel along each axis, and a combine on the vertical pass, which reads the
+         * effect's input — untouched in `current` — as its mix source and adds the blurred glow to
+         * it. A radius whose kernel is a single tap still runs both axes with that one-tap kernel:
+         * the combine needs a pass either way, and an identity tap costs one texel read.
+         */
+        const radius = effect.params['radius'] ?? 0;
+        const kernel = radius > 0 ? gaussianKernel(radius / 3, COMPOSITION_LIMITS.maxBlurRadius) : [1];
+        const bright = newTarget();
+        const blurred = newTarget();
+        const bId = `fx-${String(passSeq)}`;
+        passSeq += 1;
+        pushPass({ kind: 'effect', id: bId, source: current, target: bright, effect: { ...op, opacity: 1 } }, currentDeps);
+        const hId = `fx-${String(passSeq)}`;
+        passSeq += 1;
+        pushPass({ kind: 'effect', id: hId, source: bright, target: blurred, effect: op, axis: 'horizontal', kernel }, [...currentDeps, bId]);
+        const vId = `fx-${String(passSeq)}`;
+        passSeq += 1;
+        pushPass(
+          { kind: 'effect', id: vId, source: blurred, target: other, effect: op, axis: 'vertical', kernel, mixSource: current },
+          [...currentDeps, bId, hId],
+        );
+        dropTarget();
+        dropTarget();
+        currentDeps = [...currentDeps, bId, hId, vId];
+        const swap = current;
+        current = other;
+        other = swap;
+        continue;
+      }
+
       if (effect.type === 'gaussian-blur') {
         const radius = effect.params['radius'] ?? 0;
         if (!(radius > 0)) continue;
         const kernel = gaussianKernel(radius / 3, COMPOSITION_LIMITS.maxBlurRadius);
         if (kernel.length === 1) continue;
+        const blurOp = { ...op, params: { ...op.params, sigma: radius / 3 } };
+        if (op.opacity < 1) {
+          /**
+           * Partial opacity (BUG-33): the result is `mix(input, blurred, opacity)`, and the
+           * ping-pong would overwrite the input with the vertical pass. The horizontal pass
+           * therefore writes a scratch target, and the vertical pass writes the spare while
+           * reading the input — still in `current` — as its mix source.
+           */
+          const scratch = newTarget();
+          const hId = `fx-${String(passSeq)}`;
+          passSeq += 1;
+          pushPass({ kind: 'effect', id: hId, source: current, target: scratch, effect: blurOp, axis: 'horizontal', kernel }, currentDeps);
+          const vId = `fx-${String(passSeq)}`;
+          passSeq += 1;
+          pushPass(
+            { kind: 'effect', id: vId, source: scratch, target: other, effect: blurOp, axis: 'vertical', kernel, mixSource: current },
+            [...currentDeps, hId],
+          );
+          dropTarget();
+          currentDeps = [...currentDeps, hId, vId];
+          const swap = current;
+          current = other;
+          other = swap;
+          continue;
+        }
         for (const axis of ['horizontal', 'vertical'] as const) {
           const id = `fx-${String(passSeq)}`;
           passSeq += 1;
-          const pass: EffectPass = { kind: 'effect', id, source: current, target: other, effect: { ...op, params: { ...op.params, sigma: radius / 3 } }, axis, kernel };
+          const pass: EffectPass = { kind: 'effect', id, source: current, target: other, effect: blurOp, axis, kernel };
           pushPass(pass, currentDeps);
           currentDeps = [...currentDeps, id];
           const swap = current;
@@ -626,6 +699,38 @@ export function compileFrame(frame: EvaluatedFrame, options: CompileOptions = {}
     }
     return { target: current, spare: other, deps: currentDeps };
   };
+
+  /**
+   * Apply a track matte (R5.3): render the matte node into a pair of fresh targets exactly as it
+   * would render into a parent, then multiply the layer by it into the spare. The matte targets are
+   * released straight away; the caller's pair is unchanged in number.
+   *
+   * Declared as a function so it can reach `compileLeaf` / `compileContainer`, which are defined
+   * below and call it in turn — a matte source never has a matte (the evaluator strips it), so the
+   * recursion is one level deep.
+   */
+  function emitMatte(
+    matte: IrTrackMatte | undefined,
+    start: string,
+    spare: string,
+    deps: string[],
+  ): { target: string; spare: string; deps: string[] } {
+    if (!matte) return { target: start, spare, deps };
+    const matteTarget = newTarget();
+    const matteSpare = newTarget();
+    const source = matte.source;
+    const built =
+      source.kind === 'group' || source.kind === 'composition-ref'
+        ? compileContainer(source, matteTarget, matteSpare, deps)
+        : compileLeaf(source, matteTarget, matteSpare, deps);
+    const id = `matte-${String(passSeq)}`;
+    passSeq += 1;
+    // `pushPass` flushes a batched matte draw first and depends on it.
+    pushPass({ kind: 'matte', id, source: start, matte: built.result, target: spare, mode: matte.mode }, built.deps);
+    dropTarget();
+    dropTarget();
+    return { target: spare, spare: start, deps: [...built.deps, id] };
+  }
 
   /** Compile a leaf into `draws`, or into its own target when it needs isolation. */
   const compileLeaf = (
@@ -1055,6 +1160,8 @@ export function compileFrame(frame: EvaluatedFrame, options: CompileOptions = {}
 
     const effected = emitEffects(masked.target, masked.spare, node.effects ?? [], currentDeps);
     currentDeps = effected.deps;
+    const matted = emitMatte(node.matte, effected.target, effected.spare, currentDeps);
+    currentDeps = matted.deps;
 
     // Release exactly what this layer acquired: the work surface and its spare.
     // Counting them explicitly keeps `peakTargets` honest — an earlier version
@@ -1063,7 +1170,7 @@ export function compileFrame(frame: EvaluatedFrame, options: CompileOptions = {}
     dropTarget();
     dropTarget();
 
-    return emitComposite(parentTarget, parentSpare, effected.target, node.blend ?? 'normal', 1, compositePlacement(node), currentDeps);
+    return emitComposite(parentTarget, parentSpare, matted.target, node.blend ?? 'normal', 1, compositePlacement(node), currentDeps);
   };
 
   /**
@@ -1120,12 +1227,14 @@ function quadTriangles(corners: readonly number[]): number[] {
     currentDeps = masked.deps;
     const effected = emitEffects(masked.target, masked.spare, node.effects, currentDeps);
     currentDeps = effected.deps;
+    const matted = emitMatte(node.matte, effected.target, effected.spare, currentDeps);
+    currentDeps = matted.deps;
     dropTarget();
     return {
       ...emitComposite(
         parentTarget,
         parentSpare,
-        effected.target,
+        matted.target,
         node.blend,
         clamp01(node.opacity),
         containerBounds(node, frame.width, frame.height),

@@ -5,7 +5,7 @@
  *
  * A 3D layer's settings — ambient light, shadows, active camera — are things an author changes
  * while *looking* at the scene, so they belong beside the viewport, not on top of it. The panel
- * follows the same shape as `Stage4Panel` and `ParticlePanel`: a section in the inspector stack
+ * follows the same shape as `EffectsPanel` and `ParticlePanel`: a section in the inspector stack
  * that appears when a layer of its kind is selected, and a creation button when none is.
  *
  * ## Why every control is a command

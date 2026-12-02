@@ -140,6 +140,31 @@ describe('plan structure', () => {
     }
   });
 
+  it('a partially opaque blur keeps its input for the effect mix (R5, BUG-33)', () => {
+    const r = compileFrame(frameOf([shape('b', { effects: [{ ...effect('gaussian-blur', { radius: 6 }), opacity: 0.5 }] })]));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const [h, v] = r.plan.passes.filter((p) => p.kind === 'effect');
+    if (h?.kind !== 'effect' || v?.kind !== 'effect') throw new Error('expected two effect passes');
+    // The vertical pass mixes against the blur's input, which neither pass may overwrite.
+    expect(v.mixSource).toBe(h.source);
+    expect(h.target).not.toBe(h.source);
+    expect(v.target).not.toBe(h.source);
+    expect(v.source).toBe(h.target);
+    expect(h.mixSource).toBeUndefined();
+    expect(r.plan.dependsOn[v.id]).toContain(h.id);
+    // The scratch surface is live alongside the layer's pair, and the plan says so.
+    const opaque = compileFrame(frameOf([shape('b', { effects: [effect('gaussian-blur', { radius: 6 })] })]));
+    if (!opaque.ok) throw new Error('compile');
+    expect(r.plan.peakTargets).toBe(opaque.plan.peakTargets + 1);
+  });
+
+  it('a fully opaque blur names no mix source (its output is the blur, unmixed)', () => {
+    const r = compileFrame(frameOf([shape('b', { effects: [effect('gaussian-blur', { radius: 6 })] })]));
+    if (!r.ok) throw new Error('compile');
+    for (const p of r.plan.passes) if (p.kind === 'effect') expect(p.mixSource).toBeUndefined();
+  });
+
   it('two masks produce two passes and the chain composes in order', () => {
     const r = compileFrame(frameOf([shape('m', { masks: [mask(), { ...mask(), id: 'm2', mode: 'subtract' }] })]));
     expect(r.ok).toBe(true);
@@ -235,7 +260,8 @@ describe('plan structure', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.plan.version).toBe(2);
-    expect(r.plan.sourceSignature).toHaveLength(8);
+    // 64 bits since R5 (BUG-13): a 32-bit signature had real collisions between ordinary edits.
+    expect(r.plan.sourceSignature).toMatch(/^[0-9a-f]{16}$/);
   });
 
   it('never emits a pass kind the backend cannot execute', () => {

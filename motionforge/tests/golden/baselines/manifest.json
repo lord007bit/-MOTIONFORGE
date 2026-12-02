@@ -17,7 +17,7 @@
       "rgbaSha256": "bb0afbc048af312a1ba4ad35ffd6d60529837b395fa859c024ca90a397a90d79",
       "width": 240,
       "height": 135,
-      "frameSignature": "6b33cf12",
+      "frameSignature": "6b33cf12c9b23a94",
       "frameCount": 1,
       "keyframeCount": 0,
       "supportedFeatures": [
@@ -41,7 +41,7 @@
       "rgbaSha256": "9adb344a080dc712bc7b4ced0672ff9a4614135509b9d0d8f03709f500647dfd",
       "width": 240,
       "height": 135,
-      "frameSignature": "acb15f14",
+      "frameSignature": "acb15f142371bfc0",
       "frameCount": 6,
       "keyframeCount": 141,
       "supportedFeatures": [
@@ -65,7 +65,7 @@
       "rgbaSha256": "b6bc3a5eddc867e26a237831c94e37c916718257afada8f77b2fc33fa04bc391",
       "width": 240,
       "height": 135,
-      "frameSignature": "6e75709f",
+      "frameSignature": "6e75709fb74ed9c5",
       "frameCount": 6,
       "keyframeCount": 141,
       "supportedFeatures": [
@@ -89,7 +89,7 @@
       "rgbaSha256": "811adc50ebdcbe8440677f8c355f6eb37f04692fa6201bf5a5d36f28a94eb557",
       "width": 240,
       "height": 135,
-      "frameSignature": "dd8ed115",
+      "frameSignature": "dd8ed115daf67234",
       "frameCount": 6,
       "keyframeCount": 141,
       "supportedFeatures": [
@@ -113,7 +113,7 @@
       "rgbaSha256": "89295c1372610b5742c03a7ffe1c9c0df1870078ccd96f7d8132cf1407e656f8",
       "width": 240,
       "height": 135,
-      "frameSignature": "1163fa2b",
+      "frameSignature": "1163fa2bbd5b47a5",
       "frameCount": 6,
       "keyframeCount": 141,
       "supportedFeatures": [
@@ -137,7 +137,7 @@
       "rgbaSha256": "f2413f2816f8129159102e9ca2ece5aa9c78fc04688ad36802005967877d7fda",
       "width": 240,
       "height": 135,
-      "frameSignature": "839d880e",
+      "frameSignature": "839d880eba1cf8f1",
       "frameCount": 6,
       "keyframeCount": 141,
       "supportedFeatures": [
@@ -161,7 +161,7 @@
       "rgbaSha256": "abe9ae15577c552e9775858e1eb97570c287fb8c327e995ac1830c1e0723f269",
       "width": 240,
       "height": 135,
-      "frameSignature": "5fa47751",
+      "frameSignature": "5fa477512a6af94e",
       "frameCount": 6,
       "keyframeCount": 141,
       "supportedFeatures": [
@@ -185,7 +185,7 @@
       "rgbaSha256": "31753dd586ea70d892c5daf0809ec726b275bc4c2ad99c4bb250a8751c0f12da",
       "width": 240,
       "height": 135,
-      "frameSignature": "678fa483",
+      "frameSignature": "678fa483a16012c4",
       "frameCount": 2,
       "keyframeCount": 0,
       "supportedFeatures": [
@@ -209,7 +209,7 @@
       "rgbaSha256": "31753dd586ea70d892c5daf0809ec726b275bc4c2ad99c4bb250a8751c0f12da",
       "width": 240,
       "height": 135,
-      "frameSignature": "820b2f46",
+      "frameSignature": "820b2f4676613b16",
       "frameCount": 2,
       "keyframeCount": 0,
       "supportedFeatures": [
@@ -233,7 +233,7 @@
       "rgbaSha256": "f70ed911a1acaa125ab3c1686de60a86468e0f7b363e1be0bb34faa0faad50da",
       "width": 240,
       "height": 135,
-      "frameSignature": "21e5a5f3",
+      "frameSignature": "21e5a5f39008b1d9",
       "frameCount": 2,
       "keyframeCount": 0,
       "supportedFeatures": [
@@ -257,7 +257,7 @@
       "rgbaSha256": "f70ed911a1acaa125ab3c1686de60a86468e0f7b363e1be0bb34faa0faad50da",
       "width": 240,
       "height": 135,
-      "frameSignature": "a6f8b50a",
+      "frameSignature": "a6f8b50acff378b8",
       "frameCount": 2,
       "keyframeCount": 0,
       "supportedFeatures": [
@@ -281,7 +281,7 @@
       "rgbaSha256": "2158588db0eb268207e5a9b31822e7b85d65f23b45e284129eea911682d9a07e",
       "width": 240,
       "height": 135,
-      "frameSignature": "7dcf48ab",
+      "frameSignature": "7dcf48ab9c04b037",
       "frameCount": 2,
       "keyframeCount": 0,
       "supportedFeatures": [
@@ -305,7 +305,7 @@
       "rgbaSha256": "2158588db0eb268207e5a9b31822e7b85d65f23b45e284129eea911682d9a07e",
       "width": 240,
       "height": 135,
-      "frameSignature": "e915f260",
+      "frameSignature": "e915f260b7556436",
       "frameCount": 2,
       "keyframeCount": 0,
       "supportedFeatures": [

@@ -97,6 +97,38 @@ export interface NodeGraphEditorProps {
     readonly begin: (label: string) => void;
     readonly end: () => void;
   };
+  /**
+   * Keyframing number and colour parameters on the layer the graph is attached to (R5.1, R5.5).
+   * Absent: the inspector edits authored values only (no host layer, e.g. a detached graph).
+   */
+  readonly animation?: GraphParamAnimation | undefined;
+  /**
+   * "View on canvas" (R5.5): the node whose output the main canvas shows instead of the graph's
+   * output — preview only, never saved or exported. Absent: the option is not offered.
+   */
+  readonly canvasView?: GraphCanvasView | undefined;
+}
+
+export interface GraphCanvasView {
+  /** The node being viewed, or `null` when the canvas shows the graph's output. */
+  readonly nodeId: string | null;
+  readonly onChange: (nodeId: string | null) => void;
+}
+
+/** The host layer's view of the graph's parameter animation, at the playhead. */
+export interface GraphParamAnimation {
+  /** Composition frame of the playhead; keys are set here. */
+  readonly frame: number;
+  /** The host layer's name, for the "animated on" hint. */
+  readonly hostName: string;
+  readonly isAnimated: (nodeId: string, param: string) => boolean;
+  readonly hasKeyAt: (nodeId: string, param: string) => boolean;
+  /** The animated value at the playhead, or `null` when unanimated. */
+  readonly valueAt: (nodeId: string, param: string) => number | readonly number[] | null;
+  /** Stopwatch: key with `shown` when unanimated, remove the animation when animated. */
+  readonly onToggle: (nodeId: string, param: string, shown: number | readonly number[]) => void;
+  /** Set the key at the playhead (an edit to an animated parameter). */
+  readonly onKey: (nodeId: string, param: string, value: number | readonly number[]) => void;
 }
 
 /* ------------------------------------------------------------------ *
@@ -311,7 +343,7 @@ const portPosition = (
  * The editor
  * ------------------------------------------------------------------ */
 
-export function NodeGraphEditor({ graph, onEdit, onTransaction }: NodeGraphEditorProps) {
+export function NodeGraphEditor({ graph, onEdit, onTransaction, animation, canvasView }: NodeGraphEditorProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<ViewTransform>({ zoom: 1, panX: 24, panY: 24 });
@@ -1000,6 +1032,8 @@ export function NodeGraphEditor({ graph, onEdit, onTransaction }: NodeGraphEdito
               ]}
               onParam={(name, value) => { edit('Change Parameter', (current) => setParamViaCommands(current, selectedNode.id, name, value)); }}
               onRename={(label) => { edit('Rename Node', (current) => renameViaCommands(current, selectedNode.id, label)); }}
+              animation={animation}
+              canvasView={canvasView}
             />
           ) : (
             <DiagnosticList graph={graph} analysis={analysis} onSelect={(id) => { setSelected(new Set([id])); }} />
@@ -1165,8 +1199,28 @@ function MenuItem({ label, onSelect }: { readonly label: string; readonly onSele
  * Inspector
  * ------------------------------------------------------------------ */
 
+/**
+ * The stopwatch beside an animatable parameter: pressed when the parameter has keys on the host
+ * layer. The diamond says whether the playhead sits on a key.
+ */
+function Stopwatch({ label, animated, keyed, onToggle }: { readonly label: string; readonly animated: boolean; readonly keyed: boolean; readonly onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      className={styles.stopwatch}
+      aria-pressed={animated}
+      aria-label={animated ? `Stop animating ${label}` : `Animate ${label}`}
+      title={animated ? `Remove ${label}'s animation` : `Key ${label} at the playhead`}
+      data-keyed={keyed ? 'true' : undefined}
+      onClick={onToggle}
+    >
+      <span aria-hidden="true">{animated ? (keyed ? '◆' : '◇') : '⏱'}</span>
+    </button>
+  );
+}
+
 function NodeInspector({
-  graph, node, definition, issues, onParam, onRename,
+  graph, node, definition, issues, onParam, onRename, animation, canvasView,
 }: {
   readonly graph: NodeGraph;
   readonly node: NodeGraph['nodes'][number];
@@ -1174,6 +1228,8 @@ function NodeInspector({
   readonly issues: readonly { readonly code: string; readonly message: string; readonly severity: 'error' | 'warning' }[];
   readonly onParam: (name: string, value: string | number | boolean | readonly number[]) => void;
   readonly onRename: (label: string) => void;
+  readonly animation?: GraphParamAnimation | undefined;
+  readonly canvasView?: GraphCanvasView | undefined;
 }) {
   const [draftName, setDraftName] = useState(node.label ?? '');
   useEffect(() => { setDraftName(node.label ?? ''); }, [node.id, node.label]);
@@ -1200,15 +1256,51 @@ function NodeInspector({
         </div>
       </div>
 
+      {canvasView && definition && definition.outputs.some((p) => p.type === 'image') ? (
+        <div className={styles.inspectorSection}>
+          <button
+            type="button"
+            className={styles.viewToggle}
+            aria-pressed={canvasView.nodeId === node.id}
+            data-testid="graph-view-on-canvas"
+            onClick={() => { canvasView.onChange(canvasView.nodeId === node.id ? null : node.id); }}
+            title="Show this node's output on the canvas while you work. Preview only: saving and export use the graph output."
+          >
+            {canvasView.nodeId === node.id ? '◉ Viewing on canvas' : '○ View on canvas'}
+          </button>
+          {canvasView.nodeId === node.id ? (
+            <p className={styles.hint} role="status">
+              The canvas shows this node, not the graph output. Saving and export are unchanged.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {definition && definition.params.length > 0 ? (
         <div className={styles.inspectorSection}>
           {definition.params.map((param) => {
             const current = node.params[param.name] ?? param.default;
             const id = `param-${param.name}`;
+            const animated = animation?.isAnimated(node.id, param.name) ?? false;
+            const animatedValue = animated ? animation!.valueAt(node.id, param.name) : null;
+            const stopwatch = animation && (param.type === 'number' || param.type === 'color')
+              ? (shown: number | readonly number[]) => (
+                <Stopwatch
+                  label={param.label}
+                  animated={animated}
+                  keyed={animation.hasKeyAt(node.id, param.name)}
+                  onToggle={() => { animation.onToggle(node.id, param.name, shown); }}
+                />
+              )
+              : null;
             if (param.type === 'number') {
-              const value = typeof current === 'number' ? current : Number(param.default);
+              const authored = typeof current === 'number' ? current : Number(param.default);
+              // Shown as the node receives it: clamped to the parameter's bounds, like the renderer.
+              const value = typeof animatedValue === 'number'
+                ? Math.round(Math.min(param.max ?? Infinity, Math.max(param.min ?? -Infinity, animatedValue)) * 1000) / 1000
+                : authored;
               return (
-                <div key={param.name} className={styles.field}>
+                <div key={param.name} className={styles.field} data-animated={animated ? 'true' : undefined}>
                   <label className={styles.fieldLabel} htmlFor={id}>{param.label}</label>
                   <input
                     id={id}
@@ -1220,9 +1312,12 @@ function NodeInspector({
                     value={value}
                     onChange={(event) => {
                       const next = Number(event.target.value);
-                      if (Number.isFinite(next)) onParam(param.name, next);
+                      if (!Number.isFinite(next)) return;
+                      if (animated) animation!.onKey(node.id, param.name, next);
+                      else onParam(param.name, next);
                     }}
                   />
+                  {stopwatch?.(value)}
                 </div>
               );
             }
@@ -1236,17 +1331,23 @@ function NodeInspector({
               );
             }
             if (param.type === 'color') {
-              const channels = Array.isArray(current) ? current : (param.default as readonly number[]);
+              const authored = Array.isArray(current) ? current : (param.default as readonly number[]);
+              const channels = Array.isArray(animatedValue) && animatedValue.length === 4 ? animatedValue : authored;
               const hex = rgbToHex(channels);
               return (
-                <div key={param.name} className={styles.field}>
+                <div key={param.name} className={styles.field} data-animated={animated ? 'true' : undefined}>
                   <label className={styles.fieldLabel} htmlFor={id}>{param.label}</label>
                   <input
                     id={id}
                     type="color"
                     value={hex}
-                    onChange={(event) => { onParam(param.name, hexToRgba(event.target.value, channels[3] ?? 1)); }}
+                    onChange={(event) => {
+                      const next = hexToRgba(event.target.value, channels[3] ?? 1);
+                      if (animated) animation!.onKey(node.id, param.name, next);
+                      else onParam(param.name, next);
+                    }}
                   />
+                  {stopwatch?.(channels)}
                 </div>
               );
             }
@@ -1270,6 +1371,12 @@ function NodeInspector({
             );
           })}
         </div>
+      ) : null}
+
+      {animation && definition?.params.some((p) => p.type === 'number' || p.type === 'color') ? (
+        <p className={styles.hint} data-testid="graph-param-animation-hint">
+          {`Number and colour parameters animate on “${animation.hostName}”: press the stopwatch to key one at frame ${String(animation.frame)}. While a parameter is animated, an edit keys it at the playhead.`}
+        </p>
       ) : null}
 
       {issues.length > 0 ? (

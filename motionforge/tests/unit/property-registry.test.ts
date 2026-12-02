@@ -20,7 +20,7 @@ import {
 } from '@mf/anim';
 import { evaluateFrame } from '@mf/eval';
 import { animCommands } from '../../apps/motionforge/src/commands/animCommands.js';
-import { defaultEffect } from '../../apps/motionforge/src/commands/stage4Commands.js';
+import { defaultEffect } from '../../apps/motionforge/src/commands/effectCommands.js';
 
 const RED = { r: 1, g: 0, b: 0, a: 1 };
 
@@ -93,6 +93,11 @@ describe('propertiesOf', () => {
       const { layer } = project({ kind: 'solid', effects: [defaultEffect(spec.type, 'fx-9')] });
       for (const p of spec.params) {
         const found = propertySpec(layer, `effect.fx-9.${p.key}`);
+        if (p.options) {
+          // A switch (gradient-ramp shape) is not animatable: interpolating it would land between choices.
+          expect(found, `${spec.type}.${p.key} is a switch`).toBeNull();
+          continue;
+        }
         expect(found, `${spec.type}.${p.key}`).not.toBeNull();
         expect(found!.read(layer)).toBe(p.default);
         expect([found!.min, found!.max]).toEqual([p.min, p.max]);

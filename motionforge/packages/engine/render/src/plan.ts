@@ -176,10 +176,15 @@ export interface EffectOp {
     | 'brightness-contrast'
     | 'hue-saturation'
     | 'levels'
-    | 'drop-shadow';
+    | 'drop-shadow'
+    | 'glow'
+    | 'gradient-ramp'
+    | 'fill'
+    | 'tint';
   readonly opacity: number;
   readonly params: Readonly<Record<string, number>>;
   readonly color?: { readonly r: number; readonly g: number; readonly b: number; readonly a: number };
+  readonly secondaryColor?: { readonly r: number; readonly g: number; readonly b: number; readonly a: number };
 }
 
 /** Rasterise triangles into a target. */
@@ -219,6 +224,14 @@ export interface MaskPass {
   readonly source: string;
   readonly target: string;
   readonly masks: readonly MaskOp[];
+  /**
+   * The layer **before any mask**, for an `add` mask that is not the first in its chain (R5, BUG-36).
+   *
+   * `add` is a union (`coverage = min(1, coverage + m)`), which a pass that only multiplies its
+   * source cannot express. When this is set the shader recovers the coverage so far as
+   * `source.a / unmasked.a` and writes `unmasked × min(1, coverage + m)`.
+   */
+  readonly unmaskedSource?: string;
 }
 
 /**
@@ -238,6 +251,16 @@ export interface EffectPass {
   readonly axis?: 'horizontal' | 'vertical';
   /** Kernel weights for a separable Gaussian pass, precomputed so the GPU and CPU share them. */
   readonly kernel?: readonly number[];
+  /**
+   * The target holding the **effect's input**, when it is not `source` (R5, BUG-33).
+   *
+   * An effect's result is mixed with its input by `effect.opacity` (spec §5.1). A single-pass
+   * effect reads its input as `source` and mixes in the same shader. The separable blur's second
+   * pass reads the first pass's output instead, so at opacity < 1 the compiler keeps the input in a
+   * target of its own and names it here; the executor mixes against it. Absent: no mix beyond what
+   * the pass's own `source` provides (opacity 1 for a non-final blur pass).
+   */
+  readonly mixSource?: string;
 }
 
 /**
@@ -280,7 +303,21 @@ export interface CompositePass {
   readonly backdropOffset: { readonly x: number; readonly y: number };
 }
 
-export type RenderPass = RasterPass | CopyPass | MaskPass | EffectPass | CompositePass;
+/**
+ * Apply a track matte (R5.3, spec §3.2): `target` ← `source` × f(`matte`), where f is the matte's
+ * alpha or premultiplied Rec. 709 luminance, or one minus either. `matte` holds the matte layer,
+ * rendered into a target of its own; source, matte and target are three distinct targets.
+ */
+export interface MattePass {
+  readonly kind: 'matte';
+  readonly id: string;
+  readonly source: string;
+  readonly matte: string;
+  readonly target: string;
+  readonly mode: 'alpha' | 'alpha-inverted' | 'luma' | 'luma-inverted';
+}
+
+export type RenderPass = RasterPass | CopyPass | MaskPass | EffectPass | CompositePass | MattePass;
 
 export interface RenderPlan {
   readonly rasterOrigin?: { readonly x: number; readonly y: number };

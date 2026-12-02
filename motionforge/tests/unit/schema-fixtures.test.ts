@@ -12,10 +12,15 @@
  * through a composition reference — solids with anchors, sizes and in/out points, a solid parented to
  * a rotating, scaled group, and an ellipse with fill, stroke, a feathered intersect mask and blur.
  *
+ * `v6-project.json` (R5) is a v6 project: a graph layer whose graph is a gradient through a tint,
+ * typed tracks (an animated solid colour and an animated anchor), parenting, a precomp, and an
+ * ellipse with masks and effects.
+ *
  * The visual-preservation reference is `golden/manifest.json`: SHA-256 of the RGBA8 frames the
  * evaluator of the fixture's own era rendered — the **v4** evaluator for v1–v4 (captured before any
- * v5 change) and the **v5** evaluator for v5 (captured at 23a3527, before any R4 change). A
- * migrated document must reproduce every one of them exactly.
+ * v5 change), the **v5** evaluator for v5 (captured at 23a3527, before any R4 change) and the **v6**
+ * evaluator for v6 (captured at e49110a, R4 signed off, before any R5 change). A migrated document
+ * must reproduce every one of them exactly.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -72,8 +77,15 @@ const golden = JSON.parse(readFileSync('tests/fixtures/schema/golden/manifest.js
 };
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
-describe(`schema fixtures for every prior version (v1–v5 → v${String(CURRENT_SCHEMA_VERSION)})`, () => {
-  for (const v of [1, 2, 3, 4, 5]) {
+describe(`schema fixtures for every prior version (v1–v6 → v${String(CURRENT_SCHEMA_VERSION)})`, () => {
+  it('has a fixture and golden frames for every version before the current one', () => {
+    for (let v = 1; v < CURRENT_SCHEMA_VERSION; v += 1) {
+      expect(() => fixture(v), `v${String(v)} fixture`).not.toThrow();
+      expect(Object.keys(golden.sha256OfRenderedRgba8[`v${String(v)}`] ?? {}), `v${String(v)} golden`).toEqual(golden.frames.map(String));
+    }
+  });
+
+  for (const v of [1, 2, 3, 4, 5, 6]) {
     it(`v${String(v)} opens, migrates to v${String(CURRENT_SCHEMA_VERSION)} and validates`, () => {
       const r = deserializeProject(fixture(v));
       expect(r.ok).toBe(true);
@@ -106,11 +118,27 @@ describe(`schema fixtures for every prior version (v1–v5 → v${String(CURRENT
     });
   }
 
-  it('v5 → v6 is lossless: the document is identical apart from the version number (R4.3)', () => {
-    const raw = JSON.parse(fixture(5)) as Record<string, unknown>;
-    const migrated = JSON.parse(serializeProject(open(5))) as Record<string, unknown>;
-    expect(migrated['schemaVersion']).toBe(6);
-    expect({ ...migrated, schemaVersion: 5 }).toEqual(raw);
+  // v5 → v6 (R4.3) and v6 → v7 (R5) only add optional fields, so both steps are version-only.
+  for (const v of [5, 6]) {
+    it(`v${String(v)} → v${String(CURRENT_SCHEMA_VERSION)} is lossless: the document is identical apart from the version number`, () => {
+      const raw = JSON.parse(fixture(v)) as Record<string, unknown>;
+      const migrated = JSON.parse(serializeProject(open(v))) as Record<string, unknown>;
+      expect(migrated['schemaVersion']).toBe(CURRENT_SCHEMA_VERSION);
+      expect({ ...migrated, schemaVersion: v }).toEqual(raw);
+    });
+  }
+
+  it('the v6 fixture exercises what v7 must preserve (a graph layer, typed tracks, parenting, a precomp, masks, effects)', () => {
+    const doc = open(6);
+    const layers = doc.compositions.flatMap((c) => c.layers);
+    expect((doc.graphs ?? []).length).toBeGreaterThan(0);
+    expect(layers.some((l) => l.graphId)).toBe(true);
+    expect(new Set(doc.compositions.flatMap((c) => (c.typedTracks ?? []).map((t) => t.valueType)))).toEqual(new Set(['color', 'vec2']));
+    expect(layers.some((l) => l.kind === 'composition-ref')).toBe(true);
+    expect(layers.some((l) => l.parentId)).toBe(true);
+    expect(layers.some((l) => (l.masks ?? []).length > 0)).toBe(true);
+    expect(layers.some((l) => (l.effects ?? []).length > 0)).toBe(true);
+    expect(new Set(Object.values(golden.sha256OfRenderedRgba8['v6']!)).size).toBeGreaterThan(2);
   });
 
   it('the v5 fixture exercises what v6 must preserve (precomp at another fps, parenting, masks, effects, anchors)', () => {

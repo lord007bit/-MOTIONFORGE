@@ -9,7 +9,7 @@ import { addLayer, createProject, DEFAULT_SCENE_3D, type ProjectDocument, type T
 import { createIdSource } from '@mf/core';
 import { evaluateFrame } from '@mf/eval';
 import { BUNDLED_FONTS, loadFontFromBytes } from '@mf/text';
-import { stage4Commands } from '../../apps/motionforge/src/commands/stage4Commands.js';
+import { effectCommands } from '../../apps/motionforge/src/commands/effectCommands.js';
 
 const FONT_DIR = fileURLToPath(new URL('../../packages/foundation/text/fonts/', import.meta.url));
 beforeAll(() => {
@@ -24,7 +24,7 @@ function textDoc(overrides: Partial<TextContent>): { doc: ProjectDocument; layer
   const ids = createIdSource();
   const withLayer = addLayer(createProject({ ids, name: 'T', width: 640, height: 360 }), { ids, name: 'Title', kind: 'text' } as never);
   const layerId = withLayer.compositions[0]!.layers[0]!.id as string;
-  return { doc: stage4Commands.setLayerText(withLayer, layerId, { ...CONTENT, ...overrides }), layerId };
+  return { doc: effectCommands.setLayerText(withLayer, layerId, { ...CONTENT, ...overrides }), layerId };
 }
 
 function skips(doc: ProjectDocument, layerId: string, frame = 0) {

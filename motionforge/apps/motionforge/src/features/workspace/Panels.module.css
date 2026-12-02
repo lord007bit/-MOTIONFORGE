@@ -197,6 +197,21 @@
 .layerKindIcon[data-kind='composition-ref'] { color: var(--mf-kind-composition); }
 
 .layerName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mf-text-primary); }
+/* R5.3: the "matte" tag on a matte source row, spaced from the name (it read "Solid 2matte"). */
+.layerName .rowTag { margin-left: var(--mf-space-1); }
+/* R5.3: the track-matte badge in a matted row. A button, so it has a visible focus ring. */
+.matteBadge {
+  margin-left: var(--mf-space-1);
+  padding: 0 4px;
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: var(--mf-radius-sm);
+  background: var(--mf-surface-2);
+  color: var(--mf-text-secondary);
+  font-size: var(--mf-font-size-xs);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.matteBadge:focus-visible { outline: none; box-shadow: var(--mf-focus-ring); }
 .layerKind { color: var(--mf-text-tertiary); font-size: var(--mf-font-size-xs); text-transform: uppercase; letter-spacing: 0.04em; }
 /*
  * The name gets the room. In the docked panel (about 240 px) the R3.2 toggles left the name track
@@ -347,6 +362,12 @@
  * input.
  * ------------------------------------------------------------------ */
 
+/*
+ * R5 UX: the Effects and masks section's content, inset like every other inspector section. The
+ * inspector's section body is unpadded, so before R5 the selects and the effect list ran edge to
+ * edge and the effect count was clipped by the scrollbar.
+ */
+.effectsRoot { padding: 0 var(--mf-space-3) var(--mf-space-3); }
 .stackSection {
   border-top: 1px solid var(--mf-border-subtle);
   margin-top: 8px;
@@ -430,8 +451,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  /* 24 px: the WCAG 2.2 AA target size (SC 2.5.8). 18 px failed axe `target-size` in R5 (BUG-39). */
+  width: 24px;
+  height: 24px;
   padding: 0;
   background: transparent;
   border: 1px solid transparent;
@@ -495,6 +517,7 @@
 
 .select {
   width: 100%;
+  min-height: 24px; /* WCAG 2.2 AA target size (SC 2.5.8), BUG-39 */
   padding: 1px 3px;
   background: var(--mf-surface-sunken);
   border: 1px solid var(--mf-border-subtle);

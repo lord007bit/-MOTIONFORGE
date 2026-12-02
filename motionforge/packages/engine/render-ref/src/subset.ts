@@ -37,7 +37,7 @@ export const REFERENCE_SUBSET: readonly SubsetEntry[] = [
     feature: 'masks (add/subtract/intersect, invert, feather)',
     supported: true,
     detail:
-      'Coverage buffer starts at 1 and combines each mask in document order; applied once to all four premultiplied channels. Feather ramps linearly across the boundary with 0.5 on the edge. A line or open path is rejected at validation (no interior).',
+      'Coverage starts at 0 when the first mask is add and at 1 otherwise (spec §3.1, R5/BUG-36), and combines each mask in document order; applied once to all four premultiplied channels. Feather ramps linearly across the boundary with 0.5 on the edge. A line or open path is rejected at validation (no interior).',
   },
   {
     feature: 'blend modes (normal/multiply/screen/add/difference/overlay)',
@@ -64,6 +64,18 @@ export const REFERENCE_SUBSET: readonly SubsetEntry[] = [
     feature: 'drop-shadow',
     supported: true,
     detail: 'Silhouette taken from alpha, offset, optionally blurred, tinted, composited under the source.',
+  },
+  {
+    feature: 'glow / gradient-ramp / fill / tint (R5.4)',
+    supported: true,
+    detail:
+      'Spec §5.6. Glow: luminance-thresholded bright pass, the gaussian-blur kernel, added back clamped. Gradient ramp: a linear or radial generator in composition pixels and linear light, keeping the layer alpha. Fill and tint: colour operations on straight colour, alpha untouched.',
+  },
+  {
+    feature: 'track mattes (R5.3)',
+    supported: true,
+    detail:
+      'Spec §3.2. After the effect stack and before the composite, the layer is multiplied by the matte layer\'s alpha or premultiplied Rec. 709 luminance (or one minus either). The matte is rendered as a full layer into its own surface.',
   },
   {
     feature: 'groups (transform inheritance, opacity, masks, effects)',

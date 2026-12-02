@@ -48,15 +48,15 @@ Each row is verified against the tree. Evidence is a file or test you can open.
 | Area | Capability | Evidence |
 |---|---|---|
 | Projects | Create, rename, save, reopen, close; IndexedDB persistence with explicit in-memory degraded mode; autosave journal; crash recovery offer; second-tab write guard | `packages/engine/project-store`, `packages/platform/persistence`, `tests/e2e/persistence.spec.ts`, `tests/e2e/project-two-tabs.spec.ts` |
-| Document | Versioned schema (v4) with validation and migrations v1→v4; fixtures for every prior version | `packages/domain/doc/src/schema.ts`, `migrate.ts`, `tests/fixtures/schema/`, ADR-0014 |
+| Document | Versioned schema (v7) with validation and migrations v1→v7; fixtures for every prior version, each rendering byte-identically after migration | `packages/domain/doc/src/schema.ts`, `migrate.ts`, `tests/fixtures/schema/`, `tests/unit/schema-fixtures.test.ts`, ADR-0014/0015/0017/0020 |
 | History | Undo/redo through one command bus; drags are single undo entries | `packages/engine/editor-core`, `apps/motionforge/src/commands/useDocumentHistory.ts` |
-| Layers | Solid, shape (rect/ellipse/line/polygon/path, stroke), text, image, particle, group, 3D scene layers (`composition-ref` exists in the schema but has no authoring UI yet); a layer can take its pixels from a node graph, and its transform places that output like an image (schema v4); transform, opacity, blend modes (6), masks (add/subtract/intersect, feather, invert); audio clips on the composition | `packages/domain/doc/src/schema.ts`, `packages/engine/eval` |
+| Layers | Solid, shape (rect/ellipse/line/polygon/path, stroke), text, image, particle, group, 3D scene layers (`composition-ref` exists in the schema but has no authoring UI yet); a layer can take its pixels from a node graph, and its transform places that output like an image (schema v4); transform, opacity, blend modes (6), masks (add/subtract/intersect, feather, invert), **track mattes** (alpha, alpha inverted, luma, luma inverted) chosen from the layer row; masks, effects and mattes on every 2D layer kind including text and particles; audio clips on the composition | `packages/domain/doc/src/schema.ts`, `packages/engine/eval` |
 | Animation | Keyframes on transform scalars, effect parameters and 3D transforms/material/light/camera values; linear, hold, bezier, stepped interpolation; rational frame rates; curve editor. Bezier handle time is clamped to its segment; a key move that would land on an existing key is refused with a notice | `packages/engine/anim`, `features/timeline`, `tests/unit/keyframe-integrity.test.ts` |
 | Viewport | Click-select, hover outline with a kind label, and move/scale/rotate handles for every visible layer kind (solid, shape, text, image, particle, graph, 3D, composition); scale and rotate pivot about the selection centre; thin targets get a few CSS pixels of pointer slack, but a direct hit always wins; one undo entry per drag | `features/viewport/hitTest.ts`, `gizmo.ts`, `tests/unit/viewport-hit-test-kinds.test.ts`, `tests/e2e/journeys.spec.ts` (J1) |
 | Timeline | Horizontal scroll (wheel/trackpad, Shift+wheel, scrollbar, keyboard), Ctrl/⌘+wheel zoom about the pointer, zoom-to-fit, playhead follow during playback, visible range follows the panel width | `features/timeline/timeline-viewport.ts`, `tests/unit/timeline-viewport.test.ts`, `tests/e2e/journeys.spec.ts` (J8) |
 | Text | Shaping, layout, outlines, kinetic presets; bundled Noto fonts | `packages/foundation/text`, `tests/e2e/text-layer.spec.ts` |
-| Effects | Gaussian blur, directional blur, brightness/contrast, hue/saturation, levels, drop shadow — all on the GPU and the CPU reference | `apps/motionforge/src/commands/stage4Commands.ts`, `packages/platform/gpu/src/pipeline.ts`, `tests/e2e/effect-parity.spec.ts` |
-| Node graph | 20 node types, per-layer graphs, culled live previews; CPU evaluation shared by preview and export, so a graph layer exports exactly as it previews | `packages/engine/graph`, `features/graph`, `apps/motionforge/src/renderer/graph-pixels.ts`, `tests/unit/graph-export-parity.test.ts`, `tests/e2e/journeys.spec.ts` (J3) |
+| Effects | 10 effects, every one on the GPU and on the CPU reference with a parity test; a reorderable stack with enable, mix and presets. See the [effects catalogue](#effects-catalogue) | `apps/motionforge/src/commands/effectCommands.ts`, `packages/platform/gpu/src/pipeline.ts`, `tests/gpu/reference-comparison.spec.ts`, `tests/e2e/effect-parity.spec.ts`, `tests/e2e/r5-effects.spec.ts` |
+| Node graph | 21 node types including a **Time** node; per-layer graphs, culled live previews; number and colour parameters keyframed with a stopwatch (tracks on the host layer, ADR-0018); evaluated per frame by one CPU path shared by preview and export, so an animated graph exports exactly as it previews; *View on canvas* shows any node's output in the viewport | `packages/engine/graph`, `features/graph`, `apps/motionforge/src/renderer/graph-pixels.ts`, `tests/unit/graph-export-parity.test.ts`, `tests/unit/graph-time.test.ts`, `tests/e2e/journeys.spec.ts` (J3) |
 | Particles | Deterministic CPU simulation: 5 emitter shapes, 6 force kinds, trails | `packages/engine/sim`, `tests/e2e/particle-layer.spec.ts` |
 | Audio | Import and decode, waveform, multi-clip preview mixing, audio-to-property bindings, mixdown into export | `packages/engine/audio`, `platform/audio-playback.ts`, `tests/e2e/audio-layer.spec.ts` |
 | 3D | Primitives (box, sphere, plane, cylinder, cone, torus, capsule), 4 light types, 2 camera types, shadows; composited in the 2D preview and in export; screen-aligned depth placement | `packages/engine/scene3d`, `features/viewport3d`, `tests/e2e/viewport-composition-3d.spec.ts`, `tests/e2e/export-3d.spec.ts`, `tests/e2e/depth-placement.spec.ts` |
@@ -69,15 +69,50 @@ These are confirmed in code. The plan stage that addresses each is shown.
 
 | Limitation | Practical effect | Plan |
 |---|---|---|
-| A key drag moves only that key's track (no multi-track drag) | — | R4 |
-| No layer delete, duplicate, reorder, rename or clipboard; no in/out points; no anchor point; solids are fixed 100×100 | — | R3 |
-| One composition only (no create/switch/precomp UI) | `composition-ref` layers can't be authored | R3 |
-| Timeline only shows properties that already have keys; colours aren't animatable; no work area, loop or markers | — | R4 |
-| Graphs have no time input; graphs using `input.layer` are skipped in preview | — | R5 |
+| A graph using a Layer Source (`input.layer`) node renders nothing, and says why | Track mattes and the effect stack cover "a layer seen through another" and "an effect on a layer" | ADR-0019; revisit with a GPU graph path |
+| Graphs execute on the CPU on the main thread; an animated graph re-executes every frame (hundreds of ms at 1280×720 on SwiftShader) | Still graphs are cached and cost nothing to scrub | GPU graph path not justified yet (ADR-0021) |
 | 3D objects move only by nudge buttons; no click-picking, texture UI or model import | — | R6 |
 | No MP4, no ZIP for image sequences | — | R7 |
 | Video layers, expressions, beat detection, Firefox/Safari | Postponed (plan §13) | — |
 | Particles are CPU-only | The GPU kernel exists and is tested but has no production call site (ADR-0007) | Postponed |
+
+The R3–R5 limitations previously listed here (layer management, compositions and precomps,
+the property tree, colour animation, markers, the work area, multi-track key drags, graph time and
+animatable graph parameters, track mattes, glow, gradient and fill effects) are closed. See
+[`R3_RESULTS.md`](docs/renovation/R3_RESULTS.md), [`R4_RESULTS.md`](docs/renovation/R4_RESULTS.md)
+and [`R5_RESULTS.md`](docs/renovation/R5_RESULTS.md).
+
+## Effects catalogue
+
+Every effect runs on the GPU executor (`packages/platform/gpu`) and on the CPU reference renderer
+(`packages/engine/render-ref`). The two are compared by `tests/gpu/reference-comparison.spec.ts`.
+"Max Δ" is the largest per-channel 8-bit difference allowed. A Δ of 1 is a declared precision floor
+(blur sampling or half-float storage), not a free tolerance. All numeric parameters and effect
+colours are keyframeable. Option parameters (the ramp shape) are switches. Formulas:
+[`effects-and-blending.md`](docs/specs/effects-and-blending.md) §5.
+
+| Effect | Parameters | GPU passes | Parity (max Δ) | Since |
+|---|---|---|---|---|
+| Gaussian Blur | Radius | 2 (separable) | 1 | v1 |
+| Directional Blur | Angle, Length | 1 | 0 | v1 |
+| Drop Shadow | Offset X/Y, Blur, Opacity, Shadow colour | 1 | 0 | v1 |
+| Glow | Radius, Threshold, Intensity | 3 (threshold, horizontal blur, vertical blur + add) | 1 | R5 |
+| Gradient Ramp | Start X/Y, End X/Y, Shape (linear / radial), Start colour, End colour | 1 | 1 | R5 |
+| Fill | Colour | 1 | 0 (1 on soft edges) | R5 |
+| Tint | Map black to, Map white to | 1 | 0 (1 after a glow) | R5 |
+| Brightness & Contrast | Brightness, Contrast | 1 | 0 | v1 |
+| Hue & Saturation | Hue, Saturation, Lightness | 1 | 0 | v1 |
+| Levels | Input black/white, Gamma, Output black/white | 1 | 0 | v1 |
+
+Every effect also has a **Mix** (effect opacity) and an enable switch. Effects apply in stack
+order after masks and before the track matte (spec §5.4).
+
+**Presets** (the effect stack's *Presets* menu): Soft glow (glow), Neon (fill + glow), Duotone
+(tint), Sunset ramp (gradient ramp), Soft shadow (drop shadow).
+
+**Track mattes** (spec §3.2): alpha, alpha inverted, luma, luma inverted. The matte layer is chosen
+from the layer row's menu or badge. Parity max Δ is 0 for alpha and luma, and 1 for the inverted
+modes and for a blurred luma matte.
 
 ## Layout
 

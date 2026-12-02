@@ -5,7 +5,7 @@
  * which cannot run must say why rather than sit there accepting input. That rule
  * shapes this file:
  *
- *  - Every mutation goes through `stage4Commands` and then to `onCommand`, which
+ *  - Every mutation goes through `effectCommands` and then to `onCommand`, which
  *    the caller routes through the undo history. There is no local state that
  *    could drift from the document, so undo and redo update this panel for free.
  *  - Controls are disabled only when the document genuinely cannot accept the
@@ -20,19 +20,21 @@
  * forbids, so the limitation is stated in the panel and in the report instead.
  */
 import { useState } from 'react';
-import type { BlendMode, Effect, Layer, Mask, ProjectDocument } from '@mf/doc';
+import type { BlendMode, Effect, Layer, Mask, ProjectDocument, Rgba } from '@mf/doc';
 import {
   BLEND_MODE_LABELS,
   EFFECT_CATALOGUE,
+  EFFECT_PRESETS,
   MASK_MODES,
   defaultGeometry,
   effectSpec,
   nextSubId,
-  stage4Commands,
-} from '../../commands/stage4Commands.js';
+  effectCommands,
+} from '../../commands/effectCommands.js';
+import { matteCandidates, setLayerMatte, TRACK_MATTE_MODES } from '../../commands/matteCommands.js';
 import styles from './Panels.module.css';
 
-export interface Stage4PanelProps {
+export interface EffectsPanelProps {
   /** Present only so handlers can bail when there is nothing to edit. */
   readonly document: ProjectDocument | null;
   readonly layer: Layer | null;
@@ -51,6 +53,19 @@ export interface Stage4PanelProps {
    * existing markup and test contracts untouched.
    */
   readonly onCreateShapeLayer?: (kind: 'rect' | 'ellipse' | 'polygon' | 'line' | 'path') => void;
+}
+
+/** `#rrggbb` for a colour input, ignoring alpha (which the input cannot show). Same mapping as the Text panel. */
+function toHex(color: Rgba): string {
+  const channel = (v: number): string => Math.round(Math.min(Math.max(v, 0), 1) * 255).toString(16).padStart(2, '0');
+  return `#${channel(color.r)}${channel(color.g)}${channel(color.b)}`;
+}
+
+function fromHex(hex: string, alpha: number): Rgba | null {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) return null;
+  const part = (offset: number): number => Number.parseInt(match[1]!.slice(offset, offset + 2), 16) / 255;
+  return { r: part(0), g: part(2), b: part(4), a: alpha };
 }
 
 /** Format a number for display without trailing zeros. */
@@ -72,7 +87,7 @@ function EffectRow({
   readonly index: number;
   readonly count: number;
   readonly disabled: boolean;
-  readonly onCommand: Stage4PanelProps['onCommand'];
+  readonly onCommand: EffectsPanelProps['onCommand'];
   readonly layerId: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -102,7 +117,7 @@ function EffectRow({
           disabled={disabled}
           onClick={() => {
             onCommand(`${effect.enabled ? 'Disable' : 'Enable'} ${label}`, (doc) =>
-              stage4Commands.setEffectEnabled(doc, layerId, effect.id, !effect.enabled),
+              effectCommands.setEffectEnabled(doc, layerId, effect.id, !effect.enabled),
             );
           }}
         >
@@ -125,7 +140,7 @@ function EffectRow({
           title="Move earlier"
           disabled={disabled || index === 0}
           onClick={() => {
-            onCommand(`Move ${label} earlier`, (doc) => stage4Commands.moveEffect(doc, layerId, effect.id, -1));
+            onCommand(`Move ${label} earlier`, (doc) => effectCommands.moveEffect(doc, layerId, effect.id, -1));
           }}
         >
           ↑
@@ -137,7 +152,7 @@ function EffectRow({
           title="Move later"
           disabled={disabled || index === count - 1}
           onClick={() => {
-            onCommand(`Move ${label} later`, (doc) => stage4Commands.moveEffect(doc, layerId, effect.id, 1));
+            onCommand(`Move ${label} later`, (doc) => effectCommands.moveEffect(doc, layerId, effect.id, 1));
           }}
         >
           ↓
@@ -149,7 +164,7 @@ function EffectRow({
           title="Remove this effect"
           disabled={disabled}
           onClick={() => {
-            onCommand(`Remove ${label}`, (doc) => stage4Commands.removeEffect(doc, layerId, effect.id));
+            onCommand(`Remove ${label}`, (doc) => effectCommands.removeEffect(doc, layerId, effect.id));
           }}
         >
           ×
@@ -163,6 +178,33 @@ function EffectRow({
               <p className={styles['hintLine']}>{spec.description}</p>
               {spec.params.map((param) => {
                 const value = effect.params[param.key] ?? param.default;
+                if (param.options) {
+                  // A switch (gradient-ramp shape): labelled choices, one pressed.
+                  return (
+                    <div key={param.key} className={styles['paramRow']}>
+                      <span className={styles['paramLabel']} id={`fx-${effect.id}-${param.key}`}>{param.label}</span>
+                      <div role="group" aria-labelledby={`fx-${effect.id}-${param.key}`} style={{ display: 'flex', gap: 4 }}>
+                        {param.options.map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            className={styles['addButton']}
+                            aria-pressed={value === option.value}
+                            data-testid={`param-option-${effect.id}-${param.key}-${option.value}`}
+                            disabled={disabled}
+                            onClick={() => {
+                              onCommand(`Set ${label} ${param.label} to ${option.label}`, (doc) =>
+                                effectCommands.setEffectParam(doc, layerId, effect.id, param.key, option.value),
+                              );
+                            }}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                }
                 return (
                   <div key={param.key}>
                     <div className={styles['paramRow']}>
@@ -184,7 +226,7 @@ function EffectRow({
                         onChange={(e) => {
                           const next = Number(e.currentTarget.value);
                           onCommand(`Set ${label} ${param.label}`, (doc) =>
-                            stage4Commands.setEffectParam(doc, layerId, effect.id, param.key, next),
+                            effectCommands.setEffectParam(doc, layerId, effect.id, param.key, next),
                           );
                         }}
                       />
@@ -202,11 +244,60 @@ function EffectRow({
                           if (!Number.isFinite(next)) return;
                           const clamped = Math.min(param.max, Math.max(param.min, next));
                           onCommand(`Set ${label} ${param.label}`, (doc) =>
-                            stage4Commands.setEffectParam(doc, layerId, effect.id, param.key, clamped),
+                            effectCommands.setEffectParam(doc, layerId, effect.id, param.key, clamped),
                           );
                         }}
                       />
                     </div>
+                  </div>
+                );
+              })}
+              {(spec.colors ?? []).map((colorSpec) => {
+                const colour = effect[colorSpec.key] ?? colorSpec.default;
+                const inputId = `fx-${effect.id}-${colorSpec.key}`;
+                return (
+                  <div key={colorSpec.key}>
+                    <div className={styles['paramRow']}>
+                      <label className={styles['paramLabel']} htmlFor={inputId}>{colorSpec.label}</label>
+                      <input
+                        id={inputId}
+                        type="color"
+                        className={styles['colourInput']}
+                        data-testid={`effect-colour-${effect.id}-${colorSpec.key}`}
+                        value={toHex(colour)}
+                        disabled={disabled}
+                        onChange={(e) => {
+                          const next = fromHex(e.currentTarget.value, colour.a);
+                          if (!next) return;
+                          onCommand(`Set ${label} ${colorSpec.label}`, (doc) =>
+                            effectCommands.setEffectColor(doc, layerId, effect.id, colorSpec.key, next),
+                          );
+                        }}
+                      />
+                    </div>
+                    {effect.type === 'fill' ? (
+                      // A fill's colour opacity is how much of the colour replaces the layer's own.
+                      <div className={styles['sliderLine']}>
+                        <input
+                          className={styles['slider']}
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.01}
+                          value={colour.a}
+                          aria-label={`${label} ${colorSpec.label} opacity`}
+                          data-testid={`effect-colour-alpha-${effect.id}-${colorSpec.key}`}
+                          disabled={disabled}
+                          onChange={(e) => {
+                            const a = Number(e.currentTarget.value);
+                            onCommand(`Set ${label} ${colorSpec.label} opacity`, (doc) =>
+                              effectCommands.setEffectColor(doc, layerId, effect.id, colorSpec.key, { ...colour, a }),
+                            );
+                          }}
+                        />
+                        <span className={styles['paramValue']}>{Math.round(colour.a * 100)}%</span>
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
@@ -228,7 +319,7 @@ function EffectRow({
                     onChange={(e) => {
                       const next = Number(e.currentTarget.value);
                       onCommand(`Set ${label} mix`, (doc) =>
-                        stage4Commands.setEffectOpacity(doc, layerId, effect.id, next),
+                        effectCommands.setEffectOpacity(doc, layerId, effect.id, next),
                       );
                     }}
                   />
@@ -241,7 +332,7 @@ function EffectRow({
                   aria-label={`Reset ${label} to its defaults`}
                   disabled={disabled}
                   onClick={() => {
-                    onCommand(`Reset ${label}`, (doc) => stage4Commands.resetEffect(doc, layerId, effect.id));
+                    onCommand(`Reset ${label}`, (doc) => effectCommands.resetEffect(doc, layerId, effect.id));
                   }}
                 >
                   Reset
@@ -273,7 +364,7 @@ function MaskRow({
   readonly index: number;
   readonly count: number;
   readonly disabled: boolean;
-  readonly onCommand: Stage4PanelProps['onCommand'];
+  readonly onCommand: EffectsPanelProps['onCommand'];
   readonly layerId: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -299,7 +390,7 @@ function MaskRow({
           disabled={disabled}
           onClick={() => {
             onCommand(`${mask.inverted ? 'Un-invert' : 'Invert'} mask`, (doc) =>
-              stage4Commands.setMaskInverted(doc, layerId, mask.id, !mask.inverted),
+              effectCommands.setMaskInverted(doc, layerId, mask.id, !mask.inverted),
             );
           }}
         >
@@ -322,7 +413,7 @@ function MaskRow({
           title="Move earlier in the mask order"
           disabled={disabled || index === 0}
           onClick={() => {
-            onCommand('Move mask earlier', (doc) => stage4Commands.moveMask(doc, layerId, mask.id, -1));
+            onCommand('Move mask earlier', (doc) => effectCommands.moveMask(doc, layerId, mask.id, -1));
           }}
         >
           ↑
@@ -334,7 +425,7 @@ function MaskRow({
           title="Move later in the mask order"
           disabled={disabled || index === count - 1}
           onClick={() => {
-            onCommand('Move mask later', (doc) => stage4Commands.moveMask(doc, layerId, mask.id, 1));
+            onCommand('Move mask later', (doc) => effectCommands.moveMask(doc, layerId, mask.id, 1));
           }}
         >
           ↓
@@ -346,7 +437,7 @@ function MaskRow({
           title="Remove this mask"
           disabled={disabled}
           onClick={() => {
-            onCommand('Remove mask', (doc) => stage4Commands.removeMask(doc, layerId, mask.id));
+            onCommand('Remove mask', (doc) => effectCommands.removeMask(doc, layerId, mask.id));
           }}
         >
           ×
@@ -365,7 +456,7 @@ function MaskRow({
             disabled={disabled}
             onChange={(e) => {
               const mode = e.currentTarget.value as Mask['mode'];
-              onCommand(`Set mask mode to ${mode}`, (doc) => stage4Commands.setMaskMode(doc, layerId, mask.id, mode));
+              onCommand(`Set mask mode to ${mode}`, (doc) => effectCommands.setMaskMode(doc, layerId, mask.id, mode));
             }}
           >
             {MASK_MODES.map((m) => (
@@ -389,7 +480,7 @@ function MaskRow({
               disabled={disabled}
               onChange={(e) => {
                 const next = Number(e.currentTarget.value);
-                onCommand('Set mask feather', (doc) => stage4Commands.setMaskFeather(doc, layerId, mask.id, next));
+                onCommand('Set mask feather', (doc) => effectCommands.setMaskFeather(doc, layerId, mask.id, next));
               }}
             />
           </div>
@@ -409,7 +500,7 @@ function MaskRow({
               // fields the new shape does not read.
               const geometry = defaultGeometry(kind);
               onCommand(`Set mask shape to ${kind}`, (doc) =>
-                stage4Commands.setMaskGeometry(doc, layerId, mask.id, geometry),
+                effectCommands.setMaskGeometry(doc, layerId, mask.id, geometry),
               );
             }}
           >
@@ -457,10 +548,84 @@ function ShapeKindButtons({
   );
 }
 
-export function Stage4Panel({ layer, onCommand, frame, onCreateShapeLayer }: Stage4PanelProps) {
+/**
+ * Track matte (R5.3): which layer of the composition mattes this one, and how. The Layers panel
+ * offers the same modes against the layer directly above; this picks any layer.
+ */
+function TrackMatteSection({
+  document,
+  layer,
+  onCommand,
+}: {
+  readonly document: ProjectDocument | null;
+  readonly layer: Layer;
+  readonly onCommand: EffectsPanelProps['onCommand'];
+}) {
+  const layerId = layer.id as string;
+  const candidates = document ? matteCandidates(document, layerId) : [];
+  const matte = layer.matte;
+  const missing = matte !== undefined && !candidates.some((l) => l.id === matte.layerId);
+  return (
+    <div className={styles['stackSection']} data-testid="track-matte-section">
+      <div className={styles['stackHeader']}>
+        <span className={styles['stackTitle']}>Track matte</span>
+      </div>
+      {candidates.length === 0 ? (
+        <p className={styles['stackEmpty']} data-testid="track-matte-empty">
+          A track matte is another layer of this composition. Add a second layer to use one.
+        </p>
+      ) : (
+        <>
+          <select
+            className={styles['select']}
+            value={matte ? (matte.layerId as string) : ''}
+            aria-label="Track matte layer"
+            data-testid="track-matte-layer"
+            onChange={(e) => {
+              const source = e.currentTarget.value;
+              onCommand(source ? 'Set track matte' : 'Remove track matte', (doc) =>
+                setLayerMatte(doc, layerId, source ? { layerId: source, mode: matte?.mode ?? 'alpha' } : null),
+              );
+            }}
+          >
+            <option value="">None</option>
+            {candidates.map((l) => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </select>
+          <select
+            className={styles['select']}
+            value={matte?.mode ?? 'alpha'}
+            aria-label="Track matte mode"
+            data-testid="track-matte-mode"
+            disabled={!matte}
+            onChange={(e) => {
+              const mode = e.currentTarget.value;
+              if (!matte) return;
+              onCommand('Set track matte mode', (doc) => setLayerMatte(doc, layerId, { layerId: matte.layerId as string, mode }));
+            }}
+          >
+            {TRACK_MATTE_MODES.map((m) => (
+              <option key={m.mode} value={m.mode}>{m.label}</option>
+            ))}
+          </select>
+          <p className={missing ? styles['warnLine'] : styles['hintLine']}>
+            {missing
+              ? 'The matte layer no longer exists, so nothing of this layer is shown. Pick another matte or None.'
+              : matte
+                ? `${TRACK_MATTE_MODES.find((m) => m.mode === matte.mode)?.description ?? ''} The matte layer is hidden; it is used only as a stencil.`
+                : 'Show this layer only where another layer is opaque or bright. Choosing a matte hides that layer.'}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function EffectsPanel({ document, layer, onCommand, frame, onCreateShapeLayer }: EffectsPanelProps) {
   if (!layer) {
     return (
-      <div className={styles['stackSection']} data-testid="stage4-panel">
+      <div className={styles['stackSection']} data-testid="effects-panel">
         <div className={styles['stackHeader']}>
           <span className={styles['stackTitle']}>Add a shape layer</span>
         </div>
@@ -495,7 +660,7 @@ export function Stage4Panel({ layer, onCommand, frame, onCreateShapeLayer }: Sta
   const blend = layer.blend ?? 'normal';
 
   return (
-    <div data-testid="stage4-panel" data-layer-id={layerId}>
+    <div className={styles['effectsRoot']} data-testid="effects-panel" data-layer-id={layerId}>
       {/* ---- blend ---------------------------------------------------- */}
       <div className={styles['stackSection']}>
         <div className={styles['stackHeader']}>
@@ -508,7 +673,7 @@ export function Stage4Panel({ layer, onCommand, frame, onCreateShapeLayer }: Sta
           data-testid="blend-select"
           onChange={(e) => {
             const mode = e.currentTarget.value as BlendMode;
-            onCommand(`Set blend to ${mode}`, (doc) => stage4Commands.setLayerBlend(doc, layerId, mode));
+            onCommand(`Set blend to ${mode}`, (doc) => effectCommands.setLayerBlend(doc, layerId, mode));
           }}
         >
           {BLEND_MODE_LABELS.map((b) => (
@@ -520,6 +685,9 @@ export function Stage4Panel({ layer, onCommand, frame, onCreateShapeLayer }: Sta
           {blend !== 'normal' && ' A non-normal blend isolates this layer onto its own surface.'}
         </p>
       </div>
+
+      {/* ---- track matte (R5.3) --------------------------------------- */}
+      <TrackMatteSection document={document} layer={layer} onCommand={onCommand} />
 
       {/* ---- shape geometry ------------------------------------------- */}
       <div className={styles['stackSection']}>
@@ -542,7 +710,7 @@ export function Stage4Panel({ layer, onCommand, frame, onCreateShapeLayer }: Sta
               testIdPrefix="shape-kind-"
               onPick={(kind) => {
                 onCommand(`Change shape to ${kind}`, (doc) =>
-                  stage4Commands.setLayerGeometry(doc, layerId, defaultGeometry(kind)),
+                  effectCommands.setLayerGeometry(doc, layerId, defaultGeometry(kind)),
                 );
               }}
             />
@@ -580,7 +748,7 @@ export function Stage4Panel({ layer, onCommand, frame, onCreateShapeLayer }: Sta
                   const a = Number(e.currentTarget.value);
                   const base = layer.fill ?? { r: 1, g: 1, b: 1, a: 1 };
                   onCommand('Set fill opacity', (doc) =>
-                    stage4Commands.setLayerFill(doc, layerId, { ...base, a }),
+                    effectCommands.setLayerFill(doc, layerId, { ...base, a }),
                   );
                 }}
               />
@@ -599,12 +767,12 @@ export function Stage4Panel({ layer, onCommand, frame, onCreateShapeLayer }: Sta
                   const width = Number(e.currentTarget.value);
                   if (!Number.isFinite(width) || width < 0) return;
                   if (width === 0) {
-                    onCommand('Remove stroke', (doc) => stage4Commands.setLayerStroke(doc, layerId, null));
+                    onCommand('Remove stroke', (doc) => effectCommands.setLayerStroke(doc, layerId, null));
                     return;
                   }
                   const color = layer.stroke?.color ?? { r: 0, g: 0, b: 0, a: 1 };
                   onCommand('Set stroke width', (doc) =>
-                    stage4Commands.setLayerStroke(doc, layerId, { color, width }),
+                    effectCommands.setLayerStroke(doc, layerId, { color, width }),
                   );
                 }}
               />
@@ -664,10 +832,28 @@ export function Stage4Panel({ layer, onCommand, frame, onCreateShapeLayer }: Sta
               aria-label={`Add ${spec.label} effect`}
               onClick={() => {
                 const id = nextSubId('fx', effects);
-                onCommand(`Add ${spec.label}`, (doc) => stage4Commands.addEffect(doc, layerId, spec.type, id));
+                onCommand(`Add ${spec.label}`, (doc) => effectCommands.addEffect(doc, layerId, spec.type, id));
               }}
             >
               + {spec.label}
+            </button>
+          ))}
+        </div>
+        <p className={styles['hintLine']}>Presets add a ready-made stack you can then edit:</p>
+        <div className={styles['addRow']} role="group" aria-label="Effect presets">
+          {EFFECT_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className={styles['addButton']}
+              data-testid={`add-preset-${preset.id}`}
+              title={preset.description}
+              aria-label={`Add the ${preset.label} preset`}
+              onClick={() => {
+                onCommand(`Add ${preset.label} preset`, (doc) => effectCommands.applyEffectPreset(doc, layerId, preset.id));
+              }}
+            >
+              ✦ {preset.label}
             </button>
           ))}
         </div>
@@ -714,7 +900,7 @@ export function Stage4Panel({ layer, onCommand, frame, onCreateShapeLayer }: Sta
                   feather: 0,
                   geometry: defaultGeometry(kind),
                 };
-                onCommand('Add mask', (doc) => stage4Commands.addMask(doc, layerId, mask));
+                onCommand('Add mask', (doc) => effectCommands.addMask(doc, layerId, mask));
               }}
             >
               + {kind}

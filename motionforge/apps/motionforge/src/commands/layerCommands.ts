@@ -27,10 +27,11 @@ import {
 } from '@mf/doc';
 import type { IdSource } from '@mf/core';
 import { ANIMATABLE_PROPERTIES, resolveTransform, type AnimatableProperty, type Track } from '@mf/anim';
-import { defaultGeometry, stage4Commands } from './stage4Commands.js';
+import { defaultGeometry, effectCommands } from './effectCommands.js';
 import { addSceneCamera, addSceneLight, addSceneObject } from './scene3dCommands.js';
 import { animatedPropertiesOf, animCommands } from './animCommands.js';
 import { documentCommands } from './documentCommands.js';
+import { dropMattesTo } from './matteCommands.js';
 import { applyDeltaAboutPivot } from '../features/viewport/gizmo.js';
 
 /** A document edit and the label of its undo entry. */
@@ -132,10 +133,10 @@ export function createShapeLayer(doc: ProjectDocument, compositionId: string, id
   });
   const createdId = createdIn(next, compositionId);
   if (createdId) {
-    next = stage4Commands.setLayerGeometry(next, createdId, defaultGeometry(kind));
+    next = effectCommands.setLayerGeometry(next, createdId, defaultGeometry(kind));
     next = kind === 'line'
-      ? stage4Commands.setLayerStroke(next, createdId, { color: { r: 0.95, g: 0.95, b: 0.95, a: 1 }, width: 4 })
-      : stage4Commands.setLayerFill(next, createdId, { r: 0.85, g: 0.45, b: 0.2, a: 1 });
+      ? effectCommands.setLayerStroke(next, createdId, { color: { r: 0.95, g: 0.95, b: 0.95, a: 1 }, width: 4 })
+      : effectCommands.setLayerFill(next, createdId, { r: 0.85, g: 0.45, b: 0.2, a: 1 });
   }
   return { label: `Add ${label}`, doc: next, layerId: createdId };
 }
@@ -161,7 +162,7 @@ export function createTextLayer(doc: ProjectDocument, compositionId: string, ids
     ),
   });
   const createdId = createdIn(next, compositionId);
-  if (createdId) next = stage4Commands.setLayerText(next, createdId, { text: 'Text', fontId: 'noto-sans' });
+  if (createdId) next = effectCommands.setLayerText(next, createdId, { text: 'Text', fontId: 'noto-sans' });
   return { label: 'Add Text', doc: next, layerId: createdId };
 }
 
@@ -205,7 +206,7 @@ export function createParticleLayer(doc: ProjectDocument, compositionId: string,
   });
   const createdId = createdIn(next, compositionId);
   if (createdId) {
-    next = stage4Commands.createParticleLayer(next, createdId, {
+    next = effectCommands.createParticleLayer(next, createdId, {
       emitter: { ...DEFAULT_EMITTER, burst: 40, seed },
       simulation: DEFAULT_SIMULATION,
     });
@@ -455,7 +456,9 @@ export function deleteLayers(doc: ProjectDocument, compositionId: string, layerI
   const removed = comp.layers.filter((l) => doomed.has(l.id as string));
   // The label names what the user picked, not the children that went with it.
   const picked = removed.filter((l) => layerIds.includes(l.id as string));
-  const layers = comp.layers
+  // A layer whose track matte is deleted loses the matte (and is shown whole), rather than
+  // pointing at a layer that no longer exists (R5.3).
+  const layers = dropMattesTo(comp.layers, doomed)
     .filter((l) => !doomed.has(l.id as string))
     .map((l) => {
       if (!l.depthPlacement || !doomed.has(l.depthPlacement.targetSceneLayerId)) return l;
@@ -565,15 +568,20 @@ export function pasteLayers(
   const idMap = new Map<string, string>();
   for (const l of clip.layers) idMap.set(l.id as string, ids.next());
   const destGroups = new Set(comp.layers.filter((l) => l.kind === 'group').map((l) => l.id as string));
+  const destLayers = new Set(comp.layers.map((l) => l.id as string));
   const pasted: Layer[] = clip.layers.map((l) => {
-    const { depthPlacement: _dropped, parentId, ...rest } = l;
+    const { depthPlacement: _dropped, parentId, matte, ...rest } = l;
     const parent = parentId ? (idMap.get(parentId as string) ?? (destGroups.has(parentId as string) ? (parentId as string) : null)) : null;
     const isRootOfCopy = !parentId || !idMap.has(parentId as string);
+    // A track matte copied with the layer follows the copy; one left behind is kept when it is in
+    // the destination composition (duplicate in place) and dropped otherwise (R5.3).
+    const matteId = matte ? (idMap.get(matte.layerId as string) ?? (destLayers.has(matte.layerId as string) ? (matte.layerId as string) : null)) : null;
     return {
       ...rest,
       id: idMap.get(l.id as string)! as Layer['id'],
       name: options.rename && isRootOfCopy ? options.rename(l.name) : l.name,
       ...(parent ? { parentId: parent as Layer['id'] } : {}),
+      ...(matte && matteId ? { matte: { ...matte, layerId: matteId as Layer['id'] } } : {}),
     } as Layer;
   });
 

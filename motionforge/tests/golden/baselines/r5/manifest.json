@@ -1,0 +1,37 @@
+{
+  "kind": "motionforge.golden-baselines.r5",
+  "tolerance": 0,
+  "renderer": "@mf/render-ref renderComposition",
+  "cases": [
+    {
+      "id": "r5-effects@000",
+      "fixture": "r5-effects",
+      "purpose": "Glow (intensity animated), a linear gradient ramp, a radial ramp under a half fill, and a tint at 80% mix.",
+      "frame": 0,
+      "file": "r5-effects@000.png",
+      "pngSha256": "a71517259d43ae12cbb8853f88d3f99f9deb3402a80541124a23e2c213c12145",
+      "rgbaSha256": "c4ea07b09f9dc1e6b9644795c8bd77f0487f37e64279771c80e02ee9833ad39c",
+      "frameSignature": "3be9d5968b4cf711"
+    },
+    {
+      "id": "r5-effects@029",
+      "fixture": "r5-effects",
+      "purpose": "Glow (intensity animated), a linear gradient ramp, a radial ramp under a half fill, and a tint at 80% mix.",
+      "frame": 29,
+      "file": "r5-effects@029.png",
+      "pngSha256": "807fffe0564a7e6e8eb5e908076e88c5bacb0d88aef8b119d23f8c8ecc986952",
+      "rgbaSha256": "642f4c20fcd67a6dec150b45585de35ae8406e20a044c670f048512392c89f60",
+      "frameSignature": "5028223fcdd426de"
+    },
+    {
+      "id": "r5-mattes@000",
+      "fixture": "r5-mattes",
+      "purpose": "One subject per track-matte mode (alpha, alpha inverted, luma, luma inverted) against a hidden ellipse with a vertical ramp.",
+      "frame": 0,
+      "file": "r5-mattes@000.png",
+      "pngSha256": "b6c59cbfbe22fa67f00295646a1d50c13b5b910724c2158b52e90f9a020a5e7e",
+      "rgbaSha256": "94b4bcf41921202b55a738ad7012ceca813b2be5ace45ed2740ec2c405f61bba",
+      "frameSignature": "962c83ae84ba3465"
+    }
+  ]
+}

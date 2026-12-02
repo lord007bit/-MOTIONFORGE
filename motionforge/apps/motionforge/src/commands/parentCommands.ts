@@ -34,6 +34,7 @@ import { addLayer, type Composition, type DocumentKeyframe, type DocumentTrack, 
 import type { IdSource } from '@mf/core';
 import { resolveTransform, sampleTypedKeys, type AnimatableProperty, type Track } from '@mf/anim';
 import { IDENTITY_MAT3, mat3FromTRS, multiplyMat3, type Mat3 } from '@mf/ir';
+import { dropMattesTo } from './matteCommands.js';
 import {
   compositionById,
   countLabel,
@@ -522,8 +523,13 @@ export function ungroupLayers(
     doc = { ...doc, compositions: doc.compositions.map((c) => (c === comp ? nextComp : c)) };
     comp = nextComp;
   }
-  // Bindings and graphs that pointed at a removed group would dangle.
+  // Bindings and graphs that pointed at a removed group would dangle; so would a track matte.
   const removed = new Set(groups.map((g) => g.id as string));
+  {
+    const c = comp;
+    const layers = dropMattesTo(c.layers, removed);
+    if (layers !== c.layers) doc = { ...doc, compositions: doc.compositions.map((x) => (x === c ? { ...c, layers } : x)) };
+  }
   if (doc.audio) {
     doc = { ...doc, audio: { ...doc.audio, bindings: doc.audio.bindings.filter((b) => !removed.has(b.layerId)) } };
   }

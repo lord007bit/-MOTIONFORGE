@@ -16,7 +16,8 @@
  * | `raster`    | `RasterPass`     | identical draws, identical target           |
  * | `effect`    | `EffectPass`     | axis and kernel carried through             |
  * | `composite` | `CompositePass`  | graph output is full-frame, so bounds = all |
- * | `mask`      | `MaskPass`       | 1-op mask list, graph alpha as an opacity   |
+ * | `mask`      | `MattePass`      | alpha / alpha-inverted, at opacity 1 (R5.3); |
+ * |             |                  | a partial opacity is reported unsupported   |
  *
  * No new `RenderPass` member is introduced. A graph pass that had no existing
  * equivalent would be a compile error here rather than a silent omission, because
@@ -32,7 +33,7 @@
  * on the canvas its result lands — that stays the layer's business.
  */
 
-import type { CompositePass, EffectPass, PassDiagnostic, RasterPass, RenderPass, RenderPlan, RenderTargetDesc } from '@mf/render';
+import type { CompositePass, EffectPass, MattePass, PassDiagnostic, RasterPass, RenderPass, RenderPlan, RenderTargetDesc } from '@mf/render';
 import type { GraphPass, GraphPlan } from './compile.js';
 
 /** Prefix ids so a graph spliced into a frame plan cannot collide with its passes. */
@@ -144,21 +145,30 @@ const toRenderPass = (
 
     case 'mask': {
       /**
-       * `composite.mask` multiplies by a **matte image**, and `MaskPass` takes
-       * *shape ops* (`MaskOp`) multiplied by analytic coverage. There is no field on
-       * that pass for a matte texture, and the mask shader binds exactly one source
-       * texture — the layer being masked — so there is no arrangement of existing
-       * fields that produces this arithmetic.
+       * `composite.mask` multiplies by a **matte image**: `source × alpha(matte)` (or
+       * `1 − alpha`), times the node's opacity (`maskPass` in `execute.ts`).
        *
-       * The CPU executor implements it (`maskPass` in `execute.ts`), so graphs whose
-       * previews matter still work; what is unavailable is running one through the
-       * GPU plan. Saying that plainly beats emitting a pass that renders the wrong
-       * image, which would look like a document bug rather than a missing feature.
+       * R5.3 added the track-matte pass, whose `alpha` / `alpha-inverted` modes are exactly
+       * that arithmetic at opacity 1, so a full-opacity image matte now maps onto it. A
+       * partial opacity has no field on `MattePass`; it stays unsupported and says so,
+       * because emitting a pass that renders the wrong image would look like a document
+       * bug rather than a missing feature. (Before R5.3 every image matte threw here.)
        */
+      if (Math.min(1, Math.max(0, pass.opacity)) === 1) {
+        const matte: MattePass = {
+          kind: 'matte',
+          id: idMap(pass.id),
+          source: idMap(pass.source),
+          matte: idMap(pass.matte),
+          target: idMap(pass.target),
+          mode: pass.inverted ? 'alpha-inverted' : 'alpha',
+        };
+        return matte;
+      }
       throw new UnsupportedGraphPass(
         'mask',
         pass.id,
-        'Image-matte nodes render in the graph preview but cannot yet be composited into the GPU frame; use a layer mask instead.',
+        'Image-matte nodes below full opacity render in the graph preview but cannot yet be composited into the GPU frame; set the matte node to full opacity or use a layer mask instead.',
       );
     }
 

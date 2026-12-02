@@ -14,7 +14,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { addLayer, createProject, type ProjectDocument, type TextContent } from '@mf/doc';
-import { stage4Commands } from '../../apps/motionforge/src/commands/stage4Commands.js';
+import { effectCommands } from '../../apps/motionforge/src/commands/effectCommands.js';
 import { createIdSource } from '@mf/core';
 import { evaluateFrame } from '@mf/eval';
 import { renderComposition } from '@mf/render-ref';
@@ -55,7 +55,7 @@ const textProject = (overrides: Partial<TextContent> = {}, transform: { x?: numb
    * of this suite is the path the app actually takes.
    */
   const layerId = withLayer.compositions[0]!.layers[0]!.id as string;
-  return stage4Commands.setLayerText(withLayer, layerId, { ...CONTENT, ...overrides });
+  return effectCommands.setLayerText(withLayer, layerId, { ...CONTENT, ...overrides });
 };
 
 /**
@@ -188,7 +188,7 @@ describe('text rendering', () => {
     const doc = createProject({ name: 'Empty text', ids, now: () => new Date('2026-10-31T10:00:00.000Z') });
     const withLayer = addLayer(doc, { ids, name: 'Blank', kind: 'text' } as never);
     const layerId = withLayer.compositions[0]!.layers[0]!.id as string;
-    const filled = stage4Commands.setLayerText(withLayer, layerId, { ...CONTENT, text: '   ' });
+    const filled = effectCommands.setLayerText(withLayer, layerId, { ...CONTENT, text: '   ' });
     const evaluated = evaluateFrame(filled, 0);
     if (!evaluated.ok) throw new Error(evaluated.detail);
     expect(evaluated.skipped.some((s) => /empty/i.test(s.reason))).toBe(true);

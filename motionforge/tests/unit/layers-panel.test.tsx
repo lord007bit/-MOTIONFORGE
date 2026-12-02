@@ -46,6 +46,7 @@ function Host({ spies, initial = [] as string[], canPaste = false, layers = LAYE
       onUngroup={spies.onUngroup ?? (() => {})}
       {...(spies.onPrecompose ? { onPrecompose: spies.onPrecompose } : {})}
       {...(spies.onOpenComposition ? { onOpenComposition: spies.onOpenComposition } : {})}
+      {...(spies.onSetMatte ? { onSetMatte: spies.onSetMatte } : {})}
     />
   );
 }
@@ -321,5 +322,66 @@ describe('precomps in the Layers panel (R3.6)', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     fireEvent.keyDown(row(/Solid 1/), { key: 'Enter', ctrlKey: true });
     expect(onOpenComposition).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('track mattes in the Layers panel (R5.3)', () => {
+  it('the row menu offers every mode from the layer above, and No track matte only when one is set', () => {
+    const onSetMatte = vi.fn();
+    render(<Host spies={{ onSetMatte }} />);
+    fireEvent.contextMenu(row(/Solid 1/), { clientX: 5, clientY: 5 });
+    expect((screen.getByRole('menuitem', { name: /No track matte/ }) as HTMLButtonElement).disabled).toBe(true);
+    for (const label of ['Alpha matte', 'Alpha inverted', 'Luma matte', 'Luma inverted']) {
+      expect(screen.getByRole('menuitem', { name: `${label} from “Solid 2”` })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Luma matte from “Solid 2”' }));
+    expect(onSetMatte).toHaveBeenCalledWith('a', { layerId: 'b', mode: 'luma' });    // A middle row prefers the layer directly above it in paint order (the next row), not the one below.
+    fireEvent.contextMenu(row(/Solid 2/), { clientX: 5, clientY: 5 });
+    expect(screen.getByRole('menuitem', { name: 'Alpha matte from “Title”' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /from “Solid 1”/ })).toBeNull();
+  });
+
+  it('the top layer falls back to the layer below; a multi-selection gets no matte items', () => {
+    const onSetMatte = vi.fn();
+    render(<Host spies={{ onSetMatte }} initial={['a', 'b']} />);
+    fireEvent.contextMenu(row(/Solid 1/), { clientX: 5, clientY: 5 });
+    expect(screen.queryByRole('menuitem', { name: /matte from/ })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    cleanup();
+    render(<Host spies={{ onSetMatte }} />);
+    fireEvent.contextMenu(row(/Glow/), { clientX: 5, clientY: 5 });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Alpha matte from “Title”' }));
+    expect(onSetMatte).toHaveBeenCalledWith('d', { layerId: 'c', mode: 'alpha' });
+  });
+
+  it('a matted row shows a badge naming the mode and source; the source row is tagged; the badge menu changes or clears it', () => {
+    const onSetMatte = vi.fn();
+    const layers: LayerRowData[] = LAYERS.map((l) => (l.id === 'a' ? { ...l, matte: { layerId: 'd', mode: 'alpha-inverted' } } : l));
+    render(<Host spies={{ onSetMatte }} layers={layers} />);
+    const badge = screen.getByTestId('layer-matte-a');
+    expect(badge.getAttribute('aria-label')).toBe('Track matte: Alpha inverted from Glow. Change');
+    expect(screen.getByTestId('layer-matte-source-d')).toBeTruthy();
+    expect(screen.queryByTestId('layer-matte-source-b')).toBeNull();
+    fireEvent.click(badge);
+    const menu = screen.getByRole('menu', { name: 'Track matte' });
+    // Only matte items: the badge menu is not the row menu.
+    expect(within(menu).queryByRole('menuitem', { name: /^Duplicate/ })).toBeNull();
+    // The current matte's source is kept when the mode changes, and the current mode is ticked.
+    expect(within(menu).getByRole('menuitem', { name: '✓ Alpha inverted from “Glow”' })).toBeTruthy();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Luma matte from “Glow”' }));
+    expect(onSetMatte).toHaveBeenLastCalledWith('a', { layerId: 'd', mode: 'luma' });
+    fireEvent.click(screen.getByTestId('layer-matte-a'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'No track matte' }));
+    expect(onSetMatte).toHaveBeenLastCalledWith('a', null);
+    // Clicking the badge does not change the selection.
+    expect(selectedNames()).toEqual([]);
+  });
+
+  it('without a matte handler there are no matte items and no badge', () => {
+    const layers: LayerRowData[] = LAYERS.map((l) => (l.id === 'a' ? { ...l, matte: { layerId: 'd', mode: 'alpha' } } : l));
+    render(<Host spies={{}} layers={layers} />);
+    expect(screen.queryByTestId('layer-matte-a')).toBeNull();
+    fireEvent.contextMenu(row(/Solid 1/), { clientX: 5, clientY: 5 });
+    expect(screen.queryByRole('menuitem', { name: /matte/i })).toBeNull();
   });
 });

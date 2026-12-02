@@ -143,12 +143,42 @@ describe('graph → render plan bridge', () => {
     expect(after.sourceSignature).not.toBe(before.sourceSignature);
   });
 
-  it('reports an image matte as unsupported instead of emitting a wrong pass', () => {
+  /** src × alpha(matte) through `composite.mask`, with the mask node's params. */
+  const maskedGraph = (params: Record<string, unknown>) =>
+    graph({
+      nodes: [
+        node('src', 'source.solid', { color: [1, 1, 1, 1] }),
+        node('matte', 'source.solid', { color: [1, 1, 1, 1] }),
+        node('mask', 'composite.mask', params),
+        node('out', 'output.result'),
+      ],
+      connections: [
+        link('c1', 'src', 'out', 'mask', 'a'),
+        link('c2', 'matte', 'out', 'mask', 'b'),
+        link('c3', 'mask', 'out', 'out', 'in'),
+      ],
+      outputNodeId: 'out' as NodeGraph['outputNodeId'],
+    });
+
+  it('maps a full-opacity image matte onto the track-matte pass (R5.3)', () => {
+    for (const [inverted, mode] of [[false, 'alpha'], [true, 'alpha-inverted']] as const) {
+      const bridged = graphPassesFor(compile(maskedGraph({ inverted, opacity: 1 })), 64, 36);
+      expect(bridged.ok).toBe(true);
+      const matte = bridged.passes.find((p) => p.kind === 'matte');
+      expect(matte).toMatchObject({ kind: 'matte', mode });
+      if (matte?.kind !== 'matte') throw new Error('no matte pass');
+      // Three distinct, namespaced targets: the pass must not read what it writes.
+      expect(new Set([matte.source, matte.matte, matte.target]).size).toBe(3);
+      for (const id of [matte.source, matte.matte, matte.target]) expect(id.startsWith('graph:')).toBe(true);
+    }
+  });
+
+  it('reports a partial-opacity image matte as unsupported instead of emitting a wrong pass', () => {
     const masked = graph({
       nodes: [
         node('src', 'source.solid', { color: [1, 1, 1, 1] }),
         node('matte', 'source.solid', { color: [1, 1, 1, 1] }),
-        node('mask', 'composite.mask', {}),
+        node('mask', 'composite.mask', { opacity: 0.5 }),
         node('out', 'output.result'),
       ],
       connections: [
@@ -162,7 +192,7 @@ describe('graph → render plan bridge', () => {
     expect(bridged.ok).toBe(false);
     expect(bridged.outputTarget).toBeNull();
     const diagnostic = bridged.diagnostics.find((d) => d.code === 'UNSUPPORTED_PASS');
-    expect(diagnostic?.message).toContain('layer mask');
+    expect(diagnostic?.message).toContain('full opacity');
   });
 
   it('refuses a non-positive frame size rather than producing a plan', () => {

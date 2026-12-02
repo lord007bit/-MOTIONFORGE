@@ -74,13 +74,99 @@ export function defaultEffect(type: EffectType, id: string): Effect {
   const spec = effectSpec(type);
   const params: Record<string, number> = {};
   for (const p of spec?.params ?? []) params[p.key] = p.default;
+  const colours: { color?: Rgba; secondaryColor?: Rgba } = {};
+  for (const c of spec?.colors ?? []) colours[c.key] = { ...c.default };
+  return { id, type, enabled: true, opacity: 1, params, ...colours };
+}
+
+/**
+ * Built-in effect presets (R5 UX track): a named stack appended to the layer in one undoable
+ * step. Every entry is an ordinary effect with ordinary parameters, so a preset is a starting point
+ * the author edits, not a separate kind of thing. Ramp points are fractions of the composition
+ * (resolved when added), because a preset does not know the composition's size.
+ */
+export interface EffectPreset {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly effects: readonly {
+    readonly type: EffectType;
+    readonly params?: Readonly<Record<string, number>>;
+    readonly color?: Rgba;
+    readonly secondaryColor?: Rgba;
+    readonly opacity?: number;
+  }[];
+}
+
+export const EFFECT_PRESETS: readonly EffectPreset[] = Object.freeze([
+  {
+    id: 'soft-glow',
+    label: 'Soft glow',
+    description: 'A wide, gentle glow from the brightest parts.',
+    effects: [{ type: 'glow', params: { radius: 24, threshold: 0.6, intensity: 0.8 } }],
+  },
+  {
+    id: 'neon',
+    label: 'Neon',
+    description: 'Fill with a saturated colour, then a tight, strong glow.',
+    effects: [
+      { type: 'fill', color: { r: 0.1, g: 1, b: 0.85, a: 1 } },
+      { type: 'glow', params: { radius: 10, threshold: 0, intensity: 1.6 } },
+    ],
+  },
+  {
+    id: 'duotone',
+    label: 'Duotone',
+    description: 'Shadows to deep blue, highlights to warm orange.',
+    effects: [{ type: 'tint', color: { r: 0.08, g: 0.06, b: 0.35, a: 1 }, secondaryColor: { r: 1, g: 0.62, b: 0.25, a: 1 } }],
+  },
+  {
+    id: 'sunset-ramp',
+    label: 'Sunset ramp',
+    description: 'A top-to-bottom ramp from orange to violet.',
+    effects: [
+      {
+        type: 'gradient-ramp',
+        // Fractions of the composition: (0.5, 0) → (0.5, 1).
+        params: { startX: 0.5, startY: 0, endX: 0.5, endY: 1, shape: 0 },
+        color: { r: 1, g: 0.55, b: 0.15, a: 1 },
+        secondaryColor: { r: 0.35, g: 0.1, b: 0.55, a: 1 },
+      },
+    ],
+  },
+  {
+    id: 'soft-shadow',
+    label: 'Soft shadow',
+    description: 'A diffuse drop shadow below and to the right.',
+    effects: [{ type: 'drop-shadow', params: { offsetX: 10, offsetY: 14, blur: 18, shadowOpacity: 0.45 } }],
+  },
+] satisfies readonly EffectPreset[]);
+
+/** The composition that holds `layerId`. */
+function compositionOfLayer(doc: ProjectDocument, layerId: string): ProjectDocument['compositions'][number] | undefined {
+  return doc.compositions.find((c) => c.layers.some((l) => l.id === layerId));
+}
+
+/**
+ * A ramp spanning its composition: a new gradient ramp runs from the top-left corner to the
+ * bottom-right one, so it is visible on any layer as soon as it is added. The catalogue's 1920×1080
+ * default is only the fallback for a layer in no composition.
+ */
+function rampForComposition(effect: Effect, doc: ProjectDocument, layerId: string, fractions?: Readonly<Record<string, number>>): Effect {
+  if (effect.type !== 'gradient-ramp') return effect;
+  const comp = compositionOfLayer(doc, layerId);
+  if (!comp) return effect;
+  const { width, height } = comp.settings;
+  const f = fractions ?? { startX: 0, startY: 0, endX: 1, endY: 1 };
   return {
-    id,
-    type,
-    enabled: true,
-    opacity: 1,
-    params,
-    ...(spec?.usesColor ? { color: { r: 0, g: 0, b: 0, a: 0.5 } } : {}),
+    ...effect,
+    params: {
+      ...effect.params,
+      startX: Math.round((f['startX'] ?? 0) * width),
+      startY: Math.round((f['startY'] ?? 0) * height),
+      endX: Math.round((f['endX'] ?? 1) * width),
+      endY: Math.round((f['endY'] ?? 1) * height),
+    },
   };
 }
 
@@ -140,6 +226,10 @@ export interface EffectCommands {
   readonly setEffectOpacity: (doc: ProjectDocument, layerId: string, effectId: string, opacity: number) => ProjectDocument;
   readonly setEffectParam: (doc: ProjectDocument, layerId: string, effectId: string, key: string, value: number) => ProjectDocument;
   readonly resetEffect: (doc: ProjectDocument, layerId: string, effectId: string) => ProjectDocument;
+  /** Set one of an effect's colours (R5.4). Ignores a key the effect's type does not offer. */
+  readonly setEffectColor: (doc: ProjectDocument, layerId: string, effectId: string, key: 'color' | 'secondaryColor', color: Rgba) => ProjectDocument;
+  /** Append a preset's effects, with fresh ids, in one step (R5 UX track). */
+  readonly applyEffectPreset: (doc: ProjectDocument, layerId: string, presetId: string) => ProjectDocument;
 }
 
 export interface MaskCommands {
@@ -169,7 +259,7 @@ const DEFAULT_TEXT: TextContent = {
   color: { r: 1, g: 1, b: 1, a: 1 },
 };
 
-export interface Stage4Commands extends EffectCommands, MaskCommands {
+export interface EffectMaskCommands extends EffectCommands, MaskCommands {
   readonly setLayerBlend: (doc: ProjectDocument, layerId: string, blend: BlendMode) => ProjectDocument;
   readonly setLayerGeometry: (doc: ProjectDocument, layerId: string, geometry: ShapeGeometry) => ProjectDocument;
   readonly setLayerFill: (doc: ProjectDocument, layerId: string, fill: Rgba) => ProjectDocument;
@@ -273,7 +363,7 @@ function mapMask(
   });
 }
 
-export const stage4Commands: Stage4Commands = {
+export const effectCommands: EffectMaskCommands = {
   addEffect(doc, layerId, type, effectId) {
     const layer = findLayer(doc, layerId);
     if (!layer) return doc;
@@ -281,10 +371,49 @@ export const stage4Commands: Stage4Commands = {
     // An id collision would make two entries indistinguishable to every command
     // below, so it is refused rather than silently producing a duplicate.
     if (effects.some((e) => e.id === effectId)) return doc;
+    const fresh = rampForComposition(defaultEffect(type, effectId), doc, layerId);
     return mapLayer(doc, layerId, (l) => ({
       ...l,
-      effects: [...(l.effects ?? []), defaultEffect(type, effectId)],
+      effects: [...(l.effects ?? []), fresh],
     }));
+  },
+
+  setEffectColor(doc, layerId, effectId, key, color) {
+    const ok = [color.r, color.g, color.b, color.a].every((v) => Number.isFinite(v));
+    if (!ok) return doc;
+    const value: Rgba = { r: clamp01(color.r), g: clamp01(color.g), b: clamp01(color.b), a: clamp01(color.a) };
+    return mapEffect(doc, layerId, effectId, (e) => {
+      if (!effectSpec(e.type)?.colors?.some((c) => c.key === key)) return e;
+      const current = e[key];
+      if (current && current.r === value.r && current.g === value.g && current.b === value.b && current.a === value.a) return e;
+      return { ...e, [key]: value };
+    });
+  },
+
+  applyEffectPreset(doc, layerId, presetId) {
+    const preset = EFFECT_PRESETS.find((p) => p.id === presetId);
+    const layer = findLayer(doc, layerId);
+    if (!preset || !layer) return doc;
+    let existing: readonly { readonly id: string }[] = layer.effects ?? [];
+    const added: Effect[] = [];
+    for (const item of preset.effects) {
+      const id = nextSubId('fx', existing);
+      existing = [...existing, { id }];
+      const base = defaultEffect(item.type, id);
+      const params = item.type === 'gradient-ramp' ? base.params : { ...base.params, ...(item.params ?? {}) };
+      let effect: Effect = {
+        ...base,
+        params,
+        ...(item.opacity === undefined ? {} : { opacity: clamp01(item.opacity) }),
+        ...(item.color ? { color: { ...item.color } } : {}),
+        ...(item.secondaryColor ? { secondaryColor: { ...item.secondaryColor } } : {}),
+      };
+      if (item.type === 'gradient-ramp') {
+        effect = rampForComposition({ ...effect, params: { ...effect.params, shape: item.params?.['shape'] ?? 0 } }, doc, layerId, item.params);
+      }
+      added.push(effect);
+    }
+    return mapLayer(doc, layerId, (l) => ({ ...l, effects: [...(l.effects ?? []), ...added] }));
   },
 
   removeEffect(doc, layerId, effectId) {

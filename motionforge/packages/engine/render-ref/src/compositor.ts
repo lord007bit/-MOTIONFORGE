@@ -61,6 +61,7 @@ import {
   type IrShapeGeometry,
   type ParticleNode,
   type LinearRgba,
+  type IrTrackMatte,
   type Mat3,
   type SceneNode,
   type Scene3DNode,
@@ -235,12 +236,40 @@ function paintContainer(canvas: LinearSurface, node: GroupNode | CompositionRefN
    */
   const opacity = clamp01(node.opacity);
   if (opacity < 1) scaleAlpha(layerSurface, opacity);
+  applyTrackMatte(layerSurface, node.matte, st);
 
   compositeSurface(canvas, layerSurface, node.blend);
   release(st);
 }
 
 
+
+/**
+ * Apply a track matte (spec §3.2, R5.3): the layer, premultiplied, is multiplied by the matte's
+ * alpha or premultiplied Rec. 709 luminance, or by one minus either.
+ *
+ * The matte node is painted into a transparent surface of its own exactly as it would paint into
+ * the canvas — its own transform, opacity, masks and effects apply — so "what the matte is" has one
+ * definition. It never has a matte of its own (the evaluator builds it without one).
+ */
+function applyTrackMatte(layer: LinearSurface, matte: IrTrackMatte | undefined, st: RenderState): void {
+  if (!matte) return;
+  st.passCount += 1;
+  const m = acquire(st, emptyLike(layer));
+  paintNode(m, matte.source, st);
+  if (st.storage16) storeBinary16(m);
+  const luma = matte.mode === 'luma' || matte.mode === 'luma-inverted';
+  const inverted = matte.mode === 'alpha-inverted' || matte.mode === 'luma-inverted';
+  for (let i = 0; i < layer.a.length; i += 1) {
+    let v = clamp01(luma ? LUMA_R * m.r[i]! + LUMA_G * m.g[i]! + LUMA_B * m.b[i]! : m.a[i]!);
+    if (inverted) v = 1 - v;
+    layer.r[i] = layer.r[i]! * v;
+    layer.g[i] = layer.g[i]! * v;
+    layer.b[i] = layer.b[i]! * v;
+    layer.a[i] = layer.a[i]! * v;
+  }
+  release(st);
+}
 
 /* ------------------------------------------------------------------ *
  * Drawable nodes
@@ -565,6 +594,9 @@ function paintDrawable(
   // ---- effects --------------------------------------------------------
   applyEffects(layer, node.effects ?? [], st, node.id);
 
+  // ---- track matte (R5.3) -------------------------------------------------
+  applyTrackMatte(layer, node.matte, st);
+
   // ---- composite ------------------------------------------------------
   compositeSurface(canvas, layer, node.blend ?? 'normal');
   release(st);
@@ -828,7 +860,12 @@ function applyMasks(s: LinearSurface, masks: readonly IrMask[], transform: Mat3,
   const inverse = invertAffine(transform.m);
   if (!inverse) return;
 
-  const coverage = new Float64Array(s.width * s.height).fill(1);
+  /**
+   * Coverage starts at 0 when the first mask is `add`, and at 1 otherwise (spec §3.1, R5 BUG-36).
+   * Starting at 1 unconditionally made a lone `add` mask a no-op here, while the GPU clipped to it —
+   * so the preview and this reference disagreed on the default mask mode.
+   */
+  const coverage = new Float64Array(s.width * s.height).fill(masks[0]!.mode === 'add' ? 0 : 1);
 
   for (const mask of masks) {
     if (mask.feather > COMPOSITION_LIMITS.maxBlurRadius) {
@@ -938,6 +975,27 @@ function applyEffects(s: LinearSurface, effects: readonly IrEffect[], st: Render
       case 'drop-shadow':
         applyDropShadow(s, effect);
         break;
+      case 'glow':
+        applyGlow(s, effect.params['radius'] ?? 0, effect.params['threshold'] ?? 0, effect.params['intensity'] ?? 1);
+        break;
+      case 'gradient-ramp':
+        applyGradientRamp(s, effect);
+        break;
+      case 'fill': {
+        const c = effect.color ?? WHITE;
+        const t = clamp01(c.a);
+        applyColourOp(s, (v) => ({ r: v.r + (c.r - v.r) * t, g: v.g + (c.g - v.g) * t, b: v.b + (c.b - v.b) * t }));
+        break;
+      }
+      case 'tint': {
+        const lo = effect.color ?? BLACK;
+        const hi = effect.secondaryColor ?? WHITE;
+        applyColourOp(s, (v) => {
+          const l = clamp01(LUMA_R * v.r + LUMA_G * v.g + LUMA_B * v.b);
+          return { r: lo.r + (hi.r - lo.r) * l, g: lo.g + (hi.g - lo.g) * l, b: lo.b + (hi.b - lo.b) * l };
+        });
+        break;
+      }
       default: {
         const never: never = effect.type;
         st.unsupported.push({ nodeId, feature: String(never), detail: 'Unknown effect type ignored.' });
@@ -1060,6 +1118,82 @@ function applyColourOp(s: LinearSurface, fn: (c: { r: number; g: number; b: numb
     s.r[i] = out.r * a;
     s.g[i] = out.g * a;
     s.b[i] = out.b * a;
+  }
+}
+
+/** Rec. 709 luminance weights, on linear colour (spec §5.6). */
+const LUMA_R = 0.2126;
+const LUMA_G = 0.7152;
+const LUMA_B = 0.0722;
+const WHITE: LinearRgba = { r: 1, g: 1, b: 1, a: 1 };
+const BLACK: LinearRgba = { r: 0, g: 0, b: 0, a: 1 };
+
+/**
+ * Glow (spec §5.6): the bright part of the layer, blurred, added back.
+ *
+ * 1. Bright pass: each premultiplied pixel scaled by `w = clamp((L − threshold) / max(1e-4, 1 −
+ *    threshold), 0, 1)`, where `L` is the straight-colour luminance.
+ * 2. The same separable Gaussian as `gaussian-blur` (sigma = radius / 3, clamped edges).
+ * 3. `out = min(1, source + intensity · blurred)` per premultiplied channel. Both terms are valid
+ *    premultiplied colour, so the sum is too; clamping each channel at 1 keeps `rgb ≤ a`.
+ */
+function applyGlow(s: LinearSurface, radius: number, threshold: number, intensity: number): void {
+  const bright: LinearSurface = { width: s.width, height: s.height, r: s.r.slice(), g: s.g.slice(), b: s.b.slice(), a: s.a.slice() };
+  const denom = Math.max(1e-4, 1 - threshold);
+  for (let i = 0; i < s.a.length; i += 1) {
+    const a = s.a[i]!;
+    let w = 0;
+    if (a > 1e-9) {
+      const l = (LUMA_R * s.r[i]! + LUMA_G * s.g[i]! + LUMA_B * s.b[i]!) / a;
+      w = clamp01((l - threshold) / denom);
+    }
+    bright.r[i] = s.r[i]! * w;
+    bright.g[i] = s.g[i]! * w;
+    bright.b[i] = s.b[i]! * w;
+    bright.a[i] = a * w;
+  }
+  gaussianBlur(bright, radius);
+  for (let i = 0; i < s.a.length; i += 1) {
+    s.r[i] = Math.min(1, s.r[i]! + intensity * bright.r[i]!);
+    s.g[i] = Math.min(1, s.g[i]! + intensity * bright.g[i]!);
+    s.b[i] = Math.min(1, s.b[i]! + intensity * bright.b[i]!);
+    s.a[i] = Math.min(1, s.a[i]! + intensity * bright.a[i]!);
+  }
+}
+
+/**
+ * Gradient ramp (spec §5.6), a generator: the layer's colour is replaced by a ramp from `color`
+ * (default black) at (startX, startY) to `secondaryColor` (default white) at (endX, endY), in
+ * composition pixels and linear light, sampled at pixel centres. `shape` 0 is linear (projection onto
+ * the start→end segment), 1 is radial (distance from start over the start→end length). The layer's
+ * alpha is kept and multiplied by the ramp's, so the ramp fills the layer's own silhouette. A
+ * zero-length ramp is the start colour everywhere.
+ */
+function applyGradientRamp(s: LinearSurface, effect: IrEffect): void {
+  const p = effect.params;
+  const sx = p['startX'] ?? 0;
+  const sy = p['startY'] ?? 0;
+  const dx = (p['endX'] ?? 0) - sx;
+  const dy = (p['endY'] ?? 0) - sy;
+  const radial = (p['shape'] ?? 0) >= 0.5;
+  const len2 = dx * dx + dy * dy;
+  const c0 = effect.color ?? BLACK;
+  const c1 = effect.secondaryColor ?? WHITE;
+  for (let y = 0; y < s.height; y += 1) {
+    for (let x = 0; x < s.width; x += 1) {
+      const i = y * s.width + x;
+      const a = s.a[i]!;
+      if (a <= 1e-9) continue;
+      const px = x + 0.5 - sx;
+      const py = y + 0.5 - sy;
+      let t = 0;
+      if (len2 > 1e-12) t = clamp01(radial ? Math.sqrt((px * px + py * py) / len2) : (px * dx + py * dy) / len2);
+      const ra = (c0.a + (c1.a - c0.a) * t) * a;
+      s.r[i] = (c0.r + (c1.r - c0.r) * t) * ra;
+      s.g[i] = (c0.g + (c1.g - c0.g) * t) * ra;
+      s.b[i] = (c0.b + (c1.b - c0.b) * t) * ra;
+      s.a[i] = ra;
+    }
   }
 }
 

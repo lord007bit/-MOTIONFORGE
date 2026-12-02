@@ -183,6 +183,19 @@ export const MIGRATIONS: readonly Migration[] = Object.freeze([
       return { ...input, schemaVersion: 6 };
     },
   },
+  {
+    from: 6,
+    to: 7,
+    describe: 'Version only: v7 adds track mattes, glow / gradient-ramp / fill / tint effects and a second effect colour, all absent from v6 projects (schema v7, R5).',
+    migrate(input) {
+      /**
+       * Every v7 addition is optional or a new enum value, and its absence means exactly what a v6
+       * project did: no matte, and only the six v6 effect types. Nothing is written; the document is
+       * identical apart from `schemaVersion`, which `schema-fixtures.test.ts` asserts.
+       */
+      return { ...input, schemaVersion: 7 };
+    },
+  },
 ] satisfies readonly Migration[]);
 
 export type MigrationOutcome =

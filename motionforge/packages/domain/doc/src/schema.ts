@@ -57,7 +57,7 @@
 import type { CompositionId, LayerId, ProjectId } from '@mf/core';
 import type { NodeGraph } from './graph-schema.js';
 
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 
 /**
  * The longest timeline the document allows, in frames: 24 hours at 100 fps. Bounds a layer's time
@@ -257,15 +257,20 @@ export type EffectType =
   | 'brightness-contrast'
   | 'hue-saturation'
   | 'levels'
-  | 'drop-shadow';
+  | 'drop-shadow'
+  // v7 (R5.4):
+  | 'glow'
+  | 'gradient-ramp'
+  | 'fill'
+  | 'tint';
 
 /**
  * One effect in a layer's stack.
  *
  * `params` is a flat numeric record so every parameter is animatable through the
  * same `@mf/anim` machinery as a transform property: the track path is
- * `effect.<effectId>.<param>`. `color` exists only for effects that need a
- * colour (drop shadow) and is not animatable in v1.
+ * `effect.<effectId>.<param>`. `color` / `secondaryColor` exist only for effects that need a
+ * colour, and animate through typed colour tracks (`effect.<effectId>.color` / `.secondaryColor`).
  */
 export interface Effect {
   readonly id: string;
@@ -274,7 +279,29 @@ export interface Effect {
   /** Effect mix, 0..1. `0` behaves exactly like `enabled: false`. */
   readonly opacity: number;
   readonly params: Readonly<Record<string, number>>;
+  /**
+   * The effect's colour: drop-shadow tint, glow is colourless, gradient-ramp start, fill colour,
+   * tint "map black to". In the project's input space, like every authored colour.
+   */
   readonly color?: Rgba;
+  /** The second colour of a two-colour effect (v7): gradient-ramp end, tint "map white to". */
+  readonly secondaryColor?: Rgba;
+}
+
+/**
+ * A layer's track matte (v7, R5.3).
+ *
+ * The layer is shown only where another layer of the same composition — the matte — is opaque
+ * (`alpha`) or bright (`luma`), or the reverse (`-inverted`). The matte is evaluated as a layer in its
+ * own right (transform, opacity, masks, effects, in/out), whether or not it is visible: hiding the
+ * matte layer is how an author stops it from drawing itself, which the app does when a matte is set.
+ * A matte's own matte is ignored, so references cannot form a cycle.
+ */
+export type TrackMatteMode = 'alpha' | 'alpha-inverted' | 'luma' | 'luma-inverted';
+
+export interface TrackMatte {
+  readonly layerId: LayerId;
+  readonly mode: TrackMatteMode;
 }
 
 /**
@@ -504,6 +531,8 @@ export interface Layer {
   readonly masks?: readonly Mask[];
   /** Ordered effect stack, applied after rendering and before compositing. */
   readonly effects?: readonly Effect[];
+  /** Track matte (v7): applied after the effect stack, before compositing. Absent means none. */
+  readonly matte?: TrackMatte;
 }
 
 /**

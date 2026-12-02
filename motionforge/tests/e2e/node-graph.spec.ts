@@ -226,7 +226,7 @@ test.describe('node graph editor', () => {
 
     // Select the node so the inspector shows its parameters.
     await page.locator('[data-node-id]').first().click({ position: { x: 60, y: 8 } });
-    const gamma = page.getByLabel('Gamma');
+    const gamma = page.getByLabel('Gamma', { exact: true });
     await expect(gamma).toBeVisible();
     await gamma.fill('2.4');
     await gamma.blur();

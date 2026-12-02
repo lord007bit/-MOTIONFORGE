@@ -25,7 +25,7 @@ import {
   primaryComposition,
   type ProjectDocument,
 } from '@mf/doc';
-import { stage4Commands } from '../commands/stage4Commands.js';
+import { effectCommands } from '../commands/effectCommands.js';
 import { animCommands } from '../commands/animCommands.js';
 
 export const SAMPLE_PROJECT_NAME = 'Sample — Animated title';
@@ -37,7 +37,7 @@ const SAMPLE_NOW = (): Date => new Date('2026-01-01T09:00:00.000Z');
  * Build the sample.
  *
  * The construction deliberately goes through the same commands the UI uses —
- * `addLayer`, `stage4Commands.setLayerFill`, `animCommands.setKey` — rather than writing a hand-made
+ * `addLayer`, `effectCommands.setLayerFill`, `animCommands.setKey` — rather than writing a hand-made
  * document literal. A sample that were assembled by bypassing the command layer could encode a
  * document shape the commands cannot actually produce, and would then be the one project in the
  * application that behaves differently.
@@ -60,7 +60,7 @@ export function buildSampleProject(): ProjectDocument {
     transform: { x: width / 2, y: height / 2, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 1 },
   });
   const cardId = primaryComposition(doc)!.layers.at(-1)!.id;
-  doc = stage4Commands.setLayerGeometry(doc, cardId, {
+  doc = effectCommands.setLayerGeometry(doc, cardId, {
     kind: 'rect',
     x: 0,
     y: 0,
@@ -68,7 +68,7 @@ export function buildSampleProject(): ProjectDocument {
     height: 420,
     cornerRadius: 18,
   });
-  doc = stage4Commands.setLayerFill(doc, cardId, { r: 0.12, g: 0.16, b: 0.24, a: 1 });
+  doc = effectCommands.setLayerFill(doc, cardId, { r: 0.12, g: 0.16, b: 0.24, a: 1 });
 
   /*
    * Two keys on scale. This is what gives the timeline something real to draw, the graph editor a
@@ -105,7 +105,7 @@ export function buildSampleProject(): ProjectDocument {
     transform: { x: width / 2, y: height / 2 - 40, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 1 },
   });
   const titleId = primaryComposition(doc)!.layers.at(-1)!.id;
-  doc = stage4Commands.setLayerText(doc, titleId, {
+  doc = effectCommands.setLayerText(doc, titleId, {
     text: 'MOTIONFORGE',
     fontId: 'noto-sans',
     fontSize: 96,
@@ -123,7 +123,7 @@ export function buildSampleProject(): ProjectDocument {
     transform: { x: width / 2, y: height / 2 + 70, scaleX: 1, scaleY: 1, rotationDeg: 0, opacity: 1 },
   });
   const subtitleId = primaryComposition(doc)!.layers.at(-1)!.id;
-  doc = stage4Commands.setLayerText(doc, subtitleId, {
+  doc = effectCommands.setLayerText(doc, subtitleId, {
     text: 'a real, editable project',
     fontId: 'noto-sans',
     fontSize: 40,

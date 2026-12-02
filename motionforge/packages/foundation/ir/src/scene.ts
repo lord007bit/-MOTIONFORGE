@@ -22,7 +22,7 @@
  * test that reads `frame.nodes` is still correct, because a v2 frame produced
  * from a v2 document still lists its drawable nodes there.
  */
-import { pixelContentKey } from './content-key.js';
+import { hashFloats, hashString64, pixelContentKey } from './content-key.js';
 import type { LinearRgba } from './color.js';
 import type { Mat3, Rect } from './geometry.js';
 
@@ -73,6 +73,8 @@ export interface SolidNode {
    */
   readonly masks?: readonly IrMask[];
   readonly effects?: readonly IrEffect[];
+  /** Track matte (R5.3): applied after effects, before the composite. Absent means none. */
+  readonly matte?: IrTrackMatte;
   readonly blend?: BlendMode;
 }
 
@@ -122,6 +124,8 @@ export interface ShapeNode {
   readonly masks: readonly IrMask[];
   /** Fully-resolved effect stack. Empty means no effects. */
   readonly effects: readonly IrEffect[];
+  /** Track matte (R5.3): applied after effects, before the composite. Absent means none. */
+  readonly matte?: IrTrackMatte;
   readonly blend: BlendMode;
 }
 
@@ -150,7 +154,11 @@ export type EffectType =
   | 'brightness-contrast'
   | 'hue-saturation'
   | 'levels'
-  | 'drop-shadow';
+  | 'drop-shadow'
+  | 'glow'
+  | 'gradient-ramp'
+  | 'fill'
+  | 'tint';
 
 /**
  * A resolved effect.
@@ -166,6 +174,32 @@ export interface IrEffect {
   readonly opacity: number;
   readonly params: Readonly<Record<string, number>>;
   readonly color?: LinearRgba;
+  /** The second colour of a two-colour effect (R5.4): gradient-ramp end, tint "map white to". */
+  readonly secondaryColor?: LinearRgba;
+}
+
+/* ------------------------------------------------------------------ *
+ * R5.3: track mattes
+ * ------------------------------------------------------------------ */
+
+/**
+ * How a matte layer's pixels become the matted layer's coverage.
+ *
+ * - `alpha`: the matte's alpha.
+ * - `luma`: the matte's **premultiplied** linear luminance (Rec. 709 weights), i.e. its luminance
+ *   over black, so a transparent matte pixel is 0 in both modes.
+ * - `-inverted`: one minus the above.
+ */
+export type TrackMatteMode = 'alpha' | 'alpha-inverted' | 'luma' | 'luma-inverted';
+
+/**
+ * A resolved track matte: the node that supplies it, fully evaluated (its own transform, opacity,
+ * masks and effects apply; its own matte does not — a matte source is built without one, which is
+ * also what makes matte references acyclic), and the mode.
+ */
+export interface IrTrackMatte {
+  readonly mode: TrackMatteMode;
+  readonly source: SceneNode;
 }
 
 /* ------------------------------------------------------------------ *
@@ -208,6 +242,8 @@ export interface GroupNode {
   readonly blend: BlendMode;
   readonly masks: readonly IrMask[];
   readonly effects: readonly IrEffect[];
+  /** Track matte (R5.3): applied after effects, before the composite. Absent means none. */
+  readonly matte?: IrTrackMatte;
   /** Children in painter's order. */
   readonly children: readonly SceneNode[];
 }
@@ -230,6 +266,8 @@ export interface CompositionRefNode {
   readonly blend: BlendMode;
   readonly masks: readonly IrMask[];
   readonly effects: readonly IrEffect[];
+  /** Track matte (R5.3): applied after effects, before the composite. Absent means none. */
+  readonly matte?: IrTrackMatte;
   readonly children: readonly SceneNode[];
   readonly width: number;
   readonly height: number;
@@ -347,6 +385,8 @@ export interface Scene3DNode {
   readonly blend: BlendMode;
   readonly masks: readonly IrMask[];
   readonly effects: readonly IrEffect[];
+  /** Track matte (R5.3): applied after effects, before the composite. Absent means none. */
+  readonly matte?: IrTrackMatte;
   readonly objects: readonly Scene3DObjectIr[];
   readonly lights: readonly Scene3DLightIr[];
   readonly cameras: readonly Scene3DCameraIr[];
@@ -452,6 +492,8 @@ export interface ImageNode {
   readonly opacity: number;
   readonly masks: readonly IrMask[];
   readonly effects: readonly IrEffect[];
+  /** Track matte (R5.3): applied after effects, before the composite. Absent means none. */
+  readonly matte?: IrTrackMatte;
   readonly blend: BlendMode;
   /**
    * `srgb` when the file carried no profile or an sRGB profile (the browser
@@ -488,6 +530,8 @@ export interface TextNode {
   readonly opacity: number;
   readonly masks: readonly IrMask[];
   readonly effects: readonly IrEffect[];
+  /** Track matte (R5.3): applied after effects, before the composite. Absent means none. */
+  readonly matte?: IrTrackMatte;
   readonly blend: BlendMode;
   /** Bounding box of all clusters, for diagnostics and hit-testing. */
   readonly bounds: Rect;
@@ -533,6 +577,8 @@ export interface ParticleNode {
   readonly opacity: number;
   readonly masks: readonly IrMask[];
   readonly effects: readonly IrEffect[];
+  /** Track matte (R5.3): applied after effects, before the composite. Absent means none. */
+  readonly matte?: IrTrackMatte;
   readonly blend: BlendMode;
   /** Live instances, densely packed. `count` may be smaller than the array lengths. */
   readonly count: number;
@@ -657,13 +703,8 @@ export function frameSignature(f: EvaluatedFrame): string {
   for (const n of f.nodes) {
     parts.push(signatureOfNode(n));
   }
-  let h = 2166136261;
-  const s = parts.join('|');
-  for (let i = 0; i < s.length; i += 1) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(16).padStart(8, '0');
+  // 64 bits, not 32 (BUG-13): see `hashString64` for the collision that was found.
+  return hashString64(parts.join('|'));
 }
 
 const fmt = (v: number): string => v.toFixed(5);
@@ -701,6 +742,8 @@ export function signatureOfNode(n: RenderNode): string {
     n.kind !== 'solid-rect' &&
     n.kind !== 'shape' &&
     n.kind !== 'image' &&
+    n.kind !== 'text' &&
+    n.kind !== 'particle' &&
     n.kind !== 'group' &&
     n.kind !== 'composition-ref'
   ) {
@@ -708,22 +751,27 @@ export function signatureOfNode(n: RenderNode): string {
   }
   if (n.kind === 'solid-rect') {
     const { r, g, b, a } = n.paint.color;
-    return `${n.id}:rect:${n.rect.x},${n.rect.y},${n.rect.width},${n.rect.height}:${r.toFixed(5)},${g.toFixed(5)},${b.toFixed(5)},${a.toFixed(5)}:${n.opacity.toFixed(4)}:${fmtMat(n.transform)}`;
+    const base = `${n.id}:rect:${n.rect.x},${n.rect.y},${n.rect.width},${n.rect.height}:${r.toFixed(5)},${g.toFixed(5)},${b.toFixed(5)},${a.toFixed(5)}:${n.opacity.toFixed(4)}:${fmtMat(n.transform)}`;
+    /**
+     * A solid's masks, effects and blend (BUG-37) were not signed: blurring a solid, masking it or
+     * changing its blend mode on a paused frame kept the signature, so the preview skipped the frame
+     * and the worker skipped the plan. They are appended only when present and non-default, so a v1
+     * frame (none of them) keeps the signature it always had.
+     */
+    const extras: string[] = [];
+    if (n.masks && n.masks.length > 0) extras.push(`m=${masksSignature(n.masks)}`);
+    if (n.effects && n.effects.length > 0) extras.push(`e=${effectsSignature(n.effects)}`);
+    if (n.blend !== undefined && n.blend !== 'normal') extras.push(`b=${n.blend}`);
+    if (n.matte) extras.push(`t=${matteSignature(n.matte)}`);
+    return extras.length === 0 ? base : `${base}:${extras.join(':')}`;
   }
 
-  const masks = n.masks.map((m) => `${m.mode}/${m.inverted ? 1 : 0}/${fmt(m.feather)}/${shapeSignature(m.geometry)}`).join('&');
-  const effects = n.effects
-    .map(
-      (e) =>
-        `${e.type}/${e.enabled ? 1 : 0}/${fmt(e.opacity)}/${Object.keys(e.params)
-          .sort()
-          .map((k) => `${k}=${fmt(e.params[k] ?? 0)}`)
-          .join(',')}${e.color ? `/${fmtColor(e.color)}` : ''}`,
-    )
-    .join('&');
+  const masks = masksSignature(n.masks);
+  const effects = effectsSignature(n.effects);
+  const matte = n.matte ? matteSignature(n.matte) : null;
 
   if (n.kind === 'shape') {
-    return [
+    return withMatte([
       n.id,
       'shape',
       shapeSignature(n.geometry),
@@ -734,7 +782,7 @@ export function signatureOfNode(n: RenderNode): string {
       n.blend,
       masks,
       effects,
-    ].join(':');
+    ], matte);
   }
   if (n.kind === 'image') {
     /**
@@ -746,7 +794,7 @@ export function signatureOfNode(n: RenderNode): string {
      * The key is the producer's revision when there is one, otherwise a full hash computed once per
      * buffer, so a scrub over unchanged pixels still costs a map lookup.
      */
-    return [
+    return withMatte([
       n.id,
       'image',
       n.assetId,
@@ -762,12 +810,50 @@ export function signatureOfNode(n: RenderNode): string {
       n.colourSpace,
       masks,
       effects,
-    ].join(':');
+    ], matte);
+  }
+  if (n.kind === 'text') {
+    /**
+     * Text and particles used to fall to the `unknown:<kind>:<id>` branch above (BUG-32), so their
+     * signature was their id: a colour, size, opacity or content edit on a paused frame produced the
+     * same frame signature, and the preview skipped the frame and kept showing the old one.
+     */
+    const clusters = n.clusters
+      .map((c) => {
+        const coords: number[] = [];
+        for (const contour of c.contours) {
+          coords.push(contour.length);
+          for (const pt of contour) coords.push(pt.x, pt.y);
+        }
+        return `${String(c.index)}/${c.text}/${fmtColor(c.color)}/${fmt(c.opacity)}/${hashFloats(Float64Array.from(coords))}`;
+      })
+      .join(';');
+    return withMatte([n.id, 'text', fmt(n.opacity), fmtMat(n.transform), n.blend, masks, effects, clusters], matte);
+  }
+  if (n.kind === 'particle') {
+    const count = n.count;
+    const arrays = [n.x, n.y, n.size, n.rotation, n.opacityPerInstance, n.r, n.g, n.b].map((a) => hashFloats(a, count)).join(',');
+    const trails = n.trails
+      ? `${String(n.trails.length)}/${hashFloats(n.trails.x, n.trails.length * count)}/${hashFloats(n.trails.y, n.trails.length * count)}/${hashFloats(n.trails.fade)}`
+      : '-';
+    return withMatte([
+      n.id,
+      'particle',
+      fmt(n.opacity),
+      fmtMat(n.transform),
+      n.blend,
+      masks,
+      effects,
+      `${String(count)}/${String(n.budget)}`,
+      arrays,
+      hashFloats(n.instanceIds, count),
+      trails,
+    ], matte);
   }
   if (n.kind === 'group') {
-    return [n.id, 'group', fmt(n.opacity), fmtMat(n.transform), n.blend, masks, effects, `children=${String(n.children.length)}`].join(':');
+    return withMatte([n.id, 'group', fmt(n.opacity), fmtMat(n.transform), n.blend, masks, effects, childrenSignature(n.children)], matte);
   }
-  return [
+  return withMatte([
     n.id,
     'ref',
     n.compositionId,
@@ -777,8 +863,46 @@ export function signatureOfNode(n: RenderNode): string {
     n.blend,
     masks,
     effects,
-    `children=${String(n.children.length)}`,
-  ].join(':');
+    childrenSignature(n.children),
+  ], matte);
+}
+
+/**
+ * A container's children, signed in full (BUG-37).
+ *
+ * `frame.nodes` is the top level of the tree, so a group or precomp is the only place its children's
+ * content can enter the frame signature. It used to sign only the child **count**: recolouring,
+ * moving or blurring a layer inside a group on a paused frame kept the signature and the preview
+ * showed the old picture.
+ */
+function childrenSignature(children: readonly SceneNode[]): string {
+  return `children=[${children.map((c) => signatureOfNode(c)).join('|')}]`;
+}
+
+function masksSignature(masks: readonly IrMask[]): string {
+  return masks.map((m) => `${m.mode}/${m.inverted ? 1 : 0}/${fmt(m.feather)}/${shapeSignature(m.geometry)}`).join('&');
+}
+
+function effectsSignature(effects: readonly IrEffect[]): string {
+  return effects
+    .map(
+      (e) =>
+        `${e.type}/${e.enabled ? 1 : 0}/${fmt(e.opacity)}/${Object.keys(e.params)
+          .sort()
+          .map((k) => `${k}=${fmt(e.params[k] ?? 0)}`)
+          .join(',')}${e.color ? `/${fmtColor(e.color)}` : ''}${e.secondaryColor ? `/2:${fmtColor(e.secondaryColor)}` : ''}`,
+    )
+    .join('&');
+}
+
+/** The track matte (R5.3): its mode and the full signature of the node that supplies it. */
+function matteSignature(matte: IrTrackMatte): string {
+  return `${matte.mode}<${signatureOfNode(matte.source)}>`;
+}
+
+/** Appends the matte part only when there is one, so unmatted signatures are unchanged. */
+function withMatte(parts: readonly string[], matte: string | null): string {
+  return (matte === null ? parts : [...parts, `matte=${matte}`]).join(':');
 }
 
 function shapeSignature(g: IrShapeGeometry): string {

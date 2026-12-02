@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { primaryComposition, type ProjectDocument } from '@mf/doc';
 import { buildSampleProject, SAMPLE_PROJECT_NAME } from '../../apps/motionforge/src/app/sampleProject.js';
 import { animCommands } from '../../apps/motionforge/src/commands/animCommands.js';
-import { stage4Commands } from '../../apps/motionforge/src/commands/stage4Commands.js';
+import { effectCommands } from '../../apps/motionforge/src/commands/effectCommands.js';
 import { documentCommands } from '../../apps/motionforge/src/commands/documentCommands.js';
 
 const comp = (doc: ProjectDocument) => primaryComposition(doc)!;
@@ -71,7 +71,7 @@ describe('first-run sample project', () => {
     expect(comp(moved).layers[0]!.transform.x).toBe(100);
 
     /* Re-colour it: a fill edit. */
-    const recoloured = stage4Commands.setLayerFill(doc, card.id, { r: 1, g: 0, b: 0, a: 1 });
+    const recoloured = effectCommands.setLayerFill(doc, card.id, { r: 1, g: 0, b: 0, a: 1 });
     expect(comp(recoloured).layers[0]!.fill).toEqual({ r: 1, g: 0, b: 0, a: 1 });
 
     /* Retime the animation: a keyframe edit at an existing key. */
@@ -82,7 +82,7 @@ describe('first-run sample project', () => {
     expect(retimedTrack?.keys.find((k) => k.frame === 30)?.value).toBe(1.4);
 
     /* Rewrite the words. */
-    const reworded = stage4Commands.setLayerText(doc, title.id, { text: 'HELLO' });
+    const reworded = effectCommands.setLayerText(doc, title.id, { text: 'HELLO' });
     expect(comp(reworded).layers[1]!.text?.text).toBe('HELLO');
   });
 

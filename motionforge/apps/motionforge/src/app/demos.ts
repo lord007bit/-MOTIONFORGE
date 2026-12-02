@@ -29,7 +29,7 @@
 import type { EmitterSettings, ProjectDocument } from '@mf/doc';
 import { addLayer, createProject, DEFAULT_AUDIO_ANALYSIS, DEFAULT_EMITTER, DEFAULT_SIMULATION } from '@mf/doc';
 import { audioCommands, makeBinding, nextClipId } from '../commands/audioCommands.js';
-import { stage4Commands } from '../commands/stage4Commands.js';
+import { effectCommands } from '../commands/effectCommands.js';
 import { buildTestSignal, writeWav, type TestSignalKind } from './test-signal.js';
 
 export type DemoId = 'pulse' | 'breathe' | 'spectrum' | 'onset-flash' | 'sweep-ribbons' | 'audio-particles';
@@ -294,7 +294,7 @@ export function buildDemo(id: DemoId): BuiltDemo {
        * `burst: 40` for the same reason the app sets it — a rate-only emitter has emitted
        * nothing at frame 0, and a demo whose first frame is empty reads as broken.
        */
-      doc = stage4Commands.createParticleLayer(doc, layerId as string, {
+      doc = effectCommands.createParticleLayer(doc, layerId as string, {
         emitter: { ...defaultEmitter(), burst: 40, seed: 20251031, speed: 160 },
         simulation: DEFAULT_SIMULATION,
       });
