@@ -424,6 +424,7 @@ function Field(props: {
       <span>{props.label}</span>
       <input
         type="number"
+        className={styles['fieldInput']}
         data-testid={props.testId}
         defaultValue={props.value}
         min={props.min}

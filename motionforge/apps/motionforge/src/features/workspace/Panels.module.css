@@ -483,6 +483,9 @@
   justify-content: space-between;
   gap: 6px;
 }
+/* The Audio panel's number fields: their height must not depend on the font. With CI's fonts they
+ * drew 21 px tall, under the 24 px target (WCAG 2.5.8, BUG-57). */
+.fieldInput { min-height: 24px; box-sizing: border-box; }
 .paramLabel {
   font-size: var(--mf-font-size-xs);
   color: var(--mf-text-secondary);

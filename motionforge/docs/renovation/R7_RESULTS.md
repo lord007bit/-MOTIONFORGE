@@ -57,6 +57,7 @@ In plan §3.1.
 | BUG-54 | Low | Export queue rows carried `aria-selected` on a plain `div` (axe `aria-allowed-attr`, critical), used to highlight the running job. Present before R7; found by the R7 axe scan. The running job is marked `aria-current="true"` now, styled the same. | `unit/export-panel` "(BUG-54)", `e2e/ux-r7` axe | 2/2 |
 | BUG-55 | Low | Every text button in the export panel was drawn with `.layerToggle`, a fixed 24 × 24 px icon box, so the text spilled out of its button: "Clear finished" wrapped over the queue, "Save as preset" ran past the panel edge. The four queue buttons predate R7; found by the R7 screenshots. They are the shared `Button` now, with a 24 px minimum target. | `unit/export-panel` "(BUG-55)" (6 buttons), `e2e/ux-r7` (each text button holds its text, is ≥ 24 px tall and ends inside the panel, at 1440 and 900 px) | 6/6 |
 | BUG-56 | Medium | Every finished export was copied on its way into the store of finished files (`bytes.slice()`, meant to avoid pinning a large buffer behind a small view), so it briefly needed twice its size, and an in-memory ZIP three times (chunks, joined archive, copy). Present since the first upload; found by the R7.6 harness: a 95.6 MiB in-memory archive peaked 296 MiB above the baseline. A file that owns its whole buffer is taken over now; a view into a larger buffer is still copied. The ZIP join also drops each chunk as it is copied. | `unit/export-artifacts` (2 new: a whole buffer is taken over, a view running to the end of a larger buffer is copied), `perf-browser/export-memory` | 4/4 |
+| BUG-57 | Low | The Audio panel's number fields took their height from the font: 24 px locally, 21 px with CI's fonts, under the 24 px target (axe `target-size` on clip start, gain, hop size and band count). Present before R7; found by the first CI run of the R7 axe scan (run 46930427283), the first CI scan of the Audio panel with a clip selected. The fields now have a 24 px minimum of their own. A first fix put the rule on every parameter row; it pushed a particle force-field row's controls over its Remove button (`e2e/particle-layer` caught it), so it was narrowed to these fields. | `e2e/ux-r7` "(BUG-57)": computed min-height and measured height of every Audio field; it fails without the rule | 2/2 |
 
 **How BUG-52 was found and isolated.** The 300-frame 1080p ZIP test failed at frame 191: the
 device was lost and the frame read back with a mean absolute error of 14.194/255, so verification
@@ -163,6 +164,7 @@ peaked 5.6 MiB over its baseline (105.7 → 111.3 MiB, no forced GC before the b
 | BUG-53 still name, BUG-54 queue row ARIA | 5/5 |
 | BUG-55 text buttons | 6/6 |
 | BUG-56 artifact store ownership | 4/4 |
+| BUG-57 Audio field target size | 2/2 |
 
 ## Verification
 
@@ -177,10 +179,13 @@ Local (Chromium 147, SwiftShader), on the final tree:
 | Scorecards (stage 3, stage 1–2), `check-links`, model and HDRI fixture checks | pass |
 | Full e2e (`playwright test`) | **254 passed**, 27 skipped (capture tools and opt-in specs), 4 failed: `gpu-unavailable`, `persistence` :217 and :268, `remediation-recording`, the same local-only failures as R6 (they pass in CI) |
 | GPU `export` + `export-tiled` | 14/14; `R7 CAPS|h264=true aac=false` |
-| `e2e/ux-r7` with capture | 4/4 |
+| `e2e/ux-r7` with capture | 5/5 |
 | `perf-browser/export-memory` (opt-in) | passes, numbers above |
 
-CI: the browser job runs on `[ci browser]`; the run for the final commit is linked from PR #6.
+CI: the browser job runs on `[ci browser]`. The first CI run of this close-out (46930427283) passed
+the unit job and 268 e2e tests and failed one: the R7 axe scan, with BUG-57, which the local fonts
+hide. After the fix, the affected specs were rerun locally (`ux-r7`, `particle-layer`, J6, the
+earlier UX scans and inspector specs); the CI run for the final commit is linked from PR #6.
 
 ## UX changes
 
@@ -214,7 +219,7 @@ arrow keys, type frame 12, *Start export* with Enter, *Save* with Space; the fil
 `…-0012.png`.
 
 **axe** (WCAG 2 A/AA, 2.1 AA, 2.2 AA): **0 violations** in the export dialog, the export queue and
-the per-composition Audio panel, dark and light (`docs/evidence/renovation/r7-ux/axe-r7.json`; axe also
+the per-composition Audio panel, dark and light (`docs/evidence/renovation/r7-ux/axe-r7.json`, local fonts; CI's fonts exposed BUG-57; axe also
 marks 2 items per state for manual review, recorded there as a count only). The
 first scan found BUG-54.
 

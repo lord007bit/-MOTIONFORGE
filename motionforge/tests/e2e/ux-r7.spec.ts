@@ -219,6 +219,25 @@ test('every text button in the export panel holds its text and is at least 24 px
   expect(problems).toEqual([]);
 });
 
+test('the Audio panel\'s fields keep a 24 px target whatever the font (BUG-57)', async ({ page }) => {
+  /**
+   * CI's fonts drew these number fields 21 px tall (axe target-size, run 46930427283); locally they
+   * happened to be 24 px. The size must come from the style, not the font, so this checks both the
+   * rule (computed min-height) and the result.
+   */
+  const states = await r7States(page);
+  await states.find((s) => s.name === 'export-dialog')!.enter();
+  const fields = page.locator('input[data-testid^="audio-"]:visible');
+  await expect(fields.first()).toBeVisible();
+  const measured = await fields.evaluateAll((inputs) => inputs.map((i) => ({
+    id: i.getAttribute('data-testid'),
+    minHeight: parseFloat(getComputedStyle(i).minHeight) || 0,
+    height: i.getBoundingClientRect().height,
+  })));
+  expect(measured.map((m) => m.id)).toEqual(expect.arrayContaining(['audio-clip-start', 'audio-clip-gain', 'audio-hop-size', 'audio-band-count']));
+  expect(measured.filter((m) => m.minHeight < 24 || m.height < 24)).toEqual([]);
+});
+
 test.describe('R7 screenshots (capture tool)', () => {
   test.skip(!CAPTURE_EVIDENCE && process.env['CI'] !== 'true', 'capture tool: set MF_CAPTURE_EVIDENCE=1 to record the R7 UX evidence');
 
