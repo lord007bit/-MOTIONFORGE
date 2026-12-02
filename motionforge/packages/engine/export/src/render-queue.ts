@@ -59,6 +59,7 @@ export interface RunContext {
    * two apart is what makes "the queue survives a reload" and "a 300-frame sequence does not put
    * 9 GB in `localStorage`" the same design rather than competing ones.
    */
+  /** Hands `bytes` over: the runner must not touch the buffer afterwards (the sink may keep it uncopied, BUG-56). */
   readonly deliverFile: (file: { readonly fileName: string; readonly mimeType: string; readonly bytes: Uint8Array }) => void;
   /**
    * A streaming destination for one large file (R7.4/R7.6): the File System Access save picker's

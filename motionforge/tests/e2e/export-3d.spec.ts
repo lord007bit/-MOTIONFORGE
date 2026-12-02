@@ -27,6 +27,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { distinctColours, countDistinctColours } from './png-decode.js';
+import { startExport, waitForExportDialog } from './export-dialog.js';
 
 /**
  * Software WebGPU, matching every other spec that exercises the GPU in this repository. Without
@@ -61,7 +62,7 @@ async function openProject(page: Page): Promise<void> {
 async function exportStill(page: Page): Promise<Buffer> {
   await page.getByRole('button', { name: 'Export media' }).click();
   const download = page.waitForEvent('download', { timeout: 150_000 });
-  await page.getByRole('button', { name: /^Still \(PNG\)$/ }).click();
+  await startExport(page, { format: 'still' });
   await expect(page.getByTestId('export-queue').getByText('Done', { exact: false })).toBeVisible({
     timeout: 150_000,
   });

@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { decodePng } from './png-decode.js';
 import { waitForPresented } from '../support/preview-presented.js';
+import { savedSequenceFrames, startExport, videoCentrePixels, waitForExportDialog } from './export-dialog.js';
 
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'];
 test.use({ launchOptions: { args: GPU_ARGS }, viewport: { width: 1600, height: 1000 } });
@@ -293,7 +294,7 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
     await expect(page.getByRole('combobox', { name: 'Composition', exact: true }), 'the export defaults to the composition being edited').toHaveValue(outerId);
     await expect(page.getByTestId('export-composition-summary')).toContainText('320×180, 12 frames at 30 fps');
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
-    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    await startExport(page, { format: 'sequence' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
 
@@ -329,7 +330,10 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
    * is encode(½) = 188 on both red and green (an sRGB-space mix would give 128). Preview and export
    * are both compared with that golden value at frames 0, 5 and 10, and with each other.
    */
-  test('key a colour in the property tree, scrub, export: preview and PNGs agree at 3 frames [GAP-05]', async ({ page }) => {
+  for (const packaging of ['files', 'zip'] as const) {
+  test(packaging === 'files'
+    ? 'key a colour in the property tree, scrub, export: preview and PNGs agree at 3 frames [GAP-05]'
+    : 'the same colour journey exported as one ZIP: unzip opens it, and its PNGs agree with the preview at 3 frames [GAP-09 R7.4]', async ({ page }) => {
     test.setTimeout(240_000);
     await createProject(page);
     await page.keyboard.press('Control+k');
@@ -412,15 +416,10 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
     // Export the sequence and decode the same frames.
     await page.getByRole('button', { name: 'Export media' }).click();
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
-    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    await startExport(page, { format: 'sequence', packaging });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
-    const downloads: Download[] = [];
-    page.on('download', (d) => { downloads.push(d); });
-    await queue.getByRole('button', { name: 'Save 12 files' }).click();
-    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(12);
-    const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
-    files.sort((a, b) => a.name.localeCompare(b.name));
+    const files = await savedSequenceFrames(page, queue, 12, packaging);
     for (const f of [0, 5, 10]) {
       const png = decodePng(files[f]!.bytes);
       const i = (Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4;
@@ -428,12 +427,22 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
       expect(near(exported, GOLDEN[f]!), `export frame ${String(f)} (${files[f]!.name}): ${String(exported)} vs ${String(GOLDEN[f])}`).toBe(true);
       expect(near(exported, preview[f]!), `export frame ${String(f)} matches the preview`).toBe(true);
     }
-  });
 
-  test.fixme('export the PNG sequence as one ZIP [GAP-09 R7]', () => {
-    // Steps: export the PNG sequence as one ZIP (GAP-09: today N separate downloads) → decode each
-    // frame and compare with the preview. Colour keys (GAP-05) are real since R4 (the test above).
+    // R7.5: a still exports the frame asked for (before R7 it was always frame 0).
+    await startExport(page, { format: 'still', stillFrame: 5 });
+    await expect(queue.getByText('Still (PNG) — frame 5')).toBeVisible();
+    await expect(queue.getByTestId('export-job-succeeded')).toHaveCount(2, { timeout: 60_000 });
+    const stillDownload = page.waitForEvent('download');
+    await queue.getByTestId('export-job-succeeded').filter({ hasText: 'frame 5' }).getByRole('button', { name: 'Save', exact: true }).click();
+    const still = await stillDownload;
+    expect(still.suggestedFilename()).toMatch(/-0005\.png$/);
+    const stillPng = decodePng(new Uint8Array(readFileSync((await still.path())!)));
+    const si = (Math.floor(stillPng.height / 2) * stillPng.width + Math.floor(stillPng.width / 2)) * 4;
+    const stillPixel = [stillPng.pixels[si]!, stillPng.pixels[si + 1]!, stillPng.pixels[si + 2]!];
+    expect(near(stillPixel, GOLDEN[5]!), `still at frame 5: ${String(stillPixel)} vs ${String(GOLDEN[5])}`).toBe(true);
   });
+  }
+
 });
 
 /* ------------------------------------------------------------------------------------------ J3 */
@@ -505,7 +514,7 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     // Export: a still PNG, decoded back.
     await page.getByRole('button', { name: 'Export media' }).click();
     const download = page.waitForEvent('download', { timeout: 150_000 });
-    await page.getByRole('button', { name: /^Still \(PNG\)$/ }).click();
+    await startExport(page, { format: 'still' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
     await expect(queue.getByTestId('export-skipped-layers'), 'the graph layer must not be reported as skipped').toHaveCount(0);
@@ -542,7 +551,7 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     await buildGreenGraphLayer(page);
     await page.getByRole('button', { name: 'Export media' }).click();
     const download = page.waitForEvent('download', { timeout: 400_000 });
-    await page.getByRole('button', { name: /^Video — VP9$/ }).click();
+    await startExport(page, { format: 'video', codec: 'vp9' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false }).first()).toBeVisible({ timeout: 400_000 });
     await expect(queue.getByTestId('export-skipped-layers'), 'the graph layer must not be reported as skipped').toHaveCount(0);
@@ -593,7 +602,10 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
    * the same ±2 tolerance: both paths render the graph through `createGraphFrameRenderer` and
    * composite in linear light.
    */
-  test('animate a graph parameter from the node inspector: preview and PNGs agree at 3 frames [GAP-05, GAP-06]', async ({ page }) => {
+  for (const output of ['png', 'mp4'] as const) {
+  test(output === 'png'
+    ? 'animate a graph parameter from the node inspector: preview and PNGs agree at 3 frames [GAP-05, GAP-06]'
+    : 'animated graph parameters through an MP4 export: decoded frames agree with the preview at 3 frames [R7.3]', async ({ page }) => {
     test.setTimeout(240_000);
     await buildGreenGraphLayer(page, async () => {
       await page.keyboard.press('Control+k');
@@ -670,16 +682,29 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     // Export the sequence and decode the same frames.
     await page.getByRole('button', { name: 'Export media' }).click();
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
-    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    await startExport(page, output === 'png' ? { format: 'sequence' } : { format: 'video', container: 'mp4' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
     await expect(queue.getByTestId('export-skipped-layers'), 'the graph layer must not be reported as skipped').toHaveCount(0);
-    const downloads: Download[] = [];
-    page.on('download', (d) => { downloads.push(d); });
-    await queue.getByRole('button', { name: 'Save 12 files' }).click();
-    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(12);
-    const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
-    files.sort((a, b) => a.name.localeCompare(b.name));
+    if (output === 'mp4') {
+      /**
+       * MP4 (R7.3), decoded by the browser's own player at the same frames. Lossy 4:2:0 video of a
+       * flat colour: ±16 per channel (the runner's own read-back allows a mean error of 12).
+       */
+      const download = page.waitForEvent('download', { timeout: 60_000 });
+      await queue.getByRole('button', { name: 'Save', exact: true }).first().click();
+      const bytes = new Uint8Array(readFileSync((await (await download).path())!));
+      expect(Buffer.from(bytes.subarray(4, 8)).toString('latin1'), 'an MP4 (ftyp) file').toBe('ftyp');
+      const decoded = await videoCentrePixels(page, bytes, 'video/mp4', [0, 5, 10], 30);
+      const nearVideo = (a: readonly number[], b: readonly number[]) => b.every((v, i) => Math.abs(a[i]! - v) <= 16);
+      [0, 5, 10].forEach((f, n) => {
+        expect(decoded[n]![3], 'a decoded frame was drawn').toBe(255);
+        expect(nearVideo(decoded[n]!, GOLDEN[f]!), `MP4 frame ${String(f)}: ${String(decoded[n])} vs ${String(GOLDEN[f])}`).toBe(true);
+        expect(nearVideo(decoded[n]!, preview[f]!), `MP4 frame ${String(f)} matches the preview`).toBe(true);
+      });
+      return;
+    }
+    const files = await savedSequenceFrames(page, queue, 12, 'files');
     for (const f of [0, 5, 10]) {
       const png = decodePng(files[f]!.bytes);
       const i = (Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4;
@@ -688,7 +713,7 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
       expect(near(exported, preview[f]!), `export frame ${String(f)} matches the preview`).toBe(true);
     }
   });
-
+  }
   /**
    * R5.5 "View on canvas": the selected node's output replaces the graph's on the main canvas,
    * as a preview only. The graph's output node is set to opacity 0, so the canvas shows no green;
@@ -737,11 +762,6 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     await expect.poll(centreGreen, { timeout: 20_000 }).toBeGreaterThan(240);
     await page.keyboard.press('Control+4');
     await expect.poll(centreGreen, { timeout: 20_000 }).toBeLessThan(40);
-  });
-
-  test.fixme('animated graph parameters through an MP4 export [MP4 R7]', () => {
-    // Graph-parameter animation is real since R5.1 (the test above, PNG sequence). Remaining: export
-    // MP4 (R7) → decode frames and compare with the preview at the same frames.
   });
 });
 
@@ -942,7 +962,7 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     // Export the sequence and decode the same frames.
     await page.getByRole('button', { name: 'Export media' }).click();
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
-    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    await startExport(page, { format: 'sequence' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 240_000 });
     expect(await queue.innerText()).not.toContain('not drawn');
@@ -967,7 +987,7 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     // 4:2:0 chroma, which smears colour across the checker's edges, so the colour shares get a wider
     // tolerance than the PNG's; the position and the coverage do not.
     const webmDownload = page.waitForEvent('download', { timeout: 300_000 });
-    await page.getByRole('button', { name: /^Video — VP9$/ }).click();
+    await startExport(page, { format: 'video', codec: 'vp9' });
     await expect(queue.getByText('Done', { exact: false })).toHaveCount(2, { timeout: 300_000 });
     expect(await queue.innerText()).not.toContain('not drawn');
     await queue.getByRole('button', { name: 'Save', exact: true }).first().click();
@@ -1199,7 +1219,7 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     await page.getByRole('button', { name: 'Export media' }).click();
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
     const stillDownload = page.waitForEvent('download', { timeout: 120_000 });
-    await page.getByRole('button', { name: 'Still (PNG)', exact: true }).click();
+    await startExport(page, { format: 'still' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 120_000 });
     expect(await queue.innerText()).not.toContain('not loaded');
@@ -1231,7 +1251,10 @@ test.describe('J5 · text, mask, effect stack and track matte → WebM and MP4 �
    * edges and the glow's soft halo across the colour threshold, but a missing matte (right half
    * green), missing mask, missing fill (white text) or missing layer each fail by far more.
    */
-  test('text + mask + fill/glow stack + track matte: preview, then WebM decoded back [GAP-07, BUG-18]', async ({ page }) => {
+  for (const container of ['webm', 'mp4'] as const) {
+  test(container === 'webm'
+    ? 'text + mask + fill/glow stack + track matte: preview, then WebM decoded back [GAP-07, BUG-18]'
+    : 'the same journey through an MP4 export, decoded back and compared with the preview [R7.3]', async ({ page }) => {
     test.setTimeout(360_000);
     await createProject(page);
     await page.keyboard.press('Control+k');
@@ -1344,23 +1367,24 @@ test.describe('J5 · text, mask, effect stack and track matte → WebM and MP4 �
     const preview = await previewGreen();
     expect(preview.left, `the left half keeps its text: ${JSON.stringify(preview)}`).toBeGreaterThan(100);
 
-    // WebM (VP9), decoded back at frame 15.
+    // WebM (VP9), or MP4 with its preferred codec (R7.3), decoded back at frame 15.
     await page.getByRole('button', { name: 'Export media' }).click();
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
     const download = page.waitForEvent('download', { timeout: 300_000 });
-    await page.getByRole('button', { name: /^Video — VP9$/ }).click();
+    await startExport(page, container === 'webm' ? { format: 'video', codec: 'vp9' } : { format: 'video', container: 'mp4' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false }).first()).toBeVisible({ timeout: 300_000 });
     await expect(queue.getByTestId('export-skipped-layers'), 'no layer is skipped').toHaveCount(0);
     await queue.getByRole('button', { name: 'Save' }).first().click();
     const bytes = readFileSync((await (await download).path())!);
-    expect(bytes.subarray(0, 4).toString('hex'), 'a WebM (EBML) file').toBe('1a45dfa3');
+    if (container === 'webm') expect(bytes.subarray(0, 4).toString('hex'), 'a WebM (EBML) file').toBe('1a45dfa3');
+    else expect(bytes.subarray(4, 8).toString('latin1'), 'an MP4 (ftyp) file').toBe('ftyp');
 
-    const decoded = await page.evaluate(async ({ b64, src }: { b64: string; src: string }) => {
+    const decoded = await page.evaluate(async ({ b64, src, type }: { b64: string; src: string; type: string }) => {
       const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const video = document.createElement('video');
       video.muted = true;
-      video.src = URL.createObjectURL(new Blob([raw], { type: 'video/webm' }));
+      video.src = URL.createObjectURL(new Blob([raw], { type }));
       await new Promise<void>((resolve, reject) => {
         video.onloadeddata = () => resolve();
         video.onerror = () => reject(new Error(`video decode failed: ${String(video.error?.message)}`));
@@ -1385,7 +1409,7 @@ test.describe('J5 · text, mask, effect stack and track matte → WebM and MP4 �
       const count = new Function(`return (${src})`)() as (d: ArrayLike<number>, w: number, h: number) => { left: number; right: number; half: number };
       const data = ctx.getImageData(0, 0, c.width, c.height).data;
       return { width: c.width, cornerAlpha: data[3]!, ...count(data, c.width, c.height) };
-    }, { b64: bytes.toString('base64'), src: countGreenSource });
+    }, { b64: bytes.toString('base64'), src: countGreenSource, type: container === 'webm' ? 'video/webm' : 'video/mp4' });
 
     expect(decoded.width).toBe(320);
     expect(decoded.cornerAlpha, 'a decoded frame was drawn (the background is opaque)').toBe(255);
@@ -1394,20 +1418,16 @@ test.describe('J5 · text, mask, effect stack and track matte → WebM and MP4 �
     expect(decoded.right, `decoded right half ${JSON.stringify(decoded)}`).toBeLessThanOrEqual(decoded.half * 0.005);
     expect(Math.abs(decoded.left - expectedLeft), `decoded left ${String(decoded.left)} vs preview ${expectedLeft.toFixed(0)}`).toBeLessThanOrEqual(expectedLeft * 0.35);
   });
-
-  test.fixme('the same journey through an MP4 export [MP4 R7]', () => {
-    // Text + mask + effects + track matte are real since R5 (the WebM test above). Remaining: export
-    // MP4 (R7), decode it back and compare with the preview the same way.
-  });
+  }
 });
 
 /* ------------------------------------------------------------------------------------------ J6 */
 
 test.describe('J6 · multi-clip audio → export → mixdown parity', () => {
-  test.fixme('two audio clips are mixed into the export and match the preview mix [R7]', () => {
-    // Steps: import two clips at different offsets → export WebM with Opus → decode the audio track →
-    // compare against an offline mix of the same clips within a documented tolerance.
-  });
+  // J6 (two clips mixed into WebM and MP4, compared with the known mix; a precomp's audio joining at
+  // its placement; each composition exporting only its own) is in tests/e2e/r7-export.spec.ts, with
+  // the WAV and tone-measurement helpers it needs. A pre-R7.7 project's audio is checked to be the
+  // same as before in tests/unit/composition-audio.test.ts (the v9 fixture through the v10 migration).
 });
 
 /* ------------------------------------------------------------------------------------------ J7 */
@@ -1545,7 +1565,7 @@ test.describe('J8 · long timeline: zoom, scroll, edit the last frame, work-area
     await expect(range, 'with a work area set, export defaults to it').toHaveValue('workArea');
     await expect(range.locator('option:checked')).toHaveText('Work area (10–14, 5 frames)');
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
-    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    await startExport(page, { format: 'sequence' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
     const downloads: Download[] = [];

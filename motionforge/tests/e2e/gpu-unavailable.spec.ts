@@ -56,7 +56,7 @@ test('without a usable adapter the app stays usable and says so honestly', async
 
   await expect(page.getByTestId('viewport-caption')).toContainText('No rendering fallback');
   await page.getByRole('button', { name: 'Export media', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Still (PNG)', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Start export', exact: true })).toBeDisabled();
   await expect(page.getByText('Media export requires a ready WebGPU renderer.')).toBeVisible();
 
   // The rest of the workspace must keep working. This is what fails if the

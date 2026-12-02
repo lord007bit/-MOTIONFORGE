@@ -58,10 +58,10 @@ Each row is verified against the tree. Evidence is a file or test you can open.
 | Effects | 10 effects, every one on the GPU and on the CPU reference with a parity test; a reorderable stack with enable, mix and presets. See the [effects catalogue](#effects-catalogue) | `apps/motionforge/src/commands/effectCommands.ts`, `packages/platform/gpu/src/pipeline.ts`, `tests/gpu/reference-comparison.spec.ts`, `tests/e2e/effect-parity.spec.ts`, `tests/e2e/r5-effects.spec.ts` |
 | Node graph | 21 node types including a **Time** node; per-layer graphs, culled live previews; number and colour parameters keyframed with a stopwatch (tracks on the host layer, ADR-0018); evaluated per frame by one CPU path shared by preview and export, so an animated graph exports exactly as it previews; *View on canvas* shows any node's output in the viewport | `packages/engine/graph`, `features/graph`, `apps/motionforge/src/renderer/graph-pixels.ts`, `tests/unit/graph-export-parity.test.ts`, `tests/unit/graph-time.test.ts`, `tests/e2e/journeys.spec.ts` (J3) |
 | Particles | Deterministic CPU simulation: 5 emitter shapes, 6 force kinds, trails | `packages/engine/sim`, `tests/e2e/particle-layer.spec.ts` |
-| Audio | Import and decode, waveform, multi-clip preview mixing, audio-to-property bindings, mixdown into export | `packages/engine/audio`, `platform/audio-playback.ts`, `tests/e2e/audio-layer.spec.ts` |
+| Audio | Import and decode, waveform, multi-clip preview mixing, audio-to-property bindings, mixdown into export. **Clips belong to a composition** (schema v10): the Audio panel edits the active composition's clips, and a composition plays and exports its own clips plus those of the compositions it places, at their placement (R7.7) | `packages/engine/audio`, `app/composition-audio.ts`, `platform/audio-playback.ts`, `tests/e2e/audio-layer.spec.ts`, `tests/e2e/r7-export.spec.ts` (J6) |
 | 3D | Primitives (box, sphere, plane, cylinder, cone, torus, capsule), **imported glTF/GLB models** (static meshes, PBR materials, embedded textures, texture transforms; Draco and meshopt compression decoded, ADR-0024; caps 32 MB, 500k triangles, 256 meshes, 16 textures, 4096 px; schema v8, ADR-0022), 4 light types, 2 camera types, shadows. In the 3D viewport: click and shift-click picking, an outliner in sync, a translate/rotate/scale gizmo (local/world, snapping, one undo entry per drag; nudge buttons as the keyboard alternative), base-colour/normal/roughness texture slots that take any imported image (an image from the media library is added to the project when picked), and on-demand drawing (an idle viewport renders nothing). **HDR environment lighting**: import a Radiance `.hdr` or OpenEXR `.exr` map and use it on a 3D layer, with intensity and an optional background (ADR-0023). **Tone mapping** per scene (ACES, AgX, Neutral, Reinhard) with exposure in stops, so bright light rolls off instead of clipping (schema v9, ADR-0024). Position, rotation, scale, opacity, light intensity and camera FOV/ortho height are keyable from the property tree, the timeline and the viewport. Composited in the 2D preview and in export, in sRGB like every other layer; screen-aligned depth placement | `packages/engine/scene3d`, `features/viewport3d`, `tests/e2e/journeys.spec.ts` (J4), `tests/e2e/r6-3d-direct.spec.ts`, `tests/gpu/scene3d-model.spec.ts`, `tests/e2e/export-3d.spec.ts`, `tests/e2e/depth-placement.spec.ts` |
 | Rendering | Worker-owned WebGPU device; deterministic render-plan compiler; on-demand preview with frame-signature skipping; textures cached by a content-correct key (producer revision or full-buffer hash); device-loss recovery; honest "no adapter" state | `packages/platform/gpu`, `packages/engine/render`, `apps/motionforge/src/workers/render.worker.ts` |
-| Export | PNG/JPEG still and sequence (one download per frame); WebM (VP8/VP9/AV1, optional Opus); post-export verification; tiled export. Layers that can't be drawn are named with the reason, using the same wording in the viewport banner, the export queue and the inspector | `packages/engine/export`, `tests/e2e/export.spec.ts` |
+| Export | PNG/JPEG still (any frame) and sequence, as separate files or **one ZIP** (written straight to disk where the browser has a save picker); **WebM** (VP8/VP9/AV1, optional Opus) and **MP4** (H.264, AV1 or VP9, with AAC or Opus, by what the browser encodes; ADR-0025); range: whole composition, work area or custom; per-project presets; the dialog shows what this browser can encode and why an option is unavailable; every file is read back and verified before it is offered; tiled export. Layers that can't be drawn are named with the reason, using the same wording in the viewport banner, the export queue and the inspector | `packages/engine/export`, `tests/e2e/export.spec.ts` |
 
 ## Known limitations
 
@@ -73,16 +73,18 @@ These are confirmed in code. The plan stage that addresses each is shown.
 | Graphs execute on the CPU on the main thread; an animated graph re-executes every frame (hundreds of ms at 1280×720 on SwiftShader) | Still graphs are cached and cost nothing to scrub | GPU graph path not justified yet (ADR-0021) |
 | Imported models are static: no animations, skinning or morph targets | A model imports in its base shape and the import names what it left out | R8.8 |
 | KTX2/Basis-compressed model textures are refused | Re-export the model with PNG or JPEG textures (the refusal says so) | Postponed (ADR-0024) |
-| No MP4, no ZIP for image sequences | — | R7 |
+| AAC needs a browser that encodes it (Chromium on Linux does not); MP4 audio is then Opus | Most players and editors read Opus in MP4; WebM stays the default | Capability-based (ADR-0025) |
+| A ZIP built in memory is capped at 128 MiB; Firefox and Safari have no save picker | Long sequences there: separate files, a shorter range or a smaller size (the message says so) | — |
 | Video layers, expressions, beat detection, Firefox/Safari | Postponed (plan §13) | — |
 | Particles are CPU-only | The GPU kernel exists and is tested but has no production call site (ADR-0007) | Postponed |
 
 The R3–R6 limitations previously listed here (layer management, compositions and precomps,
 the property tree, colour animation, markers, the work area, multi-track key drags, graph time and
 animatable graph parameters, track mattes, glow, gradient and fill effects, 3D picking, gizmos,
-textures, 3D keys and model import) are closed. See
+textures, 3D keys and model import) and R7's (MP4, ZIP sequences, export range, per-composition
+audio) are closed. See
 [`R3_RESULTS.md`](docs/renovation/R3_RESULTS.md), [`R4_RESULTS.md`](docs/renovation/R4_RESULTS.md),
-[`R5_RESULTS.md`](docs/renovation/R5_RESULTS.md) and [`R6_RESULTS.md`](docs/renovation/R6_RESULTS.md).
+[`R5_RESULTS.md`](docs/renovation/R5_RESULTS.md), [`R6_RESULTS.md`](docs/renovation/R6_RESULTS.md) and [`R7_RESULTS.md`](docs/renovation/R7_RESULTS.md).
 
 ## Effects catalogue
 

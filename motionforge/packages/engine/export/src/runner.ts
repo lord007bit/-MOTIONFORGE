@@ -23,6 +23,8 @@ import { createDigest, digest } from './verify.js';
 import { ZipWriter, readZip, zipSourceFromBlob, zipSourceFromBytes } from './zip.js';
 import type { ExportFileStream } from './render-queue.js';
 
+const EMPTY_CHUNK = new Uint8Array(0);
+
 export interface RunnerServices {
   /** Build a frame source for the job. Supplied by the app, which owns document loading. */
   readonly createSource: (settings: ExportSettings, signal: AbortSignal) => Promise<FrameSource>;
@@ -235,7 +237,11 @@ async function runStill(
   reportFrameOmissions(frame, context, frame.skipped.length || 1);
   context.reportProgress(1);
 
-  const stem = sequenceFileName(`still-${settings.compositionId}-${String(frame.compositionFrame).padStart(4, '0')}`, 0, 1);
+  /**
+   * Named for the one frame it shows (BUG-53). This used to go through `sequenceFileName(…, 0, 1)`,
+   * which appended a sequence index after the frame: `still-<id>-0012-0000.png`.
+   */
+  const stem = `still-${settings.compositionId}-${String(frame.compositionFrame).padStart(4, '0')}`;
   const result = await exportStill(
     {
       image: frame.image,
@@ -437,9 +443,13 @@ async function runZipSequence(
     } else {
       archive = new Uint8Array(total);
       let at = 0;
-      for (const chunk of chunks) {
+      // Drop each chunk as soon as it is copied, so the collector can free the pieces while the
+      // joined archive fills, instead of holding both whole until the loop ends (R7.6).
+      for (let i = 0; i < chunks.length; i += 1) {
+        const chunk = chunks[i]!;
         archive.set(chunk, at);
         at += chunk.length;
+        chunks[i] = EMPTY_CHUNK;
       }
       chunks.length = 0;
       read = await readZip(zipSourceFromBytes(archive));

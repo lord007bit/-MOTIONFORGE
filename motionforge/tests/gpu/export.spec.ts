@@ -69,9 +69,12 @@ test.describe('Stage 11: export engine end to end', () => {
      * No combination may promise audio in a container this exporter cannot write, and no
      * combination may pair a codec with a container that does not carry it.
      */
+    const carried = { webm: { video: ['vp8', 'vp9', 'av1'], audio: ['opus'] }, mp4: { video: ['h264', 'av1', 'vp9'], audio: ['aac', 'opus'] } } as const;
     for (const combination of caps!.combinations) {
-      expect(combination.container).toBe('webm');
-      if (combination.audioCodec) expect(combination.audioCodec).toBe('opus');
+      const pair = carried[combination.container as keyof typeof carried];
+      expect(pair, `${combination.container} is a container this exporter writes (R7)`).toBeDefined();
+      expect(pair.video as readonly string[]).toContain(combination.videoCodec);
+      if (combination.audioCodec) expect(pair.audio as readonly string[]).toContain(combination.audioCodec);
     }
 
     // Record what this browser actually supports, so the report can quote it.
@@ -211,24 +214,25 @@ test.describe('Stage 11: export engine end to end', () => {
 
   test('reports genuinely unsupported combinations rather than offering them', async ({ page }) => {
     /**
-     * This environment has no H.264 and no AAC encoder (measured). If this browser does have them,
-     * the test still holds — it asserts that whatever the answer is, the *reason* is stated and the
-     * combination list agrees with the individual codec answers. It must never offer an export the
-     * encoders cannot produce.
+     * Whatever this browser answers for H.264 and AAC (Chromium 147 here: H.264 High/Main yes,
+     * AAC no — ADR-0025), each answer comes with a reason when it is "no", MP4 is offered exactly
+     * when some MP4 video codec encodes, AAC is never offered in WebM, VP8 never in MP4, and the
+     * combination list agrees with the individual codec answers. It must never offer an export
+     * the encoders cannot produce.
      */
     await page.goto('/gpu-fixtures/export-fixture.html');
     await page.waitForFunction(() => typeof window.__exportFixture !== 'undefined', undefined, { timeout: 60_000 });
     const caps = (await page.evaluate(() => window.__exportFixture!.capabilities()))!;
 
+    for (const answer of [...caps.video, ...caps.audio]) {
+      expect(answer.supported || Boolean(answer.reason), `${answer.codec}: a "no" carries its reason`).toBe(true);
+    }
+    const mp4VideoEncodes = caps.video.some((v) => ['h264', 'av1', 'vp9'].includes(v.codec) && v.supported);
+    expect(caps.combinations.some((c) => c.container === 'mp4')).toBe(mp4VideoEncodes);
+    expect(caps.combinations.filter((c) => (c.container === 'webm' && c.audioCodec === 'aac') || (c.container === 'mp4' && c.videoCodec === 'vp8'))).toEqual([]);
     const h264 = caps.video.find((v) => v.codec === 'h264')!;
-    const aac = caps.audio.find((a) => a.codec === 'aac')!;
-
-    // This exporter writes WebM only, so neither MP4 codec may be offered even if the browser
-    // could encode it.
-    expect(h264.supported).toBe(false);
-    expect(aac.supported).toBe(false);
-    expect(h264.reason).toBeTruthy();
-    expect(aac.reason).toBeTruthy();
+    expect(caps.combinations.some((c) => c.videoCodec === 'h264')).toBe(h264.supported);
+    console.log(`R7 CAPS|h264=${String(h264.supported)} aac=${String(caps.audio.find((a) => a.codec === 'aac')?.supported)}`);
 
     // And nothing in the offered list contradicts the per-codec answers.
     for (const combination of caps.combinations) {

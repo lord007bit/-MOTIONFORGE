@@ -24,7 +24,29 @@ import { reportableSkips, skipLine } from './skip-presentation.js';
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Button, EmptyState, Panel } from '@mf/ui';
-import type { EncodingCapabilities, ExportJob, ExportKind, ExportVideoCodec } from '@mf/export';
+import { CONTAINER_CODECS, codecLabel, type EncodingCapabilities, type ExportAudioCodec, type ExportContainer, type ExportJob, type ExportKind, type ExportVideoCodec } from '@mf/export';
+import type { ExportPreset } from '@mf/doc';
+import {
+  BUILT_IN_PRESETS,
+  CONTAINER_LABEL,
+  applyPreset,
+  audioChoices,
+  containerChoices,
+  describeExport,
+  initialFormState,
+  outputSize,
+  presetBlocker,
+  presetFromState,
+  reconcile,
+  resolveFrames,
+  resolveScale,
+  videoCodecChoices,
+  withContainer,
+  type AudioChoice,
+  type ExportFormState,
+  type FormKind,
+  type RangeChoice,
+} from '../../app/export-form.js';
 import styles from './Panels.module.css';
 
 export interface ExportPanelProps {
@@ -39,7 +61,17 @@ export interface ExportPanelProps {
   readonly compositions: readonly ExportCompositionOption[];
   /** The composition being edited: the default choice, and the choice again whenever it changes. */
   readonly activeCompositionId: string | null;
-  readonly onEnqueue: (request: { kind: ExportKind; videoCodec?: ExportVideoCodec; withAudio: boolean; scale: number; compositionId: string; range: 'composition' | 'workArea' }) => void;
+  readonly onEnqueue: (request: ExportPanelRequest) => void;
+  /** The playhead: a still exports this frame unless another is typed (R7.5). */
+  readonly playhead?: number;
+  /** Presets saved in the project (schema v10), after the built-in ones. */
+  readonly presets?: readonly ExportPreset[];
+  readonly onSavePreset?: (preset: Omit<ExportPreset, 'id'>) => void;
+  readonly onDeletePreset?: (id: string) => void;
+  /** Whether a ZIP can be written to a picked file as it is made (the save picker exists). */
+  readonly canStreamToDisk?: boolean;
+  /** Job id → the file it was written to, for jobs that streamed to disk. */
+  readonly savedTo?: ReadonlyMap<string, string>;
   readonly onCancel: (jobId: string) => void;
   readonly onDownload: (jobId: string, fileName: string) => void;
   readonly onClearFinished: () => void;
@@ -92,6 +124,33 @@ const STATE_LABEL: Readonly<Record<ExportJob['state'], string>> = Object.freeze(
   failed: 'Failed',
 });
 
+/** What the Export button asks for: exact frames, scale and codecs, already checked here. */
+export interface ExportPanelRequest {
+  readonly kind: ExportKind;
+  readonly compositionId: string;
+  readonly scale: number;
+  readonly range: { readonly startFrame: number; readonly frameCount: number };
+  readonly stillFrame?: number;
+  readonly withAudio: boolean;
+  readonly container?: ExportContainer;
+  readonly videoCodec?: ExportVideoCodec;
+  readonly audioCodec?: ExportAudioCodec;
+  readonly packaging?: 'files' | 'zip';
+  readonly saveToDisk?: boolean;
+}
+
+const EMPTY_SAVED: ReadonlyMap<string, string> = new Map();
+
+/** The queue row's title: what the job makes. */
+export function jobTitle(settings: ExportJob['settings']): string {
+  if (settings.kind === 'still') return `${KIND_LABEL.still} — frame ${String(settings.startFrame)}`;
+  if (settings.kind === 'sequence') return `${KIND_LABEL.sequence}${settings.packaging === 'zip' ? ' — ZIP' : ''}`;
+  const codec = settings.videoCodec ? ` — ${codecLabel(settings.videoCodec)}` : '';
+  const container = settings.format === 'mp4' ? ' (MP4)' : '';
+  const audio = settings.audioCodec ? ` + ${codecLabel(settings.audioCodec)} audio` : '';
+  return `${KIND_LABEL.video}${codec}${container}${audio}`;
+}
+
 export interface ExportCompositionOption {
   readonly id: string;
   readonly name: string;
@@ -102,6 +161,8 @@ export interface ExportCompositionOption {
   readonly fpsDenominator: number;
   /** The composition's work area `[start, end)`, when it has one (R4.5). */
   readonly workArea?: { readonly start: number; readonly end: number };
+  /** Whether the composition, or a composition it places, has audio clips (R7.7). */
+  readonly hasAudio?: boolean;
 }
 
 export function ExportPanel(props: ExportPanelProps): React.ReactElement {
@@ -120,34 +181,9 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
     restoreNotice,
     onDismissRestoreNotice,
   } = props;
-
-  /**
-   * Only combinations the browser genuinely supports, grouped by video codec so the operator picks a
-   * codec rather than a container/codec/audio triple.
-   */
-  const videoOptions = useMemo(() => {
-    if (!capabilities) return [];
-    const seen = new Set<ExportVideoCodec>();
-    const out: { codec: ExportVideoCodec; withAudio: boolean; label: string }[] = [];
-    for (const combination of capabilities.combinations) {
-      if (combination.audioCodec === null && !seen.has(combination.videoCodec)) {
-        seen.add(combination.videoCodec);
-        const hasAudioTwin = capabilities.combinations.some((c) => c.videoCodec === combination.videoCodec && c.audioCodec !== null);
-        out.push({ codec: combination.videoCodec, withAudio: hasAudioTwin, label: combination.videoCodec.toUpperCase() });
-      }
-    }
-    return out;
-  }, [capabilities]);
-
-  /**
-   * Output scale.
-   *
-   * Held here rather than derived, because it changes what the file *is*: scale 2 of a 1080p
-   * composition is a 4K export, and it is the only way to reach a size the composition itself does
-   * not have. Options are expressed as resulting pixel dimensions rather than as a factor ("3840 ×
-   * 2160" rather than "2×"), because the number the operator cares about is the one in the file.
-   */
-  const [scale, setScale] = useState(1);
+  const playhead = props.playhead ?? 0;
+  const projectPresets = props.presets ?? [];
+  const savedTo = props.savedTo ?? EMPTY_SAVED;
 
   /**
    * Which composition to export (R3.7). Defaults to the one being edited and follows it when the
@@ -161,28 +197,86 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
   const compositionHeight = chosen?.height ?? 0;
   const compositionFrames = chosen?.frames ?? 0;
   const fps = chosen ? chosen.fpsNumerator / chosen.fpsDenominator : 0;
-  /**
-   * Which frames (R4.5). "Work area" is offered only when the chosen composition has one, and is the
-   * default then: a work area is set precisely to say "these are the frames I care about".
-   */
-  const [rangeChoice, setRangeChoice] = useState<'composition' | 'workArea'>('workArea');
+  const hasAudio = chosen?.hasAudio ?? false;
   const workArea = chosen?.workArea;
-  const range: 'composition' | 'workArea' = workArea ? rangeChoice : 'composition';
-  const onEnqueue = (request: { kind: ExportKind; videoCodec?: ExportVideoCodec; withAudio: boolean; scale: number }): void => {
-    if (chosen) enqueueFor({ ...request, compositionId: chosen.id, range });
+
+  /**
+   * The form (R7 UX track). Held raw and reconciled on every render against the measured matrix, so
+   * a codec that stops being available (another composition, no audio) can never stay selected.
+   */
+  const [raw, setRaw] = useState<ExportFormState | null>(null);
+  const [presetId, setPresetId] = useState('');
+  const [presetNotes, setPresetNotes] = useState<readonly string[]>([]);
+  const [presetName, setPresetName] = useState('');
+  const base = raw ?? initialFormState(capabilities);
+  const form = capabilities ? reconcile(capabilities, base, hasAudio) : base;
+  const update = (patch: Partial<ExportFormState>): void => {
+    setRaw({ ...form, ...patch });
+    setPresetId('');
+    setPresetNotes([]);
   };
 
-  const audioAvailable = videoOptions.some((o) => o.withAudio);
-  const unsupported = useMemo(() => {
+  const frames = chosen ? resolveFrames(chosen, form, playhead) : ({ ok: false, reason: 'There is no composition to export.' } as const);
+  const containers = capabilities ? containerChoices(capabilities) : [];
+  const codecs = capabilities ? videoCodecChoices(capabilities, form.container) : [];
+  const audios = capabilities ? audioChoices(capabilities, form.container, form.videoCodec, hasAudio) : [];
+  const videoPossible = codecs.some((c) => c.available);
+  const blocked = !props.rendererReady || !frames.ok || (form.kind === 'video' && !videoPossible);
+
+  const presets = useMemo(() => [...BUILT_IN_PRESETS, ...projectPresets], [projectPresets]);
+  const presetBlockers = useMemo(
+    () => new Map(capabilities && chosen ? presets.map((p) => [p.id, presetBlocker(p, capabilities, chosen)] as const) : []),
+    [presets, capabilities, chosen],
+  );
+  const choosePreset = (id: string): void => {
+    const preset = presets.find((p) => p.id === id);
+    if (!preset || !capabilities || !chosen) {
+      setPresetId('');
+      return;
+    }
+    const applied = applyPreset(preset, capabilities, chosen, form);
+    setRaw(applied.state);
+    setPresetId(id);
+    setPresetNotes(applied.notes);
+  };
+  const selectedProjectPreset = projectPresets.find((p) => p.id === presetId) ?? null;
+
+  const onExport = (): void => {
+    if (!chosen || !frames.ok || blocked) return;
+    enqueueFor({
+      kind: form.kind,
+      compositionId: chosen.id,
+      scale: resolveScale(chosen, form.size),
+      range: { startFrame: frames.startFrame, frameCount: frames.frameCount },
+      ...(form.kind === 'still' ? { stillFrame: frames.startFrame } : {}),
+      withAudio: form.kind === 'video' && form.audio !== 'none',
+      ...(form.kind === 'video'
+        ? { container: form.container, videoCodec: form.videoCodec, ...(form.audio === 'none' ? {} : { audioCodec: form.audio }) }
+        : {}),
+      ...(form.kind === 'sequence' ? { packaging: form.packaging, ...(form.packaging === 'zip' && form.toDisk && props.canStreamToDisk ? { saveToDisk: true } : {}) } : {}),
+    });
+  };
+
+  /** Everything this exporter could write but this browser cannot, with the browser's reason (R7.1). */
+  const unavailable = useMemo(() => {
     if (!capabilities) return [];
-    return [...capabilities.video, ...capabilities.audio].filter((entry) => !entry.supported && entry.reason);
+    const out: { key: string; label: string; reason: string }[] = [];
+    for (const c of containerChoices(capabilities)) if (!c.available && c.reason) out.push({ key: `c-${c.value}`, label: c.label, reason: c.reason });
+    for (const entry of [...capabilities.video, ...capabilities.audio]) {
+      if (!entry.supported && entry.reason) out.push({ key: entry.codec, label: codecLabel(entry.codec), reason: entry.reason });
+    }
+    return out;
   }, [capabilities]);
 
   const durationSeconds = fps > 0 ? compositionFrames / fps : 0;
   const finishedCount = jobs.filter((j) => j.state === 'succeeded' || j.state === 'failed' || j.state === 'cancelled').length;
+  const sizeValue = 'scale' in form.size ? String(form.size.scale) : `h${String(form.size.height)}`;
+  const rowStyle = { display: 'flex', alignItems: 'center', gap: 'var(--mf-space-2)', marginBottom: 'var(--mf-space-2)' } as const;
+  const selectStyle = { flex: 1, padding: '2px 4px', minWidth: 0 } as const;
+  const lastFrame = Math.max(0, compositionFrames - 1);
 
   return (
-    <Panel title="Export">
+    <Panel title="Export" labelledBy="export-panel-title">
       {!props.rendererReady && <p role="status" className={styles.rowMeta}>Media export requires a ready WebGPU renderer.</p>}
       {capabilitiesError ? (
         <p role="alert" className={styles.rowMeta}>
@@ -218,91 +312,257 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
                 {fps.toFixed(3).replace(/\.?0+$/, '')} fps ({durationSeconds.toFixed(2)} s)
               </span>
             </dd>
-            <dt>Video codecs</dt>
-            <dd className="mf-mono">
-              {videoOptions.length > 0 ? videoOptions.map((o) => o.label).join(', ') : 'none available'}
-            </dd>
-            <dt>Audio</dt>
-            <dd>{audioAvailable ? 'Opus in WebM' : 'not available in this browser'}</dd>
           </dl>
 
           <div className={styles.sectionTitle}>Export</div>
-          <label className={styles.rowMeta} style={{ display: 'flex', alignItems: 'center', gap: 'var(--mf-space-2)', marginBottom: 'var(--mf-space-2)' }}>
-            <span>Frames</span>
-            <select
-              value={range}
-              onChange={(event) => { setRangeChoice(event.currentTarget.value === 'workArea' ? 'workArea' : 'composition'); }}
-              aria-label="Export frames"
-              data-testid="export-range"
-              style={{ flex: 1, padding: '2px 4px' }}
-            >
-              <option value="composition">{`Whole composition (0–${String(Math.max(0, compositionFrames - 1))})`}</option>
-              {workArea && <option value="workArea">{`Work area (${String(workArea.start)}–${String(workArea.end - 1)}, ${String(workArea.end - workArea.start)} frames)`}</option>}
+          <label className={styles.rowMeta} style={rowStyle}>
+            <span>Preset</span>
+            <select value={presetId} onChange={(e) => { choosePreset(e.currentTarget.value); }} aria-label="Preset" data-testid="export-preset" style={selectStyle}>
+              <option value="">Custom</option>
+              <optgroup label="Built in">
+                {BUILT_IN_PRESETS.map((p) => (
+                  <option key={p.id} value={p.id} disabled={presetBlockers.get(p.id) != null}>{p.name}{presetBlockers.get(p.id) != null ? ' (not available here)' : ''}</option>
+                ))}
+              </optgroup>
+              {projectPresets.length > 0 ? (
+                <optgroup label="This project">
+                  {projectPresets.map((p) => (
+                    <option key={p.id} value={p.id} disabled={presetBlockers.get(p.id) != null}>{p.name}{presetBlockers.get(p.id) != null ? ' (not available here)' : ''}</option>
+                  ))}
+                </optgroup>
+              ) : null}
             </select>
           </label>
-          <label className={styles.rowMeta} style={{ display: 'flex', alignItems: 'center', gap: 'var(--mf-space-2)', marginBottom: 'var(--mf-space-2)' }}>
+          {presetNotes.length > 0 ? <p className={styles.rowMeta} role="status" data-testid="export-preset-notes">{presetNotes.join(' ')}</p> : null}
+
+          <label className={styles.rowMeta} style={rowStyle}>
+            <span>Format</span>
+            <select value={form.kind} onChange={(e) => { update({ kind: e.currentTarget.value as FormKind }); }} aria-label="Format" data-testid="export-format" style={selectStyle}>
+              <option value="still">Still (PNG)</option>
+              <option value="sequence">Image sequence (PNG)</option>
+              <option value="video" disabled={!videoPossible && !containers.some((c) => c.available)}>Video</option>
+            </select>
+          </label>
+
+          {form.kind === 'video' ? (
+            <>
+              <label className={styles.rowMeta} style={rowStyle}>
+                <span>Container</span>
+                <select value={form.container} onChange={(e) => { update(withContainer(capabilities, form, e.currentTarget.value as ExportContainer)); }} aria-label="Container" style={selectStyle}>
+                  {containers.map((c) => <option key={c.value} value={c.value} disabled={!c.available}>{c.label}{c.available ? '' : ' (not available)'}</option>)}
+                </select>
+              </label>
+              <label className={styles.rowMeta} style={rowStyle}>
+                <span>Video codec</span>
+                <select value={form.videoCodec} onChange={(e) => { update({ videoCodec: e.currentTarget.value as ExportVideoCodec }); }} aria-label="Video codec" style={selectStyle}>
+                  {codecs.map((c) => <option key={c.value} value={c.value} disabled={!c.available}>{c.label}{c.available ? '' : ' (not available)'}</option>)}
+                </select>
+              </label>
+              <label className={styles.rowMeta} style={rowStyle}>
+                <span>Audio</span>
+                <select value={form.audio} onChange={(e) => { update({ audio: e.currentTarget.value as AudioChoice }); }} aria-label="Audio" aria-describedby="export-audio-note" style={selectStyle}>
+                  {audios.map((c) => <option key={c.value} value={c.value} disabled={!c.available}>{c.label}{c.available ? '' : ' (not available)'}</option>)}
+                </select>
+              </label>
+              <p id="export-audio-note" className={styles.rowMeta} data-testid="export-audio-note">
+                {audios.filter((c) => !c.available && c.reason).map((c) => `${c.label}: ${c.reason!}`).join(' ') || (hasAudio ? 'Mixes this composition’s audio and the audio of compositions it places.' : '')}
+              </p>
+            </>
+          ) : null}
+
+          {form.kind === 'sequence' ? (
+            <>
+              <label className={styles.rowMeta} style={rowStyle}>
+                <span>Packaging</span>
+                <select value={form.packaging} onChange={(e) => { update({ packaging: e.currentTarget.value === 'zip' ? 'zip' : 'files' }); }} aria-label="Packaging" style={selectStyle}>
+                  <option value="files">Separate PNG files</option>
+                  <option value="zip">One ZIP archive</option>
+                </select>
+              </label>
+              {form.packaging === 'zip' ? (
+                props.canStreamToDisk ? (
+                  <label className={styles.rowMeta} style={rowStyle}>
+                    <input type="checkbox" checked={form.toDisk} onChange={(e) => { update({ toDisk: e.currentTarget.checked }); }} />
+                    <span>Save to disk as it is written (asks where; no memory limit)</span>
+                  </label>
+                ) : (
+                  <p className={styles.rowMeta} data-testid="export-zip-memory-note">
+                    This browser cannot write a file as it is made, so the ZIP is built in memory, up to 128 MiB. A longer or larger sequence stops with a message; export a shorter range or a smaller size.
+                  </p>
+                )
+              ) : null}
+            </>
+          ) : null}
+
+          {form.kind === 'still' ? (
+            <label className={styles.rowMeta} style={rowStyle}>
+              <span>Frame</span>
+              <input
+                type="number"
+                min={0}
+                max={lastFrame}
+                step={1}
+                value={form.stillFrame ?? Math.min(Math.max(0, Math.round(playhead)), lastFrame)}
+                onChange={(e) => { update({ stillFrame: e.currentTarget.value === '' ? null : Number(e.currentTarget.value) }); }}
+                aria-label="Still frame"
+                style={selectStyle}
+              />
+              <Button className={styles.textButton} size="sm" variant="ghost" onClick={() => { update({ stillFrame: null }); }} disabled={form.stillFrame === null}>Playhead</Button>
+            </label>
+          ) : (
+            <>
+              <label className={styles.rowMeta} style={rowStyle}>
+                <span>Frames</span>
+                <select
+                  value={form.range === 'workArea' && !workArea ? 'composition' : form.range}
+                  onChange={(e) => {
+                    const range = e.currentTarget.value as RangeChoice;
+                    update(range === 'custom' && form.range !== 'custom'
+                      ? { range, customFrom: workArea?.start ?? 0, customTo: workArea ? workArea.end - 1 : lastFrame }
+                      : { range });
+                  }}
+                  aria-label="Export frames"
+                  data-testid="export-range"
+                  style={selectStyle}
+                >
+                  <option value="composition">{`Whole composition (0–${String(lastFrame)})`}</option>
+                  {workArea && <option value="workArea">{`Work area (${String(workArea.start)}–${String(workArea.end - 1)}, ${String(workArea.end - workArea.start)} frames)`}</option>}
+                  <option value="custom">Custom range</option>
+                </select>
+              </label>
+              {form.range === 'custom' ? (
+                <div className={styles.rowMeta} style={rowStyle}>
+                  <label style={{ display: 'flex', gap: 'var(--mf-space-1)', alignItems: 'center', flex: 1 }}>
+                    <span>From</span>
+                    <input type="number" min={0} max={lastFrame} step={1} value={form.customFrom} onChange={(e) => { update({ customFrom: Number(e.currentTarget.value) }); }} aria-label="First frame" style={selectStyle} />
+                  </label>
+                  <label style={{ display: 'flex', gap: 'var(--mf-space-1)', alignItems: 'center', flex: 1 }}>
+                    <span>to</span>
+                    <input type="number" min={0} max={lastFrame} step={1} value={form.customTo} onChange={(e) => { update({ customTo: Number(e.currentTarget.value) }); }} aria-label="Last frame" style={selectStyle} />
+                  </label>
+                </div>
+              ) : null}
+            </>
+          )}
+
+          <label className={styles.rowMeta} style={rowStyle}>
             <span>Size</span>
             <select
-              value={scale}
-              onChange={(event) => { setScale(Number(event.currentTarget.value)); }}
+              value={sizeValue}
+              onChange={(event) => {
+                const v = event.currentTarget.value;
+                update({ size: v.startsWith('h') ? { height: Number(v.slice(1)) } : { scale: Number(v) } });
+              }}
               aria-label="Export size"
-              style={{ flex: 1, padding: '2px 4px' }}
+              style={selectStyle}
             >
+              {'height' in form.size && chosen ? (
+                <option value={sizeValue}>{`${String(outputSize(chosen, form.size).width)} × ${String(outputSize(chosen, form.size).height)} (preset)`}</option>
+              ) : null}
               {SCALES.map((option) => (
-                <option key={option.value} value={option.value}>
+                <option key={option.value} value={String(option.value)}>
                   {`${String(Math.round(compositionWidth * option.value))} × ${String(Math.round(compositionHeight * option.value))}`}
                   {option.value > 1 ? ` (${option.label})` : ''}
                 </option>
               ))}
             </select>
           </label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--mf-space-2)' }}>
-            <Button disabled={!props.rendererReady} onClick={() => onEnqueue({ kind: 'still', withAudio: false, scale })}>Still (PNG)</Button>
-            <Button disabled={!props.rendererReady} onClick={() => onEnqueue({ kind: 'sequence', withAudio: false, scale })}>Image sequence</Button>
-            {videoOptions.map((option) => (
-              <Button
-                key={option.codec}
-                disabled={!props.rendererReady}
-                onClick={() => onEnqueue({ kind: 'video', videoCodec: option.codec, withAudio: false, scale })}
-              >
-                Video — {option.label}
+
+          <p className={styles.rowMeta} id="export-summary" data-testid="export-summary" role={frames.ok ? undefined : 'alert'}>
+            {chosen ? describeExport(form, chosen, frames) : 'There is no composition to export.'}
+            {form.kind === 'video' && !videoPossible ? ` No video codec encodes into ${CONTAINER_LABEL[form.container]} in this browser.` : ''}
+          </p>
+          <div style={{ marginBottom: 'var(--mf-space-2)' }}>
+            <Button disabled={blocked} onClick={onExport} aria-describedby="export-summary">Start export</Button>
+          </div>
+          {/* Saving a preset is secondary to exporting, so it gets its own row rather than squeezing beside Start export. */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 'var(--mf-space-2)', alignItems: 'center' }}>
+            <input
+              type="text"
+              value={presetName}
+              onChange={(e) => { setPresetName(e.currentTarget.value); }}
+              aria-label="Preset name"
+              placeholder="Preset name"
+              maxLength={80}
+              style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '2px 4px' }}
+            />
+            <Button
+              className={styles.textButton}
+              size="sm"
+              disabled={!props.onSavePreset || presetName.trim().length === 0}
+              onClick={() => {
+                if (!capabilities || !props.onSavePreset) return;
+                const { id: _id, ...preset } = presetFromState(form, capabilities, 'new', presetName.trim());
+                props.onSavePreset(preset);
+                setPresetName('');
+              }}
+            >
+              Save as preset
+            </Button>
+            {selectedProjectPreset && props.onDeletePreset ? (
+              <Button className={styles.textButton} size="sm" variant="danger" style={{ gridColumn: '1 / -1', justifySelf: 'start' }} onClick={() => { props.onDeletePreset?.(selectedProjectPreset.id); setPresetId(''); }}>
+                Delete preset “{selectedProjectPreset.name}”
               </Button>
-            ))}
-            {videoOptions
-              .filter((o) => o.withAudio)
-              .map((option) => (
-                <Button
-                  key={`${option.codec}-audio`}
-                  disabled={!props.rendererReady}
-                  onClick={() => onEnqueue({ kind: 'video', videoCodec: option.codec, withAudio: true, scale })}
-                >
-                  Video + audio — {option.label}
-                </Button>
-              ))}
+            ) : null}
           </div>
 
           {/**
-           * Unsupported combinations are named, with the browser's own reason. This is the other half
-           * of the OQ-5 decision: not offering them is necessary, and saying why is what stops an
-           * operator concluding the feature is broken.
+           * The capability matrix (R7.1): every container/codec pair this exporter writes, as the
+           * browser answered it. Unsupported ones are named with the browser's own reason — not
+           * offering them is necessary, and saying why is what stops an operator concluding the
+           * feature is broken.
            */}
-          {unsupported.length > 0 ? (
-            <details style={{ marginTop: 'var(--mf-space-3)' }}>
+          <details style={{ marginTop: 'var(--mf-space-3)' }} data-testid="export-capabilities">
+            <summary className={styles.rowMeta} style={{ cursor: 'pointer' }}>What this browser can encode</summary>
+            {/* Fixed layout and padded cells: the panel is ~250 px wide, and auto layout ran the headers together. */}
+            <table className={`${styles.rowMeta} ${styles.capabilityTable}`}>
+              <colgroup><col style={{ width: '46%' }} /><col /><col /><col /></colgroup>
+              <thead>
+                <tr><th scope="col" style={{ textAlign: 'left' }}>Video</th><th scope="col">No audio</th><th scope="col">AAC</th><th scope="col">Opus</th></tr>
+              </thead>
+              <tbody>
+                {(['webm', 'mp4'] as const).flatMap((container) => CONTAINER_CODECS[container].video.map((codec) => {
+                  const mark = (audio: 'aac' | 'opus' | null): string => {
+                    const c = capabilities.matrix.find((m) => m.container === container && m.videoCodec === codec && m.audioCodec === audio);
+                    return c ? (c.available ? 'yes' : 'no') : '—';
+                  };
+                  return (
+                    <tr key={`${container}-${codec}`} data-testid={`capability-${container}-${codec}`}>
+                      <th scope="row" style={{ textAlign: 'left', fontWeight: 'normal', whiteSpace: 'nowrap' }}>{`${codecLabel(codec)} in ${CONTAINER_LABEL[container]}`}</th>
+                      <td>{mark(null)}</td><td>{mark('aac')}</td><td>{mark('opus')}</td>
+                    </tr>
+                  );
+                }))}
+              </tbody>
+            </table>
+          </details>
+          {unavailable.length > 0 ? (
+            <details style={{ marginTop: 'var(--mf-space-2)' }}>
               <summary className={styles.rowMeta} style={{ cursor: 'pointer' }}>
-                Not available in this browser ({String(unsupported.length)})
+                Not available in this browser ({String(unavailable.length)})
               </summary>
               <ul className={styles.rowMeta} style={{ margin: 'var(--mf-space-2) 0 0', paddingLeft: 'var(--mf-space-4)' }}>
-                {unsupported.map((entry) => (
-                  <li key={entry.codec}>
-                    <strong>{entry.codec.toUpperCase()}</strong> — {entry.reason}
+                {unavailable.map((entry) => (
+                  <li key={entry.key}>
+                    <strong>{entry.label}</strong> — {entry.reason}
                   </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          {[...presetBlockers].some(([, reason]) => reason != null) ? (
+            <details style={{ marginTop: 'var(--mf-space-2)' }}>
+              <summary className={styles.rowMeta} style={{ cursor: 'pointer' }}>Presets not available here</summary>
+              <ul className={styles.rowMeta} style={{ margin: 'var(--mf-space-2) 0 0', paddingLeft: 'var(--mf-space-4)' }}>
+                {presets.filter((p) => presetBlockers.get(p.id) != null).map((p) => (
+                  <li key={p.id}><strong>{p.name}</strong> — {presetBlockers.get(p.id)}</li>
                 ))}
               </ul>
             </details>
           ) : null}
 
           <p className={styles.rowMeta} style={{ marginTop: 'var(--mf-space-3)' }}>
-            Encoded files are retained in memory up to 128 MiB across jobs. Save files before clearing finished jobs to free that budget. Larger exports fail explicitly; this is not a total browser-memory limit. An export runs while this tab is open. Closing the tab stops it — browsers do not allow a page to
+            Finished files are kept in memory, up to 128 MiB across jobs, until you clear them; a ZIP saved to disk as it is written is not. Save files before clearing finished jobs to free that budget. An export runs while this tab is open. Closing the tab stops it — browsers do not allow a page to
             keep working after it is closed, and this panel will not pretend otherwise. Exports already
             finished are kept in the list below.
           </p>
@@ -312,18 +572,18 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
       {restoreNotice ? (
         <div role="status" className={styles.rowMeta} style={{ marginTop: 'var(--mf-space-3)', display: 'flex', gap: 'var(--mf-space-2)', alignItems: 'flex-start' }}>
           <span style={{ flex: 1 }}>{restoreNotice}</span>
-          <button type="button" className={styles.layerToggle} onClick={onDismissRestoreNotice}>
+          <Button className={styles.textButton} size="sm" variant="ghost" onClick={onDismissRestoreNotice}>
             Dismiss
-          </button>
+          </Button>
         </div>
       ) : null}
 
       <div className={styles.sectionTitle}>
         Queue
         {finishedCount > 0 ? (
-          <button type="button" className={styles.layerToggle} style={{ marginLeft: 'var(--mf-space-2)' }} onClick={onClearFinished}>
+          <Button className={styles.textButton} size="sm" variant="ghost" style={{ marginLeft: 'var(--mf-space-2)', textTransform: 'none', letterSpacing: 'normal' }} onClick={onClearFinished}>
             Clear finished
-          </button>
+          </Button>
         ) : null}
       </div>
 
@@ -337,13 +597,9 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
             const isActive = job.id === activeJobId;
             const percent = Math.round(job.progress.fraction * 100);
             return (
-              <div key={job.id} className={styles.row} aria-selected={isActive} data-testid={`export-job-${job.state}`}>
+              <div key={job.id} className={styles.row} aria-current={isActive ? 'true' : undefined} data-testid={`export-job-${job.state}`}>
                 <div className={styles.rowMain}>
-                  <span className={styles.rowTitle}>
-                    {KIND_LABEL[job.settings.kind]}
-                    {job.settings.videoCodec ? ` — ${job.settings.videoCodec.toUpperCase()}` : ''}
-                    {job.settings.kind === 'video' && job.settings.audioCodec ? ' + audio' : ''}
-                  </span>
+                  <span className={styles.rowTitle}>{jobTitle(job.settings)}</span>
 
                   <span className={styles.rowMeta}>
                     {STATE_LABEL[job.state]}
@@ -412,15 +668,17 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
                       Save button at all and could never leave the browser, although `useExport`
                       saves N files (staggered). Present since the first commit; no test had saved
                       a sequence until the R3 J2 journey. */}
-                  {job.artifacts.length > 0 ? (
-                    <button type="button" className={styles.layerToggle} onClick={() => onDownload(job.id, job.artifacts[0]!.fileName)}>
+                  {savedTo.has(job.id) ? (
+                    <span className={styles.rowMeta} data-testid="export-saved-to">Saved to “{savedTo.get(job.id)}”</span>
+                  ) : job.artifacts.length > 0 ? (
+                    <Button className={styles.textButton} size="sm" onClick={() => onDownload(job.id, job.artifacts[0]!.fileName)}>
                       {job.artifacts.length === 1 ? 'Save' : `Save ${String(job.artifacts.length)} files`}
-                    </button>
+                    </Button>
                   ) : null}
                   {job.state === 'queued' || job.state === 'running' ? (
-                    <button type="button" className={styles.layerToggle} onClick={() => onCancel(job.id)}>
+                    <Button className={styles.textButton} size="sm" variant="ghost" onClick={() => onCancel(job.id)}>
                       Cancel
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               </div>

@@ -22,6 +22,7 @@
  *     saves a file and reads it back.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { startExport, waitForExportDialog } from './export-dialog.js';
 
 const GPU_ARGS = [
   '--enable-unsafe-webgpu',
@@ -65,7 +66,7 @@ async function openExportPanel(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: 'Rectangle' }).click();
   await exportRailButton(page).click();
   // The panel probes the browser's encoders on mount; wait for a real answer, not just the DOM.
-  await page.getByRole('button', { name: /^Still \(PNG\)$/ }).waitFor({ timeout: 30_000 });
+  await waitForExportDialog(page);
 }
 
 const jobRows = (page: Page) => page.getByTestId('export-queue').locator('[data-testid^="export-job-"]');
@@ -75,36 +76,57 @@ test.describe('Stage 11: export through the application', () => {
     await openExportPanel(page);
 
     /**
-     * The buttons are read from the *measured* capability list. On this backend VP8, VP9 and AV1 are
-     * encodable and H.264/AAC are not (there is no MP4 container), so the panel must offer three
-     * codecs and not four. A panel that offered H.264 would produce a button whose click fails — the
-     * behaviour OQ-5 rejects.
+     * The choices are read from the *measured* capability matrix (R7.1). Which codecs encode
+     * differs by build (headless Chromium for Testing encodes H.264; Playwright's open-source
+     * Chromium does not; neither encodes AAC), so the expectation is measured here, in the page,
+     * with the same configurations, and the dialog must match it exactly: every codec the browser
+     * refuses is disabled, every one it accepts is selectable. An option that would fail on click
+     * is never selectable — OQ-5.
      */
-    await expect(page.getByRole('button', { name: /^Video — VP8$/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Video — VP9$/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Video — H264/i })).toHaveCount(0);
+    const measured = await page.evaluate(async () => {
+      const video = async (codec: string) => (await VideoEncoder.isConfigSupported({ codec, width: 1920, height: 1080, bitrate: 8_000_000, framerate: 30 }).catch(() => ({ supported: false }))).supported === true;
+      const audio = async (codec: string) => (await AudioEncoder.isConfigSupported({ codec, sampleRate: 48_000, numberOfChannels: 2, bitrate: 128_000 }).catch(() => ({ supported: false }))).supported === true;
+      return { vp9: await video('vp09.00.10.08'), av1: await video('av01.0.04M.08'), vp8: await video('vp8'), h264: (await video('avc1.640028')) || (await video('avc1.4d4028')) || (await video('avc1.42e028')), aac: await audio('mp4a.40.2') };
+    });
+    const format = page.getByRole('combobox', { name: 'Format', exact: true });
+    await format.selectOption('video');
+    const codec = page.getByRole('combobox', { name: 'Video codec', exact: true });
+    const enabledOptions = async (select: ReturnType<Page['getByRole']>) =>
+      select.locator('option').evaluateAll((options) => options.filter((o) => !(o as HTMLOptionElement).disabled).map((o) => (o as HTMLOptionElement).value));
+    const expectEnabled = (order: readonly ('vp9' | 'av1' | 'vp8' | 'h264')[]) => order.filter((c) => measured[c]);
+    await expect.poll(() => enabledOptions(codec)).toEqual(expectEnabled(['vp9', 'av1', 'vp8']));
+    await page.getByRole('combobox', { name: 'Container', exact: true }).selectOption('mp4');
+    // C3: the first MP4 codec that encodes is preselected (H.264 where the build has it).
+    await expect(codec).toHaveValue(expectEnabled(['h264', 'av1', 'vp9'])[0]!);
+    await expect.poll(() => enabledOptions(codec)).toEqual(expectEnabled(['h264', 'av1', 'vp9']));
+    const aac = page.getByRole('combobox', { name: 'Audio', exact: true }).locator('option[value="aac"]');
+    // AAC also needs audio in the composition; this one has none, so it is disabled either way.
+    await expect(aac).toHaveAttribute('disabled', '');
+    await expect(aac).toHaveText(measured.aac ? 'AAC' : 'AAC (not available)');
+    // Recorded for the R7 capability table.
+    console.log(`R7 capability probe: ${JSON.stringify(measured)}`);
 
     /**
-     * And the unsupported combinations are named with the browser's own reason — behind a
-     * disclosure, which the test opens rather than assumes.
-     *
-     * The collapse is deliberate: a list of things that do not work is not the first thing an
-     * operator needs, but it must be *reachable*, because "why is there no MP4?" is the question
-     * this list answers. Asserting without opening it would have tested nothing (Playwright reports
-     * hidden text as not visible) and would have passed for the wrong reason if the summary itself
-     * happened to contain the words.
+     * And the matrix itself, and the unsupported codecs with the browser's own reason — behind
+     * disclosures, which the test opens rather than assumes. A list of things that do not work is
+     * not the first thing an operator needs, but it must be *reachable*.
      */
+    await page.getByText('What this browser can encode').click();
+    const yn = (v: boolean) => (v ? 'yes' : 'no');
+    await expect(page.getByTestId('capability-mp4-h264')).toHaveText(`H.264 in MP4${yn(measured.h264)}${yn(measured.h264 && measured.aac)}${yn(measured.h264)}`);
+    await expect(page.getByTestId('capability-webm-vp9')).toHaveText(`VP9 in WebM${yn(measured.vp9)}—${yn(measured.vp9)}`);
     const summary = page.getByText(/Not available in this browser/);
     await expect(summary).toBeVisible();
     await summary.click();
-    await expect(page.getByText(/H264/i).first()).toBeVisible();
+    // AAC encodes nowhere we test; it is named with the browser's reason.
+    await expect(page.getByText(/^AAC — /).first()).toBeVisible();
   });
 
   test('a still export produces a real PNG that is the composition size and the authored colour', async ({ page }) => {
     await openExportPanel(page);
 
     const download = page.waitForEvent('download', { timeout: 90_000 });
-    await page.getByRole('button', { name: /^Still \(PNG\)$/ }).click();
+    await startExport(page, { format: 'still' });
 
     // The job reaches a terminal success state, and reports a file.
     await expect(jobRows(page).filter({ hasText: 'Still (PNG)' })).toContainText('Done', { timeout: 90_000 });
@@ -147,7 +169,7 @@ test.describe('Stage 11: export through the application', () => {
     await page.getByLabel('Export size').selectOption('2');
 
     const download = page.waitForEvent('download', { timeout: 150_000 });
-    await page.getByRole('button', { name: /^Still \(PNG\)$/ }).click();
+    await startExport(page, { format: 'still' });
     await expect(jobRows(page).first()).toContainText('Done', { timeout: 120_000 });
     await page.getByTestId('export-queue').getByRole('button', { name: 'Save' }).first().click();
 
@@ -169,32 +191,28 @@ test.describe('Stage 11: export through the application', () => {
     await page.getByRole('button', { name: 'Create a project' }).first().click();
     await page.waitForFunction(() => Boolean((window as unknown as { __mfDocument?: unknown }).__mfDocument), null, { timeout: 60_000 });
     await exportRailButton(page).click();
-    await page.getByRole('button', { name: /^Still \(PNG\)$/ }).click();
+    await startExport(page, { format: 'still' });
     await expect(jobRows(page).first()).toContainText('Done', { timeout: 90_000 });
   });
 
-  test('choosing "Video + audio" on a composition with no audio fails the job and says why', async ({ page }) => {
+  test('a composition with no audio cannot ask for an audio track, and the dialog says why', async ({ page }) => {
     /**
-     * This is the OQ-5 decision expressed as behaviour.
-     *
-     * The alternative — producing a silent file labelled as having audio — is worse than a failure,
-     * because the operator discovers it after the export, possibly after sending the file to
-     * somebody. So the job **fails**, with a sentence naming the reason, and no artifact is offered.
+     * The OQ-5 decision expressed as behaviour. Before R7 the panel offered "Video + audio" and
+     * the job failed with a reason; the dialog now knows which compositions have audio (R7.7), so
+     * the option is disabled with the reason beside it, and no silent file labelled as having
+     * audio can be asked for. (The runner still fails such a job: export-still-video unit tests.)
      */
     await openExportPanel(page);
-    await page.getByRole('button', { name: /^Video \+ audio — VP9$/ }).click();
-
-    await expect(jobRows(page).filter({ hasText: '+ audio' })).toContainText(/Failed/, { timeout: 120_000 });
-    const row = jobRows(page).filter({ hasText: '+ audio' }).first();
-    await expect(row).toContainText(/audio/i);
-    await expect(row).toContainText(/no audio/i);
-    // No Save button, because there is no file.
-    await expect(row.getByRole('button', { name: 'Save' })).toHaveCount(0);
+    await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption('video');
+    const audio = page.getByRole('combobox', { name: 'Audio', exact: true });
+    await expect(audio.locator('option[value="opus"]')).toHaveAttribute('disabled', '');
+    await expect(audio).toHaveValue('none');
+    await expect(page.getByTestId('export-audio-note')).toHaveText('Opus: This composition has no audio clips, here or in the compositions it places.');
   });
 
   test('a video-only export produces a playable WebM that reports its size', async ({ page }) => {
     await openExportPanel(page);
-    await page.getByRole('button', { name: /^Video — VP9$/ }).click();
+    await startExport(page, { format: 'video', codec: 'vp9' });
 
     await expect(jobRows(page).filter({ hasText: 'VP9' })).toContainText('Done', { timeout: 150_000 });
     const row = jobRows(page).filter({ hasText: 'VP9' }).first();
@@ -212,7 +230,7 @@ test.describe('Stage 11: export through the application', () => {
      * would leave the operator wondering whether it had ever started.
      */
     await openExportPanel(page);
-    await page.getByRole('button', { name: /^Still \(PNG\)$/ }).click();
+    await startExport(page, { format: 'still' });
     await expect(jobRows(page).first()).toContainText('Done', { timeout: 90_000 });
 
     await page.reload();

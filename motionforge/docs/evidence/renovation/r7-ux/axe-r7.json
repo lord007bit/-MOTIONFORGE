@@ -1,0 +1,38 @@
+[
+  {
+    "theme": "dark",
+    "state": "export-dialog",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "dark",
+    "state": "export-queue",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "dark",
+    "state": "audio-per-composition",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "light",
+    "state": "export-dialog",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "light",
+    "state": "export-queue",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "light",
+    "state": "audio-per-composition",
+    "violations": [],
+    "incomplete": 2
+  }
+]

@@ -16,7 +16,8 @@
   font: inherit;
 }
 .row:hover { background: var(--mf-surface-2); }
-.row[aria-selected='true'] { background: var(--mf-accent-soft); border-left-color: var(--mf-accent); }
+.row[aria-selected='true'],
+.row[aria-current='true'] { background: var(--mf-accent-soft); border-left-color: var(--mf-accent); }
 .rowMain { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .rowTitle { font-size: var(--mf-font-size-md); color: var(--mf-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rowMeta { font-size: var(--mf-font-size-xs); color: var(--mf-text-tertiary); }
@@ -598,7 +599,8 @@
 }
 .row:hover .rowActions,
 .row:focus-within .rowActions,
-.row[aria-selected='true'] .rowActions { opacity: 1; }
+.row[aria-selected='true'] .rowActions,
+.row[aria-current='true'] .rowActions { opacity: 1; }
 
 /* The import buttons (image, 3D model, HDR environment): 24 px tall and spaced, the WCAG 2.2 AA
    target size (SC 2.5.8). Three 22 px buttons side by side failed axe `target-size` in R6. Either
@@ -972,3 +974,13 @@
 .stopwatch:disabled, .keyNav:disabled { color: var(--mf-text-disabled); cursor: not-allowed; }
 .propertyNav { display: inline-flex; gap: 1px; }
 .propertyEditor { min-width: 0; }
+
+/* R7 export capability matrix: fits the side panel without running columns together. */
+.capabilityTable { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: var(--mf-space-2); }
+.capabilityTable th, .capabilityTable td { padding: 2px 4px; text-align: center; vertical-align: bottom; }
+.capabilityTable thead th { font-weight: 600; color: var(--mf-text-secondary); border-bottom: 1px solid var(--mf-border-subtle); }
+
+/* Text buttons in a panel: small, but never under the 24 px target (WCAG 2.5.8) and never wrapped.
+ * Before R7 the export panel drew these with `.layerToggle`, a fixed 24 x 24 icon box, so the text
+ * spilled out of it (BUG-55). */
+.textButton { min-height: 24px; white-space: nowrap; flex: none; }

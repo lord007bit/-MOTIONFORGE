@@ -2,8 +2,13 @@
  * R7.7 (GAP-10) — per-composition audio: which clips a composition plays and exports, where they
  * land through precomps, and that preview and export agree.
  */
-import { describe, expect, it } from 'vitest';
-import { addLayer, createProject, DEFAULT_AUDIO_ANALYSIS, validateExportPresets, type AudioClip, type Composition, type ProjectDocument } from '@mf/doc';
+import { cleanup, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CoordinationProvider, createCoordinationStore } from '../../apps/motionforge/src/app/coordination/store.js';
+import { AudioPanel } from '../../apps/motionforge/src/features/workspace/AudioPanel.js';
+import { addLayer, createProject, DEFAULT_AUDIO_ANALYSIS, deserializeProject, validateExportPresets, type AudioClip, type Composition, type ProjectDocument } from '@mf/doc';
 import { compositionAudio, ownClips, rebaseAudio } from '../../apps/motionforge/src/app/composition-audio.js';
 import { mixdown, type MixdownSource } from '../../apps/motionforge/src/app/audio-mixdown.js';
 import { clipLocalSeconds, soundingClips } from '../../apps/motionforge/src/platform/audio-playback.js';
@@ -168,5 +173,72 @@ describe('export presets in the document (v10)', () => {
       '$.exportPresets[3].scale: must be a number in (0, 8]',
     ]);
     expect(validateExportPresets([]).map((i) => i.message)).toEqual(['omit the field rather than storing an empty list']);
+  });
+});
+
+describe('a pre-R7.7 project exports the same audio as before (J6 extended)', () => {
+  it('the v9 fixture, migrated, mixes exactly what the v9 export mixed', () => {
+    const raw = readFileSync(resolve(__dirname, '../fixtures/schema/v9-project.json'), 'utf8');
+    const opened = deserializeProject(raw);
+    if (!opened.ok) throw new Error(JSON.stringify(opened.error));
+    const doc = opened.document;
+    const v9Clips = (JSON.parse(raw) as { audio: { clips: { assetId: string; startFrame: number; gain: number; muted: boolean }[] } }).audio.clips;
+    // v9 (and everything before it) mixed every clip, in the first composition's frames.
+    const before = v9Clips.map((c) => ({ assetId: c.assetId, startFrame: c.startFrame, gain: c.gain, muted: c.muted }));
+    const first = doc.compositions[0]!.id as string;
+    const placements = compositionAudio(doc, first);
+    expect(placements.map((p) => ({ assetId: p.assetId, startFrame: p.startFrame, gain: p.gain, muted: p.muted }))).toEqual(before);
+    expect(placements.every((p) => p.fromFrame === undefined && p.toFrame === undefined && p.via.length === 0)).toBe(true);
+    const settings = doc.compositions[0]!.settings;
+    const fps = settings.fpsNumerator / settings.fpsDenominator;
+    const tone: MixdownSource = { sampleRate: 48_000, channels: [Float32Array.from({ length: 48_000 * 3 }, (_, i) => Math.sin(i / 7) * 0.4)] };
+    const sources = new Map([[before[0]!.assetId, tone]]);
+    const mix = (clips: readonly { assetId: string; startFrame: number; gain: number; muted: boolean }[]) =>
+      mixdown({ clips, sources, fps, frameCount: settings.durationFrames, sampleRate: 48_000, channels: 2 });
+    const old = mix(before);
+    const now = mix(placements);
+    expect(now.frames).toBe(old.frames);
+    expect(now.skipped).toEqual(old.skipped);
+    expect(Buffer.from(now.samples.buffer).equals(Buffer.from(old.samples.buffer)), 'byte-identical bed').toBe(true);
+    // Any other composition of that project has no audio of its own.
+    for (const c of doc.compositions.slice(1)) expect(ownClips(doc, c.id as string)).toEqual([]);
+  });
+});
+
+describe('the Audio panel edits the active composition\'s clips only (R7.7)', () => {
+  afterEach(cleanup);
+  const panel = (doc: ProjectDocument, compositionId: string) => render(
+    <CoordinationProvider store={createCoordinationStore()}>
+      <AudioPanel
+        document={doc}
+        compositionId={compositionId}
+        layer={null}
+        frame={0}
+        grids={new Map()}
+        assets={[]}
+        busy={false}
+        onImportAudio={vi.fn()}
+        onCreateTestSignal={vi.fn()}
+        onCommand={vi.fn()}
+        onRequestGridRefresh={vi.fn()}
+        onLoadDemo={vi.fn()}
+      />
+    </CoordinationProvider>,
+  );
+
+  it('lists only that composition\'s clips, and says how many live elsewhere', () => {
+    panel(project(), 'pre');
+    const options = [...screen.getByTestId('audio-clip-select').querySelectorAll('option')].map((o) => o.textContent);
+    expect(options).toEqual(['p.wav', 'p-muted.wav']);
+    expect(screen.getByTestId('audio-other-compositions').textContent).toContain('2 clips in other compositions');
+    expect(screen.queryByTestId('audio-empty')).toBeNull();
+  });
+
+  it('a composition with no clips of its own shows the empty state naming it', () => {
+    const doc = project();
+    panel({ ...doc, audio: { ...doc.audio!, clips: doc.audio!.clips.filter((c) => c.compositionId !== 'deep') } }, 'deep');
+    expect(screen.getByTestId('audio-empty').textContent).toContain('No audio in “Deep”');
+    expect(screen.getByTestId('audio-other-compositions').textContent).toContain('3 clips in other compositions');
+    expect(screen.queryByTestId('audio-clip-select')).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { decodePng } from './png-decode.js';
+import { startExport, waitForExportDialog } from './export-dialog.js';
 const authored = JSON.parse(readFileSync('tests/fixtures/h10-depth-project.json', 'utf8'));
 test.use({ launchOptions: { args: ['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-vulkan=swiftshader','--use-angle=swiftshader','--no-sandbox'] }, viewport: { width: 1600, height: 1000 } });
 test.setTimeout(180000);
@@ -56,7 +57,7 @@ test('depth placement UI changes preview, survives undo/save, and reaches export
   await page.getByRole('button',{name:'Layers panel',exact:true}).click(); await page.locator('section[aria-labelledby="layers-panel-title"]').getByRole('row',{name:/Inserted green/}).click();
   await expect(page.getByRole('spinbutton',{name:'Camera distance',exact:true})).toHaveValue('5');
   await page.getByRole('button',{name:'Export media'}).click();
-  await page.getByRole('button',{name:/^Still \(PNG\)$/}).click();
+  await startExport(page, { format: 'still' });
   await expect(page.getByTestId('export-queue').getByText('Done',{exact:false})).toBeVisible({timeout:90000});
   const download=page.waitForEvent('download'); await page.getByTestId('export-queue').getByRole('button',{name:'Save',exact:true}).first().click();
   const png=decodePng(readFileSync((await (await download).path())!));

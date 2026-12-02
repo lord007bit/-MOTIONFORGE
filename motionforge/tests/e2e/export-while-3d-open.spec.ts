@@ -31,6 +31,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { decodePng } from './png-decode.js';
+import { startExport, waitForExportDialog } from './export-dialog.js';
 
 const GPU_ARGS = [
   '--enable-unsafe-webgpu',
@@ -92,7 +93,7 @@ test.describe('an export while the 3-D panel is open', () => {
 
     await page.getByRole('button', { name: 'Export media' }).click();
     const download = page.waitForEvent('download', { timeout: 150_000 });
-    await page.getByRole('button', { name: /^Still \(PNG\)$/ }).click();
+    await startExport(page, { format: 'still' });
     await expect(page.getByTestId('export-queue').getByText('Done', { exact: false })).toBeVisible({
       timeout: 150_000,
     });
@@ -122,7 +123,7 @@ test.describe('an export while the 3-D panel is open', () => {
     await openProjectWithScene(page);
 
     await page.getByRole('button', { name: 'Export media' }).click();
-    await page.getByRole('button', { name: /^Still \(PNG\)$/ }).click();
+    await startExport(page, { format: 'still' });
     await expect(page.getByTestId('export-queue').getByText('Done', { exact: false })).toBeVisible({
       timeout: 150_000,
     });
