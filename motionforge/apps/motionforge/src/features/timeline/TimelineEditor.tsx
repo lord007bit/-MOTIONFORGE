@@ -32,7 +32,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { Composition, Layer, ProjectDocument } from '@mf/doc';
-import { formatTimecode, propertySpec, rational } from '@mf/anim';
+import { formatTimecode, rational } from '@mf/anim';
+import { timelineTrackLabel } from '../../commands/layerProperties.js';
 import { useCoordination, useCoordinationStore, useDispatch } from '../../app/coordination/store.js';
 import { layerSpan, layerTimeCommands, type TimeEdit } from '../../commands/layerTimeCommands.js';
 import { LayerBar } from './LayerBar.js';
@@ -83,18 +84,15 @@ const RULER_H = 24;
 const STRIP_H = 18;
 const TRACK_HEADER_W = 168;
 
-/**
- * Label of a property row, from the property registry (R4.1). Properties outside the Transform
- * group carry their group, so two "Radius" rows (a blur and a polygon mask) can be told apart.
- */
-function trackLabel(layer: Layer, property: string): string {
-  const spec = propertySpec(layer, property);
-  if (!spec) return property;
-  return spec.groupId === 'transform' ? spec.label : `${spec.group} › ${spec.label}`;
-}
 
 export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP_PX, onNotice }: TimelineEditorProps) {
   const dispatch = useDispatch();
+  /**
+   * Label of a property row, from the property registry (R4.1) through the document, so a graph
+   * parameter is named by its node and parameter rather than its path (R5.5).
+   */
+  const trackLabel = (layer: Layer, property: string): string =>
+    document ? timelineTrackLabel(document, layer, property) : property;
   /** Live offset of the keys being dragged, so the whole selection moves under the pointer. */
   const dragFrames = useCoordination((s) => (s.drag?.kind === 'keyframes' ? s.drag.delta.frames : 0));
   /** Copied keys (R4.6). App state like the layer clipboard: keys mean nothing to other programs. */

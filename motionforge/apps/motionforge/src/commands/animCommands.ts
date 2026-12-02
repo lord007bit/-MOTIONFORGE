@@ -13,7 +13,8 @@
  */
 import type { Composition, DocumentKeyframe, DocumentTrack, Layer, ProjectDocument } from '@mf/doc';
 import type { LayerId } from '@mf/core';
-import { propertySpec, resolveOnKeyRemoval, withKeyedEdit } from '@mf/anim';
+import { resolveOnKeyRemoval, withKeyedEdit } from '@mf/anim';
+import { layerPropertySpecIn } from './layerProperties.js';
 
 /** Locate the composition owning `layerId`, and the track for a property. */
 function findTrack(
@@ -69,7 +70,7 @@ function layerFor(doc: ProjectDocument, layerId: string): Layer | undefined {
  */
 function staticValueFor(doc: ProjectDocument, layerId: string, property: string): number {
   const layer = layerFor(doc, layerId);
-  const value = layer ? propertySpec(layer, property)?.read(layer) : null;
+  const value = layer ? layerPropertySpecIn(doc, layer, property)?.read(layer) : null;
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
@@ -81,7 +82,7 @@ function writeStatic(
   value: number,
 ): ProjectDocument {
   const layer = layerFor(doc, layerId);
-  const spec = layer ? propertySpec(layer, property) : null;
+  const spec = layer ? layerPropertySpecIn(doc, layer, property) : null;
   if (!layer || !spec || spec.type !== 'scalar') return doc;
   const next = spec.write(layer, value);
   if (next === layer) return doc;

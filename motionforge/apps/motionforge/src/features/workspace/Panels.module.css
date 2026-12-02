@@ -509,7 +509,10 @@
 .slider {
   flex: 1 1 auto;
   min-width: 0;
-  height: 3px;
+  /* The track is drawn thin by the browser; the element is the pointer target, so it is 24 px
+     tall: WCAG 2.2 AA target size (SC 2.5.8), BUG-41. */
+  height: 24px;
+  margin: 0;
   accent-color: var(--mf-accent);
   cursor: pointer;
 }

@@ -15,7 +15,8 @@
  */
 import type { Composition, DocumentKeyframe, DocumentTrack, DocumentTypedTrack, NodeGraph, ProjectDocument } from '@mf/doc';
 import { narrowDocumentTracks, sampleTrack, sampleTypedKeys } from '@mf/anim';
-import { animatableGraphParams, graphParamPath } from '@mf/graph';
+import { graphParamPath } from '@mf/graph';
+import { layerPropertySpecIn } from './layerProperties.js';
 
 export type GraphParamValue = number | readonly number[];
 
@@ -27,16 +28,21 @@ interface Located {
   readonly typed: DocumentTypedTrack | undefined;
 }
 
+/**
+ * The parameter's registry entry on its host layer (R5.5): the node inspector asks the same lookup
+ * the timeline and the key commands ask (`layerPropertySpecIn`), so they agree on what exists.
+ */
 function locate(doc: ProjectDocument, graph: NodeGraph, layerId: string, nodeId: string, param: string): Located | null {
-  const spec = animatableGraphParams(graph).find((p) => p.nodeId === nodeId && p.param === param);
-  if (!spec) return null;
-  const comp = doc.compositions.find((c) => c.layers.some((l) => l.id === layerId && (l as { graphId?: string }).graphId === graph.id));
-  if (!comp) return null;
+  const comp = doc.compositions.find((c) => c.layers.some((l) => l.id === layerId && l.graphId === graph.id));
+  const layer = comp?.layers.find((l) => l.id === layerId);
+  if (!comp || !layer) return null;
   const path = graphParamPath(nodeId, param);
+  const spec = layerPropertySpecIn(doc, layer, path);
+  if (!spec || spec.type === 'vec2') return null;
   return {
     comp,
     path,
-    valueType: spec.valueType,
+    valueType: spec.type,
     scalar: comp.tracks.find((t) => t.layerId === layerId && t.property === path),
     typed: (comp.typedTracks ?? []).find((t) => t.layerId === layerId && t.property === path && t.valueType === 'color'),
   };

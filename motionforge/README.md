@@ -110,6 +110,11 @@ order after masks and before the track matte (spec §5.4).
 **Presets** (the effect stack's *Presets* menu): Soft glow (glow), Neon (fill + glow), Duotone
 (tint), Sunset ramp (gradient ramp), Soft shadow (drop shadow).
 
+**Per-effect presets** (buttons in an expanded effect's body): three looks for every effect, for
+example Blur Subtle / Soft focus / Defocus, Glow Soft / Tight / Bloom, Tint Greyscale / Duotone /
+Sepia. A preset sets the parameters it names and resets the rest to their defaults, keeps the
+effect's mix, position and enabled state, and is one undoable edit.
+
 **Track mattes** (spec §3.2): alpha, alpha inverted, luma, luma inverted. The matte layer is chosen
 from the layer row's menu or badge. Parity max Δ is 0 for alpha and luma, and 1 for the inverted
 modes and for a blurred luma matte.

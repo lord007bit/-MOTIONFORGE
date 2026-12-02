@@ -13,7 +13,8 @@
  * before the property was animated, with nothing to remember.
  */
 import type { Composition, DocumentTypedKeyframe, DocumentTypedTrack, Layer, ProjectDocument } from '@mf/doc';
-import { propertySpec, sameValue, sampleTypedKeys, type PropertyValue } from '@mf/anim';
+import { sameValue, sampleTypedKeys, type PropertySpec, type PropertyValue } from '@mf/anim';
+import { layerPropertySpecIn } from './layerProperties.js';
 
 type Typed = 'color' | 'vec2';
 
@@ -22,17 +23,21 @@ interface Located {
   readonly layer: Layer;
   readonly valueType: Typed;
   readonly track: DocumentTypedTrack | undefined;
+  readonly spec: PropertySpec;
 }
 
-/** The composition and layer, and the property's type, when `path` is a typed registry property of the layer. */
+/**
+ * The composition and layer, and the property's type, when `path` is a typed registry property of
+ * the layer — including its graph's colour parameters (R5.5; BUG-40: these were refused).
+ */
 function locate(doc: ProjectDocument, layerId: string, path: string): Located | null {
   for (const comp of doc.compositions) {
     const layer = comp.layers.find((l) => l.id === layerId);
     if (!layer) continue;
-    const spec = propertySpec(layer, path);
+    const spec = layerPropertySpecIn(doc, layer, path);
     if (!spec || spec.type === 'scalar') return null;
     const track = comp.typedTracks?.find((t) => t.layerId === layerId && t.property === path);
-    return { comp, layer, valueType: spec.type, track };
+    return { comp, layer, valueType: spec.type, track, spec };
   }
   return null;
 }
@@ -109,8 +114,7 @@ export const typedTrackCommands = {
         ? { ...existing, value }
         : { frame, value, interpolation: before?.interpolation ?? 'linear', ...(before?.ease ? { ease: before.ease } : {}) });
     }
-    const spec = propertySpec(at.layer, path)!;
-    const layer = spec.write(at.layer, value);
+    const layer = at.spec.write(at.layer, value);
     if (layer === at.layer) return doc;
     return {
       ...doc,
@@ -146,8 +150,9 @@ export const typedTrackCommands = {
   },
 };
 
-function currentTypedValue(at: Located, path: string, frame: number, inputSpace: 'srgb' | 'linear' | 'rec709'): readonly number[] | null {
-  if (at.track) return sampleTypedKeys(at.track.keys, frame, at.valueType, inputSpace);
-  const v = propertySpec(at.layer, path)?.read(at.layer);
+function currentTypedValue(at: Located, _path: string, frame: number, inputSpace: 'srgb' | 'linear' | 'rec709'): readonly number[] | null {
+  // A graph colour's keys are linear whatever the project's input space (ADR-0018).
+  if (at.track) return sampleTypedKeys(at.track.keys, frame, at.valueType, at.spec.colorSpace ?? inputSpace);
+  const v = at.spec.read(at.layer);
   return Array.isArray(v) ? v : null;
 }

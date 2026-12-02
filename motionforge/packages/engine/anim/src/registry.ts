@@ -29,11 +29,14 @@
  * space**, exactly as the document stores colours; interpolation decodes to linear light first
  * (`sampleTypedKeys`), so animated colour blends the way the renderer composites.
  *
- * ## Out of scope here (stated, not forgotten)
+ * ## Graph parameters (R5.5)
  *
- * 3D object/light/camera paths are keyed in the 3D panel and get timeline authoring in R6
- * (plan S-22); graph parameters in R5 (GAP-05, graph part). Both still animate through
- * `isAnimatableProperty`/`sampleTrack`; they are simply not listed by `propertiesOf` yet.
+ * A layer that hosts a node graph also animates that graph's number and colour parameters, at
+ * `graph.<nodeId>.<param>` (ADR-0018). Their description lives with the node types in `@mf/graph`,
+ * and the graph itself lives in the document, not on the layer, so `propertiesOf(layer)` cannot list
+ * them. The app's `layerPropertiesIn(doc, layer)` appends them as ordinary `PropertySpec`s, and
+ * every command that asks "what is this path?" asks it. A graph colour's values are linear RGBA,
+ * the graph's working space; `colorSpace: 'linear'` says so.
  */
 import { MAX_SOLID_SIZE, TEXT_LIMITS, type EffectType, type Layer, type Mask, type Rgba, type ShapeGeometry } from '@mf/doc';
 
@@ -65,6 +68,11 @@ export interface PropertySpec {
    * Absent: `min..max` is the whole story.
    */
   readonly boundsOn?: (layer: Layer) => { readonly min: number; readonly max: number };
+  /**
+   * The space a `color` property's values are in. Absent: the project's input space, as the
+   * document stores layer colours. `'linear'`: linear RGBA (graph parameters, R5.5).
+   */
+  readonly colorSpace?: 'linear';
 }
 
 /* ------------------------------------------------------------------------------------------- */

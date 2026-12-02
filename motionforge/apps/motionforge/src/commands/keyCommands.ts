@@ -15,6 +15,7 @@ import type { Composition, DocumentKeyframe, DocumentTypedKeyframe, ProjectDocum
 import { easingPreset, presetHandles, propertiesOf, propertySpec } from '@mf/anim';
 import { animCommands, keyCollisionMessage } from './animCommands.js';
 import { typedTrackCommands } from './typedTrackCommands.js';
+import { layerPropertySpecIn } from './layerProperties.js';
 import { compositionById, type LabelledEdit } from './layerCommands.js';
 
 export interface KeyRef {
@@ -255,7 +256,8 @@ export const keyCommands = {
     for (const e of clip.entries) {
       const layerId = retarget ? targetLayerId : e.layerId;
       const layer = comp.layers.find((l) => l.id === layerId);
-      const spec = layer ? propertySpec(layer, e.property) : null;
+      // Through the document, so a graph parameter's keys paste too (BUG-40).
+      const spec = layer ? layerPropertySpecIn(doc, layer, e.property) : null;
       if (!layer || layer.locked || !spec) continue;
       const frame = atFrame + frameOfEntry(e) - clip.base;
       if (e.scalar && spec.type === 'scalar') {
