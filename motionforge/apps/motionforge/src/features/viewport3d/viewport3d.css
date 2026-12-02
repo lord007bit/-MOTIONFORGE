@@ -312,3 +312,129 @@
     border-top: 1px solid var(--mf-border, #2a2e37);
   }
 }
+
+/*
+ * Direct-manipulation overlay (R6.1, R6.2): selection outlines, light and camera glyphs, and the
+ * gizmo, drawn in SVG over the rendered picture. It takes no pointer events: the canvas hit-tests
+ * handles and glyphs itself, through the same camera the picture is rendered with, so the overlay
+ * can never intercept a click the picking would have handled differently.
+ *
+ * Every stroke has a dark halo (`paint-order: stroke`) so it reads over a white or a black scene.
+ */
+.vp3d__overlay3d {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.vp3d__outline line {
+  stroke: var(--mf-accent, #5b8def);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+
+.vp3d__glyph circle,
+.vp3d__glyph line,
+.vp3d__glyph rect,
+.vp3d__glyph path {
+  fill: rgba(20, 22, 28, 0.55);
+  stroke: #f2f2f2;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+
+.vp3d__glyph--light circle {
+  fill: #ffd76a;
+}
+
+.vp3d__glyph.is-selected circle,
+.vp3d__glyph.is-selected line,
+.vp3d__glyph.is-selected rect,
+.vp3d__glyph.is-selected path {
+  stroke: var(--mf-accent, #5b8def);
+  stroke-width: 2.5;
+}
+
+.vp3d__handle line,
+.vp3d__handle path,
+.vp3d__handle rect,
+polyline.vp3d__handle,
+rect.vp3d__handle {
+  stroke-width: 3;
+  fill: none;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+
+.vp3d__handle path,
+.vp3d__handle rect {
+  stroke-width: 1;
+}
+
+/* The same hues as the axis labels beside the nudge buttons, so X is red wherever it appears. */
+.vp3d__handle--x line, polyline.vp3d__handle--x { stroke: #e06c75; }
+.vp3d__handle--y line, polyline.vp3d__handle--y { stroke: #98c379; }
+.vp3d__handle--z line, polyline.vp3d__handle--z { stroke: #61afef; }
+.vp3d__handle--x path, .vp3d__handle--x rect { fill: #e06c75; stroke: #e06c75; }
+.vp3d__handle--y path, .vp3d__handle--y rect { fill: #98c379; stroke: #98c379; }
+.vp3d__handle--z path, .vp3d__handle--z rect { fill: #61afef; stroke: #61afef; }
+rect.vp3d__handle--all { fill: #f2f2f2; stroke: #15171c; stroke-width: 1; }
+
+.vp3d__handle.is-hot line,
+polyline.vp3d__handle.is-hot {
+  stroke: #ffd76a;
+  stroke-width: 4;
+}
+
+.vp3d__row {
+  display: flex;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.vp3d__row .vp3d__item {
+  flex: 1;
+  min-width: 0;
+}
+
+.vp3d__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Texture slots (R6.3): a swatch of the assigned image beside its picker. */
+.vp3d__textures {
+  margin: 4px 0;
+  padding: 6px;
+  border: 1px solid var(--mf-border, #2a2e37);
+  border-radius: 4px;
+}
+
+.vp3d__textures legend {
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+.vp3d__textureRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+.vp3d__textureRow select {
+  flex: 1;
+  min-width: 0;
+  min-height: 24px;
+}
+
+.vp3d__thumb {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--mf-border, #2a2e37);
+  border-radius: 3px;
+  background:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.08) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
+  background-size: cover;
+}

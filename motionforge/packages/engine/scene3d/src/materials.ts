@@ -50,9 +50,9 @@ export function buildMaterial(desc: Scene3DMaterialIr, textures: TextureCache): 
     depthWrite: desc.depthWrite,
   });
 
-  if (desc.baseColorTexture) material.map = textures.get(desc.baseColorTexture);
-  if (desc.normalTexture) material.normalMap = textures.get(desc.normalTexture);
-  if (desc.roughnessTexture) material.roughnessMap = textures.get(desc.roughnessTexture);
+  if (desc.baseColorTexture) material.map = textures.lookup(desc.baseColorTexture.assetId, true) ?? textures.get(desc.baseColorTexture);
+  if (desc.normalTexture) material.normalMap = textures.lookup(desc.normalTexture.assetId, false) ?? textures.get(desc.normalTexture);
+  if (desc.roughnessTexture) material.roughnessMap = textures.lookup(desc.roughnessTexture.assetId, false) ?? textures.get(desc.roughnessTexture);
 
   /**
    * A map on a standard material multiplies the base colour, so an untextured grey multiplied by
@@ -110,6 +110,15 @@ export class TextureCache {
     created.needsUpdate = true;
     this.textures.set(key, created);
     return created;
+  }
+
+  /**
+   * An already-uploaded texture, without uploading. The material cache builds materials from a
+   * key, which names textures but cannot carry their pixels; the graph uploads an object's
+   * textures with `get` before it asks the material cache, and the factory finds them here.
+   */
+  lookup(assetId: string, srgb: boolean): Texture | undefined {
+    return this.textures.get(`${assetId}:${srgb ? 'srgb' : 'linear'}`);
   }
 
   dispose(): void {

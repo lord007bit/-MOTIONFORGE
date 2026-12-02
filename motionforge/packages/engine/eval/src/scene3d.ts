@@ -245,7 +245,9 @@ function buildMaterial(
       'object',
       objectId,
       'material.opacity',
-      1,
+      // The authored opacity is the base colour's alpha (BUG-42: it used to be a constant 1, so
+      // the viewport's opacity field changed the document and nothing on screen).
+      material.baseColor[3],
       options.frame,
     ),
     baseColorTexture: texture(material.baseColorTextureId, true),

@@ -35,6 +35,8 @@ import {
   DEFAULT_GEOMETRY,
   DEFAULT_CAMERA,
   DEFAULT_LIGHT,
+  type Scene3DTargetKind,
+  type SceneObjectTransform,
 } from '@mf/doc';
 
 /** Apply `fn` to the layer with `layerId`, wherever it lives. */
@@ -376,4 +378,64 @@ function defaultNameFor(primitive: PrimitiveKind): string {
     capsule: 'Capsule',
   };
   return names[primitive];
+}
+
+/* ------------------------------------------------------------------ *
+ * Targets: objects, lights and cameras, addressed alike (R6.1–R6.4)
+ * ------------------------------------------------------------------ */
+
+/** A selectable thing in a 3D scene. Objects, lights and cameras share an id space. */
+export interface Scene3DTargetRef {
+  readonly kind: Scene3DTargetKind;
+  readonly id: string;
+}
+
+/** The target with `id`, whichever list it is in. */
+export function targetById(scene: Scene3D, id: string): (Scene3DTargetRef & { readonly name: string; readonly transform: SceneObjectTransform }) | null {
+  const object = scene.objects.find((o) => o.id === id);
+  if (object) return { kind: 'object', id, name: object.name, transform: object.transform };
+  const light = scene.lights.find((l) => l.id === id);
+  if (light) return { kind: 'light', id, name: light.name, transform: light.transform };
+  const camera = scene.cameras.find((c) => c.id === id);
+  if (camera) return { kind: 'camera', id, name: camera.name, transform: camera.transform };
+  return null;
+}
+
+/** Set any target's local transform: the gizmo's and the nudge buttons' one write. */
+export function setTargetTransform(doc: ProjectDocument, layerId: string, target: Scene3DTargetRef, transform: SceneObjectTransform): ProjectDocument {
+  if (target.kind === 'object') return setObjectTransform(doc, layerId, target.id, transform);
+  if (target.kind === 'light') return updateSceneLight(doc, layerId, target.id, { transform });
+  return updateSceneCamera(doc, layerId, target.id, { transform });
+}
+
+/** The material slots an image can be assigned to (R6.3). */
+export type TextureSlot = 'baseColorTextureId' | 'normalTextureId' | 'roughnessTextureId';
+export const TEXTURE_SLOTS: readonly { readonly slot: TextureSlot; readonly label: string }[] = Object.freeze([
+  { slot: 'baseColorTextureId', label: 'Base colour' },
+  { slot: 'normalTextureId', label: 'Normal' },
+  { slot: 'roughnessTextureId', label: 'Roughness' },
+]);
+
+/**
+ * Assign an image asset to one of an object's material texture slots, or clear it (`null`).
+ *
+ * Refused — returns `{ refused }` and no document — when the asset does not exist or is not a still
+ * image: a video or an audio clip in a texture slot would render nothing, silently.
+ */
+export function assignTexture(
+  doc: ProjectDocument,
+  layerId: string,
+  objectId: string,
+  slot: TextureSlot,
+  assetId: string | null,
+): { readonly doc: ProjectDocument } | { readonly refused: string } {
+  if (assetId !== null) {
+    const asset = (doc.assets ?? []).find((a) => a.id === assetId);
+    if (!asset) return { refused: 'That image is not in this project.' };
+    if (asset.kind !== 'image') return { refused: `“${asset.name}” is not a still image; only images can be textures.` };
+  }
+  const layer = doc.compositions.flatMap((c) => c.layers).find((l) => l.id === layerId);
+  const object = layer?.scene?.objects.find((o) => o.id === objectId);
+  if (!object) return { refused: 'That object is not in this scene.' };
+  return { doc: updateSceneObject(doc, layerId, objectId, { material: { ...object.material, [slot]: assetId } }) };
 }

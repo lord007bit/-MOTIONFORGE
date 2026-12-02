@@ -136,7 +136,21 @@ export function createSceneCache(): SceneCache {
  */
 function buildMaterialForCacheKey(key: string, textures: TextureCache): Material {
   const parts = key.split('|');
-  // parts: mat, baseColor, roughness, metalness, emissive, emissiveIntensity, opacity, side, depth, maps...
+  // parts: mat, baseColor, roughness, metalness, emissive, emissiveIntensity, opacity, side, depth,
+  // base-colour map (`<asset>:s|l`), normal map, roughness map ('-' for none).
+  /**
+   * The maps the key names (BUG-44: they were dropped here, so no texture ever rendered).
+   * `buildOrUpdate` has uploaded them before asking for this material, so they are looked up, not
+   * rebuilt: the key carries no pixels. A stand-in IR names the asset; `buildMaterial` resolves it
+   * through `TextureCache.lookup`.
+   */
+  const map = (part: string | undefined, srgbDefault: boolean) => {
+    if (!part || part === '-') return null;
+    const colon = srgbDefault ? part.lastIndexOf(':') : -1;
+    const assetId = colon > 0 ? part.slice(0, colon) : part;
+    const srgb = colon > 0 ? part.slice(colon + 1) === 's' : srgbDefault;
+    return textures.lookup(assetId, srgb) ? { assetId, width: 0, height: 0, pixels: new Uint8Array(0), srgb } : null;
+  };
   const colour = (s: string | undefined): [number, number, number] => {
     const v = (s ?? '0,0,0').split(',').map(Number);
     return [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0];
@@ -151,9 +165,9 @@ function buildMaterialForCacheKey(key: string, textures: TextureCache): Material
       emissive: [er, eg, eb, 1],
       emissiveIntensity: Number(parts[5] ?? 0),
       opacity: Number(parts[6] ?? 1),
-      baseColorTexture: null,
-      normalTexture: null,
-      roughnessTexture: null,
+      baseColorTexture: map(parts[9], true),
+      normalTexture: map(parts[10], false),
+      roughnessTexture: map(parts[11], false),
       doubleSided: parts[7] === 'ds',
       depthWrite: parts[8] === 'dw',
     },
@@ -255,6 +269,12 @@ export function buildOrUpdate(ir: Scene3DNode, cache: SceneCache, previous: Rend
       record.geometryKey = gKey;
     }
     if (record.materialKey !== mKey) {
+      // Upload this object's maps first: the material factory builds from the key and finds the
+      // textures by asset id (BUG-44).
+      const m = objectIr.material;
+      if (m.baseColorTexture) cache.textures.get(m.baseColorTexture);
+      if (m.normalTexture) cache.textures.get(m.normalTexture);
+      if (m.roughnessTexture) cache.textures.get(m.roughnessTexture);
       const material = cache.material.retain(mKey);
       (record.object as Mesh).material = material;
       if (record.materialKey !== '') cache.material.release(record.materialKey);

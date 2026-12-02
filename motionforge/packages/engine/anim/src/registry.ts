@@ -37,8 +37,32 @@
  * them. The app's `layerPropertiesIn(doc, layer)` appends them as ordinary `PropertySpec`s, and
  * every command that asks "what is this path?" asks it. A graph colour's values are linear RGBA,
  * the graph's working space; `colorSpace: 'linear'` says so.
+ *
+ * ## 3D scene properties (R6.4, S-22)
+ *
+ * A 3D layer lists, after its 2D transform, every animatable property of its scene: for each
+ * object its position, rotation, scale and material opacity; for each light its position,
+ * rotation and intensity; for each camera its position, rotation and field of view (perspective)
+ * or height (orthographic). Paths are `object|light|camera.<id>.<property>` (`scene3dTrackPath`);
+ * each target is its own group, named after it. The evaluator's 3D resolver samples these tracks
+ * itself (`eval/scene3d.ts`), so `animateLayer` skips them rather than rewriting the scene every
+ * frame.
  */
-import { MAX_SOLID_SIZE, TEXT_LIMITS, type EffectType, type Layer, type Mask, type Rgba, type ShapeGeometry } from '@mf/doc';
+import {
+  MAX_SOLID_SIZE,
+  TEXT_LIMITS,
+  isScene3DPath,
+  scene3dTrackPath,
+  type EffectType,
+  type Layer,
+  type Mask,
+  type Rgba,
+  type Scene3D,
+  type Scene3DProperty,
+  type Scene3DTargetKind,
+  type SceneObjectTransform,
+  type ShapeGeometry,
+} from '@mf/doc';
 
 export type PropertyType = 'scalar' | 'color' | 'vec2';
 export type PropertyValue = number | readonly number[];
@@ -683,6 +707,149 @@ function effectProps(effect: NonNullable<Layer['effects']>[number]): PropertySpe
 }
 
 /* ------------------------------------------------------------------------------------------- */
+/* 3D scene properties (R6.4)                                                                   */
+/* ------------------------------------------------------------------------------------------- */
+
+type Scene3DTarget = { readonly id: string; readonly transform: SceneObjectTransform };
+const AXES = ['x', 'y', 'z'] as const;
+const TRIPLE_FIELD = { position: 'position', rotation: 'rotationDeg', scale: 'scale' } as const;
+const TRIPLE_LABEL = { position: 'Position', rotation: 'Rotation', scale: 'Scale' } as const;
+const TRIPLE_UNIT: Record<keyof typeof TRIPLE_FIELD, PropertyUnit> = { position: '', rotation: '°', scale: '×' };
+const TRIPLE_STEP = { position: 0.01, rotation: 1, scale: 0.01 } as const;
+const LIST = { object: 'objects', light: 'lights', camera: 'cameras' } as const;
+
+function sceneOf(layer: Layer): Scene3D | null {
+  return layer.kind === 'scene3d' && layer.scene ? layer.scene : null;
+}
+
+/** Replace target `id` of `kind` in the layer's scene; the same layer when nothing changes. */
+function withTarget<T extends Scene3DTarget>(layer: Layer, kind: Scene3DTargetKind, id: string, fn: (target: T) => T): Layer {
+  const scene = sceneOf(layer);
+  if (!scene) return layer;
+  const list = scene[LIST[kind]] as unknown as readonly T[];
+  const index = list.findIndex((t) => t.id === id);
+  if (index < 0) return layer;
+  const next = fn(list[index]!);
+  if (next === list[index]) return layer;
+  const updated = list.map((t, i) => (i === index ? next : t));
+  return { ...layer, scene: { ...scene, [LIST[kind]]: updated } } as Layer;
+}
+
+function targetOf(layer: Layer, kind: Scene3DTargetKind, id: string): Scene3DTarget | null {
+  const scene = sceneOf(layer);
+  return scene ? ((scene[LIST[kind]] as readonly Scene3DTarget[]).find((t) => t.id === id) ?? null) : null;
+}
+
+function scene3dSpec(
+  kind: Scene3DTargetKind,
+  id: string,
+  group: string,
+  property: Scene3DProperty,
+  label: string,
+  unit: PropertyUnit,
+  extra: { min?: number; max?: number; step?: number },
+  defaultValue: number,
+  read: (layer: Layer) => number | null,
+  write: (layer: Layer, value: number) => Layer,
+): PropertySpec {
+  return {
+    path: scene3dTrackPath(kind, id, property),
+    type: 'scalar',
+    label,
+    group,
+    groupId: `${kind}.${id}`,
+    unit,
+    ...extra,
+    defaultValue,
+    read,
+    write: (layer, value) => {
+      const n = asNum(value);
+      return n === null || read(layer) === n ? layer : write(layer, n);
+    },
+  };
+}
+
+function tripleSpecs(kind: Scene3DTargetKind, target: Scene3DTarget, group: string, triples: readonly (keyof typeof TRIPLE_FIELD)[]): PropertySpec[] {
+  const out: PropertySpec[] = [];
+  for (const triple of triples) {
+    const field = TRIPLE_FIELD[triple];
+    AXES.forEach((axis, i) => {
+      out.push(scene3dSpec(
+        kind, target.id, group, `${triple}.${axis}` as Scene3DProperty, `${TRIPLE_LABEL[triple]} ${axis.toUpperCase()}`,
+        TRIPLE_UNIT[triple], { step: TRIPLE_STEP[triple] }, triple === 'scale' ? 1 : 0,
+        (layer) => {
+          const v = targetOf(layer, kind, target.id)?.transform[field][i];
+          return isNum(v) ? v : null;
+        },
+        (layer, n) => withTarget(layer, kind, target.id, (t) => {
+          const v = [...t.transform[field]] as [number, number, number];
+          v[i] = n;
+          return { ...t, transform: { ...t.transform, [field]: v } };
+        }),
+      ));
+    });
+  }
+  return out;
+}
+
+/**
+ * Every animatable property of a 3D layer's scene, grouped per object, light and camera.
+ *
+ * Material opacity is the alpha of the object's base colour (BUG-42): it is what the viewport's
+ * opacity field edits and what the evaluator renders when the property is not animated.
+ */
+export function scene3dProperties(layer: Layer): readonly PropertySpec[] {
+  const scene = sceneOf(layer);
+  if (!scene) return [];
+  const out: PropertySpec[] = [];
+  for (const object of scene.objects) {
+    type O = typeof object;
+    out.push(...tripleSpecs('object', object, object.name, ['position', 'rotation', 'scale']));
+    out.push(scene3dSpec(
+      'object', object.id, object.name, 'material.opacity', 'Opacity', '', { min: 0, max: 1, step: 0.01 }, 1,
+      (l) => {
+        const a = sceneOf(l)?.objects.find((o) => o.id === object.id)?.material.baseColor[3];
+        return isNum(a) ? a : null;
+      },
+      (l, n) => withTarget<O>(l, 'object', object.id, (o) => {
+        const c = o.material.baseColor;
+        return { ...o, material: { ...o.material, baseColor: [c[0], c[1], c[2], Math.min(1, Math.max(0, n))] } };
+      }),
+    ));
+  }
+  for (const light of scene.lights) {
+    type L = typeof light;
+    out.push(...tripleSpecs('light', light, light.name, ['position', 'rotation']));
+    out.push(scene3dSpec(
+      'light', light.id, light.name, 'light.intensity', 'Intensity', '', { min: 0, step: 0.1 }, 1,
+      (l) => {
+        const v = sceneOf(l)?.lights.find((t) => t.id === light.id)?.light.intensity;
+        return isNum(v) ? v : null;
+      },
+      (l, n) => withTarget<L>(l, 'light', light.id, (t) => ({ ...t, light: { ...t.light, intensity: Math.max(0, n) } })),
+    ));
+  }
+  for (const camera of scene.cameras) {
+    type C = typeof camera;
+    out.push(...tripleSpecs('camera', camera, camera.name, ['position', 'rotation']));
+    const ortho = camera.camera.kind === 'orthographic';
+    const field = ortho ? 'orthoHeight' : 'fovDeg';
+    out.push(scene3dSpec(
+      'camera', camera.id, camera.name, ortho ? 'camera.orthoHeight' : 'camera.fov', ortho ? 'Height' : 'Field of view',
+      ortho ? '' : '°', ortho ? { min: 0.001, step: 0.1 } : { min: 1, max: 179, step: 1 }, ortho ? 5 : 45,
+      (l) => {
+        const v = sceneOf(l)?.cameras.find((t) => t.id === camera.id)?.camera[field];
+        return isNum(v) ? v : null;
+      },
+      (l, n) => withTarget<C>(l, 'camera', camera.id, (t) => ({
+        ...t, camera: { ...t.camera, [field]: ortho ? Math.max(0.001, n) : Math.min(179, Math.max(1, n)) },
+      })),
+    ));
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------------------------------- */
 /* Queries                                                                                       */
 /* ------------------------------------------------------------------------------------------- */
 
@@ -690,7 +857,7 @@ function effectProps(effect: NonNullable<Layer['effects']>[number]): PropertySpe
  * Every animatable property of `layer`, grouped and ordered as the UI lists them: Transform, the
  * layer's content (Solid, Shape or Text), then each mask, then each effect.
  *
- * 3D layers list only their 2D transform here; their scene is keyed in the 3D panel (R6).
+ * 3D layers list their 2D transform (no anchor), then their scene's properties (R6.4).
  */
 export function propertiesOf(layer: Layer): readonly PropertySpec[] {
   const out: PropertySpec[] = [...TRANSFORM_PROPERTY_SPECS];
@@ -703,6 +870,7 @@ export function propertiesOf(layer: Layer): readonly PropertySpec[] {
   if (layer.kind === 'text' && layer.text) out.push(TEXT_COLOR, TEXT_SIZE);
   (layer.masks ?? []).forEach((mask, i) => { out.push(...maskProps(mask, i)); });
   for (const effect of layer.effects ?? []) out.push(...effectProps(effect));
+  if (layer.kind === 'scene3d') out.push(...scene3dProperties(layer));
   return out;
 }
 
@@ -730,6 +898,9 @@ export function animateLayer(layer: Layer, sample: (path: string, type: Property
   let out = layer;
   for (const spec of propertiesOf(layer)) {
     if (spec.groupId === 'transform' && spec.path !== 'anchor') continue;
+    // The 3D resolver samples scene tracks itself; writing them back here would copy the scene
+    // every frame for the same result.
+    if (isScene3DPath(spec.path)) continue;
     const v = sample(spec.path, spec.type);
     if (v === null) continue;
     out = spec.write(out, v);

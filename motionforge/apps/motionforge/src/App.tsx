@@ -4,6 +4,7 @@ import { DepthPlacementPanel } from './features/workspace/DepthPlacementPanel.js
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_AUDIO_ANALYSIS, type NodeGraph, type ProjectDocument } from '@mf/doc';
 import * as layerCommands from './commands/layerCommands.js';
+import type { Scene3DTargetRef } from './commands/scene3dCommands.js';
 import { keyAnimatedChanges, layerAtFrame, propertyCommands, propertyGroups, propertyIsAnimated, propertyValueAt } from './commands/propertyCommands.js';
 import { PropertyTree } from './features/workspace/PropertyTree.js';
 import { LayerTimingFields } from './features/workspace/LayerTimingFields.js';
@@ -244,7 +245,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
    * layer would show a scene that does not exist.
    */
   const [threeViewOpen, setThreeViewOpen] = useState(false);
-  const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null);
+  /** What is selected inside the open 3D scene: objects, lights and cameras (R6.1). */
+  const [selection3d, setSelection3d] = useState<readonly Scene3DTargetRef[]>([]);
 
   /**
    * Publish the canonical document for end-to-end tests.
@@ -1432,7 +1434,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
             viewportOpen={threeViewOpen}
             onToggleViewport={() => { setThreeViewOpen((open) => !open); }}
             onCommand={(label, fn) => {
-              if (document) history.run(label, fn(document));
+              if (document) history.run(label, keyAnimatedChanges(document, fn(document), playheadFrame));
             }}
             chrome="bare"
           />
@@ -1803,10 +1805,14 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
               <Viewport3D
                 document={document}
                 layer={selectedLayer}
-                run={(label, next) => history.run(label, next)}
+                // An edit to an animated 3D property keys it at the playhead, as in every other
+                // panel (R4.2); the viewport shows the scene at the playhead (R6.4).
+                run={(label, next) => { if (document) history.run(label, keyAnimatedChanges(document, next, playheadFrame)); }}
+                frame={playheadFrame}
                 ids={ids}
-                selectedObjectId={selectedObjectId}
-                onSelectObject={setSelectedObjectId}
+                selection={selection3d}
+                imagePixels={images.pixels}
+                onSelect={setSelection3d}
                 onStatus={(message, tone) => store.notify(tone === 'error' ? 'error' : 'info', message)}
                 /**
                  * Stand the panel's GPU device down while a job runs.
