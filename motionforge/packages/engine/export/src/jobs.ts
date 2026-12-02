@@ -23,7 +23,7 @@
 
 export type ExportKind = 'still' | 'sequence' | 'video';
 
-export type ExportFormat = 'png' | 'jpeg' | 'webm';
+export type ExportFormat = 'png' | 'jpeg' | 'webm' | 'mp4';
 
 export type JobState =
   /** Accepted into the queue, not started. */
@@ -74,16 +74,21 @@ export interface ExportSettings {
   readonly startFrame: number;
   /** Sequence/video: how many frames. Ignored for stills. */
   readonly frameCount: number;
-  /** Video only. */
-  readonly videoCodec?: 'vp8' | 'vp9' | 'av1';
+  /** Video only. Which codecs a container takes is `CONTAINER_CODECS` (R7.1). */
+  readonly videoCodec?: 'vp8' | 'vp9' | 'av1' | 'h264';
   /** Video only. `null` means video-only — a deliberate choice, not a missing track. */
-  readonly audioCodec?: 'opus' | null;
+  readonly audioCodec?: 'opus' | 'aac' | null;
   readonly videoBitrate?: number;
   readonly audioBitrate?: number;
   /** JPEG quality, 0..1. */
   readonly quality?: number;
   /** Tiled rendering: tile edge in pixels. `null`/absent means a single frame. */
   readonly tileSize?: number | null;
+  /**
+   * Sequence only (R7.4): one ZIP archive, or one file per frame. Absent means `'files'`, which is
+   * what every job persisted before R7 did.
+   */
+  readonly packaging?: 'files' | 'zip';
 }
 
 /** Units of work completed. The only thing progress is allowed to be computed from. */
@@ -135,7 +140,8 @@ export function totalUnitsFor(settings: ExportSettings): number {
     case 'still':
       return 2; // render, encode
     case 'sequence':
-      return Math.max(1, settings.frameCount) * 2; // render + encode, per frame
+      // render + encode per frame; a ZIP adds one unit for its directory and read-back check.
+      return Math.max(1, settings.frameCount) * 2 + (settings.packaging === 'zip' ? 1 : 0);
     case 'video':
       // render + encode per frame, plus one finalise unit for flushing the encoder and muxer.
       return Math.max(1, settings.frameCount) * 2 + 1;

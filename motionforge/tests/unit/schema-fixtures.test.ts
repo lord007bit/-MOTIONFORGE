@@ -25,12 +25,19 @@
  * renderer has no 3D path — so its goldens are the 2D frames; what matters for v8→v9 is that every
  * 3D field survives migration unchanged, which the lossless test checks.
  *
+ * `v9-project.json` (R7.7) is the v8 project saved by the v9 app with what v9 added (AgX tone
+ * mapping at +0.5 EV on the 3D layer) plus project-level audio: one asset placed three times (at
+ * frames 0 and 15, and a muted copy at 30), in the v9 shape — clips with no composition. The v10
+ * migration assigns them to the first composition; `the v9 → v10 migration` below checks that is the
+ * only change.
+ *
  * The visual-preservation reference is `golden/manifest.json`: SHA-256 of the RGBA8 frames the
  * evaluator of the fixture's own era rendered — the **v4** evaluator for v1–v4 (captured before any
  * v5 change), the **v5** evaluator for v5 (captured at 23a3527, before any R4 change) and the **v6**
  * evaluator for v6 (captured at e49110a, R4 signed off, before any R5 change) and the **v7** evaluator
  * for v7 (captured at 3ee6b71, before any v8 change) and the **v8** evaluator for v8 (captured at
- * 38986f4, R6 signed off, before any v9 change). A migrated document
+ * 38986f4, R6 signed off, before any v9 change) and the **v9** evaluator for v9 (captured at 6529a9e
+ * plus the R7 export work, before any v10 change; v10 changes no evaluator code). A migrated document
  * must reproduce every one of them exactly.
  */
 import { createHash } from 'node:crypto';
@@ -88,7 +95,7 @@ const golden = JSON.parse(readFileSync('tests/fixtures/schema/golden/manifest.js
 };
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
-describe(`schema fixtures for every prior version (v1–v8 → v${String(CURRENT_SCHEMA_VERSION)})`, () => {
+describe(`schema fixtures for every prior version (v1–v9 → v${String(CURRENT_SCHEMA_VERSION)})`, () => {
   it('has a fixture and golden frames for every version before the current one', () => {
     for (let v = 1; v < CURRENT_SCHEMA_VERSION; v += 1) {
       expect(() => fixture(v), `v${String(v)} fixture`).not.toThrow();
@@ -96,7 +103,7 @@ describe(`schema fixtures for every prior version (v1–v8 → v${String(CURRENT
     }
   });
 
-  for (const v of [1, 2, 3, 4, 5, 6, 7, 8]) {
+  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
     it(`v${String(v)} opens, migrates to v${String(CURRENT_SCHEMA_VERSION)} and validates`, () => {
       const r = deserializeProject(fixture(v));
       expect(r.ok).toBe(true);
@@ -138,6 +145,15 @@ describe(`schema fixtures for every prior version (v1–v8 → v${String(CURRENT
       expect({ ...migrated, schemaVersion: v }).toEqual(raw);
     });
   }
+
+  it('the v9 fixture exercises what v10 must preserve (tone mapping, and audio clips with no composition)', () => {
+    const raw = JSON.parse(fixture(9)) as { audio: { clips: Record<string, unknown>[] } };
+    expect(raw.audio.clips.map((c) => 'compositionId' in c)).toEqual([false, false, false]);
+    const doc = open(9);
+    const scene = doc.compositions.flatMap((c) => c.layers).find((l) => l.scene)!.scene!;
+    expect(scene.toneMapping).toEqual({ operator: 'agx', exposure: 0.5 });
+    expect(doc.audio!.clips.map((c) => [c.id, c.startFrame, c.muted])).toEqual([['clip-tone-v9', 0, false], ['clip-tone-v9-2', 15, false], ['clip-tone-v9-3', 30, true]]);
+  });
 
   it('the v8 fixture exercises what v9 must preserve (a model asset and object, an environment asset and its settings)', () => {
     const doc = open(8);
@@ -195,6 +211,41 @@ describe(`schema fixtures for every prior version (v1–v8 → v${String(CURRENT
     expect(render(open(2), 15).equals(reference)).toBe(true);
     // And the solid really moved, so the comparison is not of two static frames.
     expect(reference.equals(v3Reference(0))).toBe(false);
+  });
+});
+
+describe('the v9 → v10 migration (R7.7: every audio clip gets a composition)', () => {
+  it('assigns each clip to the first composition, and changes nothing else', () => {
+    const raw = JSON.parse(fixture(9)) as Record<string, unknown> & { audio: { clips: Record<string, unknown>[] }; compositions: { id: string }[] };
+    const migrated = JSON.parse(serializeProject(open(9))) as Record<string, unknown> & { audio: { clips: Record<string, unknown>[] } };
+    expect(migrated.audio.clips.map((c) => c['compositionId'])).toEqual(['comp-main', 'comp-main', 'comp-main']);
+    expect(raw.compositions[0]!.id).toBe('comp-main');
+    const expected = { ...raw, schemaVersion: CURRENT_SCHEMA_VERSION, audio: { ...raw.audio, clips: raw.audio.clips.map((c) => ({ ...c, compositionId: 'comp-main' })) } };
+    expect(migrated).toEqual(expected);
+  });
+
+  it('keeps a composition already present, and leaves a project with no audio alone', async () => {
+    const { migrateToCurrent } = await import('@mf/doc');
+    const raw = JSON.parse(fixture(9)) as Record<string, unknown> & { audio: { clips: Record<string, unknown>[] } };
+    raw.audio.clips[1]!['compositionId'] = 'comp-pre';
+    const r = migrateToCurrent(raw);
+    if (!r.ok) throw new Error(r.error.message);
+    expect((r.document['audio'] as { clips: { compositionId: string }[] }).clips.map((c) => c.compositionId)).toEqual(['comp-main', 'comp-pre', 'comp-main']);
+    const silent = JSON.parse(fixture(8)) as Record<string, unknown>;
+    const r8 = migrateToCurrent({ ...silent, schemaVersion: 9 });
+    if (!r8.ok) throw new Error(r8.error.message);
+    expect('audio' in r8.document).toBe(false);
+  });
+
+  it('a v10 clip that names no composition, or one that does not exist, does not validate', () => {
+    const doc = open(9);
+    const without = { ...doc, audio: { ...doc.audio!, clips: doc.audio!.clips.map(({ compositionId: _c, ...rest }) => rest) } };
+    const r1 = deserializeProject(JSON.stringify(without));
+    expect(r1.ok).toBe(false);
+    expect(r1.ok ? '' : JSON.stringify(r1.error)).toContain('required composition id (schema v10)');
+    const dangling = { ...doc, audio: { ...doc.audio!, clips: doc.audio!.clips.map((c) => ({ ...c, compositionId: 'comp-gone' })) } };
+    const r2 = deserializeProject(JSON.stringify(dangling));
+    expect(r2.ok ? '' : JSON.stringify(r2.error)).toContain('no composition with id “comp-gone” in this project');
   });
 });
 

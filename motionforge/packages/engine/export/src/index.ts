@@ -15,6 +15,9 @@
  *   encoders.ts      WebCodecs adapters             (no project knowledge)
  *   ebml / webm      container writer                (no project knowledge)
  *   webm-read        container reader                (no project knowledge)
+ *   mp4 / mp4-read   ISO-BMFF writer and reader      (no project knowledge, R7.3)
+ *   zip              STORE ZIP writer and reader     (no project knowledge, R7.4)
+ *   codec-config     codec strings, config records   (no project knowledge, R7.3)
  *   still.ts         PNG/JPEG + verification
  *   video.ts         render→encode→mux, bounded
  *   verify.ts        the checks that decide "success"
@@ -41,6 +44,10 @@ export * from './encoders.js';
 export * from './colour-convert.js';
 export * from './webm.js';
 export * from './webm-read.js';
+export * from './codec-config.js';
+export * from './mp4.js';
+export * from './mp4-read.js';
+export * from './zip.js';
 export * from './verify.js';
 export * from './still.js';
 export * from './video.js';

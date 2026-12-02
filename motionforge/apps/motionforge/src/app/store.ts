@@ -511,18 +511,12 @@ export function useAppStore(boot: BootContext): AppStore {
       return;
     }
     /**
-     * The first composition on purpose, not the active one (R3.5 review). Audio clips and bindings
-     * are project-level and placed in frames of the project's first composition; re-timing them to
-     * whichever composition is open would move every binding when the user switches tabs.
-     * Per-composition audio is outside R3 (see R3_RESULTS, limitations).
+     * Each clip is analysed on the timeline of **its own** composition (schema v10, R7.7): its
+     * `startFrame` is in that composition's frames, so the grid is too. Before v10 every clip was
+     * read in the first composition's frames, and the migration assigns old clips to exactly that
+     * composition, so their grids are unchanged.
      */
-    const composition = document.compositions[0];
-    if (!composition) {
-      setAudioGrids(new Map());
-      return;
-    }
-    const fps = composition.settings.fpsNumerator / composition.settings.fpsDenominator;
-    const frameCount = composition.settings.durationFrames;
+    const byComposition = new Map(document.compositions.map((c) => [c.id as string, c]));
 
     const grids = new Map<string, FeatureGrid>();
     const missing: string[] = [];
@@ -541,6 +535,10 @@ export function useAppStore(boot: BootContext): AppStore {
      */
     const seen = new Set<string>();
     for (const clip of document.audio.clips) {
+      const composition = byComposition.get(clip.compositionId) ?? document.compositions[0];
+      if (!composition) continue;
+      const fps = composition.settings.fpsNumerator / composition.settings.fpsDenominator;
+      const frameCount = composition.settings.durationFrames;
       const clipKey = gridKeyFor(clip.assetId, clip.analysis);
       if (seen.has(clipKey)) continue;
       seen.add(clipKey);

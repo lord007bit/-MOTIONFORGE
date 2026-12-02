@@ -72,6 +72,12 @@ export interface PlaybackClip {
    * zero gain: "muted" and "gain 0" would otherwise be two different things in the file.
    */
   readonly muted?: boolean;
+  /**
+   * The frames the clip may sound in, `[fromFrame, toFrame)` — set for a clip heard through a
+   * precomp (R7.7), which is cut to the placement. Absent: no limit.
+   */
+  readonly fromFrame?: number;
+  readonly toFrame?: number;
 }
 
 export interface PlaybackRequest {
@@ -146,6 +152,8 @@ export function clipLocalSeconds(
 ): number | null {
   const lengthSeconds = source.channels[0] ? source.channels[0].length / source.sampleRate : 0;
   if (lengthSeconds <= 0 || fps <= 0) return null;
+  if (clip.fromFrame !== undefined && frame < clip.fromFrame) return null;
+  if (clip.toFrame !== undefined && frame >= clip.toFrame) return null;
   const seconds = (frame - clip.startFrame) / fps;
   if (seconds < 0 || seconds >= lengthSeconds) return null;
   return seconds;
@@ -229,7 +237,7 @@ export interface AudioPlayback {
 
 /** Key a running node by asset *and* start frame, so two clips of one asset stay distinct. */
 function voiceKey(clip: PlaybackClip): string {
-  return `${clip.assetId}@${String(clip.startFrame)}`;
+  return `${clip.assetId}@${String(clip.startFrame)}/${String(clip.fromFrame ?? '')}`;
 }
 
 /**

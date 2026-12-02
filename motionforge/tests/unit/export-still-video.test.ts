@@ -220,21 +220,25 @@ describe('detectEncodingCapabilities', () => {
     }
   });
 
-  it('never offers audio in a combination whose container cannot carry it', async () => {
+  it('never offers a codec in a container that cannot carry it (R7.1: AAC and H.264 only in MP4, VP8 only in WebM)', async () => {
     const hadVideo = (globalThis as { VideoEncoder?: unknown }).VideoEncoder;
     const hadAudio = (globalThis as { AudioEncoder?: unknown }).AudioEncoder;
-    // H.264 and AAC both "supported": the exporter only writes WebM, so neither may appear.
     (globalThis as { VideoEncoder?: unknown }).VideoEncoder = { isConfigSupported: () => Promise.resolve({ supported: true }) };
     (globalThis as { AudioEncoder?: unknown }).AudioEncoder = { isConfigSupported: () => Promise.resolve({ supported: true }) };
     try {
       const caps = await detectEncodingCapabilities();
-      const h264 = caps.video.find((v) => v.codec === 'h264');
-      expect(h264?.supported).toBe(false);
-      expect(h264?.reason).toContain('container');
+      expect(caps.video.find((v) => v.codec === 'h264')?.supported).toBe(true);
       for (const combo of caps.combinations) {
-        expect(combo.container).toBe('webm');
-        if (combo.audioCodec) expect(combo.audioCodec).toBe('opus');
+        if (combo.container === 'webm') {
+          expect(['vp8', 'vp9', 'av1']).toContain(combo.videoCodec);
+          if (combo.audioCodec) expect(combo.audioCodec).toBe('opus');
+        } else {
+          expect(['h264', 'vp9', 'av1']).toContain(combo.videoCodec);
+          if (combo.audioCodec) expect(['aac', 'opus']).toContain(combo.audioCodec);
+        }
       }
+      expect(caps.combinations.some((c) => c.container === 'mp4' && c.videoCodec === 'vp8')).toBe(false);
+      expect(caps.combinations.some((c) => c.container === 'webm' && c.audioCodec === 'aac')).toBe(false);
     } finally {
       if (hadVideo) (globalThis as { VideoEncoder?: unknown }).VideoEncoder = hadVideo;
       else delete (globalThis as { VideoEncoder?: unknown }).VideoEncoder;

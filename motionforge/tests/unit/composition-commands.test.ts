@@ -152,13 +152,62 @@ describe('create, rename, duplicate, delete', () => {
     let doc = duplicateComposition(scene(), MAIN, ids)!.doc;
     const copy = doc.compositions[1]!;
     const copyRed = copy.layers.find((l) => l.name === 'Red')!.id as string;
-    doc = { ...doc, audio: { clips: [], bindings: [{ id: 'b1', layerId: copyRed } as never, { id: 'b2', layerId: idOf(doc, 'Red') } as never] } };
+    const feature = { audioAssetId: 'asset-a', kind: 'amplitude' };
+    doc = {
+      ...doc,
+      audio: {
+        clips: [{ id: 'clip-main', assetId: 'asset-a', compositionId: MAIN } as never],
+        bindings: [{ id: 'b1', layerId: copyRed, feature } as never, { id: 'b2', layerId: idOf(doc, 'Red'), feature } as never],
+      },
+    };
     const r = deleteComposition(doc, copy.id as string);
     if (!r || isRefusal(r)) throw new Error('expected an edit');
     expect(r.label).toBe('Delete composition “Main copy”');
     expect(r.doc.compositions.map((c) => c.name)).toEqual(['Main']);
     expect(r.doc.audio!.bindings.map((b) => b.id)).toEqual(['b2']);
     expect(r.compositionId).toBe(MAIN);
+  });
+
+  it('R7.7: deleting a composition takes its audio clips, and bindings left with no clip of their asset', () => {
+    const ids = sequentialIdSource(900);
+    let doc = duplicateComposition(scene(), MAIN, ids)!.doc;
+    const copy = doc.compositions[1]!.id as string;
+    const red = idOf(doc, 'Red');
+    doc = {
+      ...doc,
+      audio: {
+        clips: [
+          { id: 'clip-main', assetId: 'asset-a', compositionId: MAIN } as never,
+          { id: 'clip-copy', assetId: 'asset-b', compositionId: copy } as never,
+        ],
+        bindings: [
+          { id: 'reads-a', layerId: red, feature: { audioAssetId: 'asset-a', kind: 'amplitude' } } as never,
+          { id: 'reads-b', layerId: red, feature: { audioAssetId: 'asset-b', kind: 'rms' } } as never,
+        ],
+      },
+    };
+    const r = deleteComposition(doc, copy);
+    if (!r || isRefusal(r)) throw new Error('expected an edit');
+    expect(r.doc.audio!.clips.map((c) => c.id)).toEqual(['clip-main']);
+    expect(r.doc.audio!.bindings.map((b) => b.id)).toEqual(['reads-a']);
+    // Deleting the last audio leaves no empty audio block behind.
+    const onlyCopy = { ...doc, audio: { clips: [{ id: 'clip-copy', assetId: 'asset-b', compositionId: copy } as never], bindings: [] } };
+    const r2 = deleteComposition(onlyCopy, copy);
+    if (!r2 || isRefusal(r2)) throw new Error('expected an edit');
+    expect('audio' in r2.doc).toBe(false);
+  });
+
+  it('R7.7: duplicating a composition copies its audio clips into the copy, under new ids', () => {
+    const base = scene();
+    const withAudio = { ...base, audio: { clips: [{ id: 'clip-main', assetId: 'asset-a', compositionId: MAIN, startFrame: 12 } as never], bindings: [] } };
+    const r = duplicateComposition(withAudio, MAIN, sequentialIdSource(900))!;
+    const copy = r.compositionId;
+    expect(r.doc.audio!.clips.map((c) => [c.id, c.compositionId, c.startFrame])).toEqual([
+      ['clip-main', MAIN, 12],
+      ['clip-main-copy', copy, 12],
+    ]);
+    const again = duplicateComposition(r.doc, MAIN, sequentialIdSource(950))!;
+    expect(again.doc.audio!.clips.map((c) => c.id)).toEqual(['clip-main', 'clip-main-copy', 'clip-main-copy-2']);
   });
 });
 

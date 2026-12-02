@@ -24,6 +24,7 @@ import { validateGraphCollection } from './validate-graph.js';
 import { SIM_LIMITS } from './sim-schema.js';
 import { MAX_SOLID_SIZE } from './solid.js';
 import { validateProjectAudio } from './audio-schema.js';
+import { validateExportPresets } from './export-preset-schema.js';
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -792,8 +793,15 @@ export function validateProjectDocument(raw: unknown): ValidationResult {
         if (isRecord(asset) && typeof asset['id'] === 'string') assetIds.add(asset['id']);
       }
     }
-    validateProjectAudio(raw['audio'], { layerIds, assetIds }, issues);
+    const compositionIds = new Set<string>();
+    if (Array.isArray(comps)) {
+      for (const composition of comps) if (isRecord(composition) && typeof composition['id'] === 'string') compositionIds.add(composition['id']);
+    }
+    validateProjectAudio(raw['audio'], { layerIds, assetIds, compositionIds }, issues);
   }
+
+  // --- schema v10: export presets (R7.5, additive, optional) ----------------
+  validateExportPresets(raw['exportPresets'], issues);
 
   // --- schema v3: project settings and colour configuration -----------------
   const settings = raw['settings'];

@@ -244,7 +244,13 @@ export interface AudioClip {
   readonly id: string;
   readonly assetId: string;
   readonly name: string;
-  /** Frame at which the clip's first sample plays. */
+  /**
+   * The composition this clip belongs to (schema v10, R7.7). `startFrame` is in that
+   * composition's frames; the clip plays when that composition plays, is exported with it, and is
+   * mixed into any composition that places it as a precomp, at the placement's time.
+   */
+  readonly compositionId: string;
+  /** Frame at which the clip's first sample plays, in its composition's frames. */
   readonly startFrame: number;
   /**
    * Playback level, `0..1`.
@@ -370,7 +376,7 @@ function validateFeature(raw: unknown, path: string, assetIds: ReadonlySet<strin
  */
 export function validateProjectAudio(
   raw: unknown,
-  context: { readonly layerIds: ReadonlySet<string>; readonly assetIds: ReadonlySet<string> },
+  context: { readonly layerIds: ReadonlySet<string>; readonly assetIds: ReadonlySet<string>; readonly compositionIds?: ReadonlySet<string> },
   issues: AudioIssue[] = [],
 ): readonly AudioIssue[] {
   if (raw === undefined) return issues;
@@ -399,6 +405,14 @@ export function validateProjectAudio(
       if (typeof assetId !== 'string') issues.push({ path: `${path}.assetId`, message: 'required asset id' });
       else if (!context.assetIds.has(assetId)) {
         issues.push({ path: `${path}.assetId`, message: `no asset with id “${assetId}” in this project` });
+      }
+      if (context.compositionIds) {
+        const compositionId = clip['compositionId'];
+        if (typeof compositionId !== 'string' || compositionId.length === 0) {
+          issues.push({ path: `${path}.compositionId`, message: 'required composition id (schema v10)' });
+        } else if (!context.compositionIds.has(compositionId)) {
+          issues.push({ path: `${path}.compositionId`, message: `no composition with id “${compositionId}” in this project` });
+        }
       }
       if (!isFiniteNumber(clip['startFrame']) || (clip['startFrame'] as number) < 0) {
         issues.push({ path: `${path}.startFrame`, message: 'non-negative frame required' });

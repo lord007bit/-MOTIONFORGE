@@ -9,8 +9,9 @@
   ],
   "capturedWithV5": "schema v5 evaluator + @mf/render-ref at 23a3527 (R3 signed off), before any R4 change",
   "capturedWithV6": "schema v6 evaluator + @mf/render-ref at e49110a (R4 signed off), before any R5 change",
-  "capturedWithV7": "schema v7 evaluator + @mf/render-ref at 3ee6b71 (R5 signed off, R6.1\u2013R6.4/R6.6 in), before any v8 change",
+  "capturedWithV7": "schema v7 evaluator + @mf/render-ref at 3ee6b71 (R5 signed off, R6.1–R6.4/R6.6 in), before any v8 change",
   "capturedWithV8": "schema v8 evaluator + @mf/render-ref at 38986f4 (R6 signed off, PR #5), before any v9 change; the fixture's 3D layer is hidden because the CPU reference renderer has no 3D path",
+  "capturedWithV9": "schema v9 evaluator + @mf/render-ref at 6529a9e (R6 follow-ups F2–F4), before any v10 change; the fixture adds project-level audio clips (no composition field), which the v10 migration assigns to the first composition",
   "sha256OfRenderedRgba8": {
     "v1": {
       "0": "9982c87c08f173d53ba65833a4e3658ef3a5baea5ff4f5534a7551ab90a81865",
@@ -62,6 +63,13 @@
       "45": "e7b73a229dcd07af3a5440b467655d69034687f4b92fee57c2172c8dddae714a"
     },
     "v8": {
+      "0": "886629dcbf79c6b117edb2cba23df8129db1776d78be945f10b8aeb824d71b53",
+      "7": "0ea204dac902db69c8c9199ef443c81ead4a8fd8b9881ab9415d104c327423a0",
+      "15": "2803c61cb677d229a49e24e8398587f03cf34c29737f28d50f73ca001e2c3621",
+      "29": "8e3e473c3ed78456c2aa23858e1e9caa63f4640db500b77990aebc7885cbca87",
+      "45": "e7b73a229dcd07af3a5440b467655d69034687f4b92fee57c2172c8dddae714a"
+    },
+    "v9": {
       "0": "886629dcbf79c6b117edb2cba23df8129db1776d78be945f10b8aeb824d71b53",
       "7": "0ea204dac902db69c8c9199ef443c81ead4a8fd8b9881ab9415d104c327423a0",
       "15": "2803c61cb677d229a49e24e8398587f03cf34c29737f28d50f73ca001e2c3621",

@@ -37,6 +37,11 @@ import styles from './Panels.module.css';
 
 export interface AudioPanelProps {
   readonly document: ProjectDocument | null;
+  /**
+   * The composition being edited (R7.7). The panel lists and edits that composition's clips only;
+   * imports land in it. `null` before a project is open.
+   */
+  readonly compositionId: string | null;
   readonly layer: Layer | null;
   readonly frame: number;
   readonly grids: ReadonlyMap<string, FeatureGrid>;
@@ -440,11 +445,15 @@ function Field(props: {
 
 export function AudioPanel(props: AudioPanelProps): JSX.Element {
   const { document: doc, layer, frame, grids, assets, busy, onCommand } = props;
-  const clips = doc?.audio?.clips ?? [];
+  const allClips = doc?.audio?.clips ?? [];
+  const clips = useMemo(() => allClips.filter((c) => c.compositionId === props.compositionId), [allClips, props.compositionId]);
+  const compositionName = doc?.compositions.find((c) => c.id === props.compositionId)?.name ?? '';
+  const elsewhere = allClips.length - clips.length;
   const bindings = doc?.audio?.bindings ?? [];
 
   const audioAssets = useMemo(() => assets.filter((a) => a.kind === 'audio'), [assets]);
-  const selectedClip = clips[0] ?? null;
+  const [chosenClipId, setChosenClipId] = useState<string | null>(null);
+  const selectedClip = clips.find((c) => c.id === chosenClipId) ?? clips[0] ?? null;
   /**
    * The grid for **this clip**, keyed by its asset *and* its own analysis settings.
    *
@@ -469,10 +478,11 @@ export function AudioPanel(props: AudioPanelProps): JSX.Element {
   const bindingGridKey = useCallback(
     (binding: AudioBinding): string => {
       if (binding.feature.analysisKey) return binding.feature.analysisKey;
-      const clip = clips.find((c) => c.assetId === binding.feature.audioAssetId);
+      // Any composition's clip: bindings are project-level, and the grid is the asset's.
+      const clip = allClips.find((c) => c.assetId === binding.feature.audioAssetId);
       return clip ? gridKeyFor(clip.assetId, clip.analysis) : binding.feature.audioAssetId;
     },
-    [clips],
+    [allClips],
   );
 
   const [offset, setOffset] = useState(0);
@@ -659,8 +669,23 @@ export function AudioPanel(props: AudioPanelProps): JSX.Element {
 
       {clips.length === 0 ? (
         <div className={styles['stackEmpty']} data-testid="audio-empty">
-          <p>No audio in this project. Import a file, or generate a test signal to try the features.</p>
+          <p>
+            No audio in {compositionName ? `“${compositionName}”` : 'this composition'}. Import a file, or generate a test signal to try the features.
+          </p>
         </div>
+      ) : null}
+      {elsewhere > 0 ? (
+        <p className={styles['hintLine']} data-testid="audio-other-compositions">
+          {String(elsewhere)} clip{elsewhere === 1 ? '' : 's'} in other compositions. Each composition plays and exports its own audio, and the audio of compositions it places.
+        </p>
+      ) : null}
+      {clips.length > 1 ? (
+        <label className={styles['paramRow']}>
+          <span>Clip</span>
+          <select data-testid="audio-clip-select" value={selectedClip?.id ?? ''} onChange={(e) => { setChosenClipId(e.currentTarget.value); }}>
+            {clips.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
       ) : null}
 
       <div className={styles['row']}>

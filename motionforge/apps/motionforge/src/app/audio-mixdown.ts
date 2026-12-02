@@ -35,6 +35,12 @@ export interface MixdownClip {
   /** `0..1`, applied to the samples exactly as the analysis input was. */
   readonly gain: number;
   readonly muted: boolean;
+  /**
+   * Heard only in `[fromFrame, toFrame)` of the bed (R7.7: a clip arriving through a precomp is cut
+   * to the placement). Absent: no limit. Fractional frames are allowed.
+   */
+  readonly fromFrame?: number;
+  readonly toFrame?: number;
 }
 
 export interface MixdownSource {
@@ -137,11 +143,13 @@ export function mixdown(request: MixdownRequest): MixdownResult {
     const startSample = Math.round((clip.startFrame / Math.max(fps, Number.EPSILON)) * sampleRate);
     const clipFrames = source.channels[0]?.length ?? 0;
     const clipOutFrames = Math.round((clipFrames / source.sampleRate) * sampleRate);
+    const fromSample = clip.fromFrame === undefined ? 0 : Math.max(0, Math.round((clip.fromFrame / Math.max(fps, Number.EPSILON)) * sampleRate));
+    const toSample = clip.toFrame === undefined ? frames : Math.min(frames, Math.round((clip.toFrame / Math.max(fps, Number.EPSILON)) * sampleRate));
 
     for (let i = 0; i < clipOutFrames; i += 1) {
       const outFrame = startSample + i;
-      if (outFrame < 0) continue;
-      if (outFrame >= frames) break;
+      if (outFrame < fromSample) continue;
+      if (outFrame >= toSample) break;
       for (let c = 0; c < channels; c += 1) {
         const channel = source.channels[Math.min(c, source.channels.length - 1)];
         if (!channel) continue;

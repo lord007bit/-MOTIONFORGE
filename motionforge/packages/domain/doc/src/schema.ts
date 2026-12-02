@@ -75,7 +75,7 @@
 import type { CompositionId, LayerId, ProjectId } from '@mf/core';
 import type { NodeGraph } from './graph-schema.js';
 
-export const CURRENT_SCHEMA_VERSION = 9;
+export const CURRENT_SCHEMA_VERSION = 10;
 
 /**
  * The longest timeline the document allows, in frames: 24 hours at 100 fps. Bounds a layer's time
@@ -111,6 +111,7 @@ export const IDENTITY_TRANSFORM: Transform2D = Object.freeze({
 
 import type { EmitterSettings, SimulationSettings } from './sim-schema.js';
 import type { ProjectAudio } from './audio-schema.js';
+import type { ExportPreset } from './export-preset-schema.js';
 import type { Scene3D } from './scene3d-schema.js';
 
 /**
@@ -850,6 +851,11 @@ export interface ProjectDocument {
    * empty clips array plus an empty bindings array that could disagree.
    */
   readonly audio?: ProjectAudio;
+  /**
+   * Export presets the author saved with this project (schema v10, R7.5). Absent when there are
+   * none, like `assets` and `graphs`.
+   */
+  readonly exportPresets?: readonly ExportPreset[];
   readonly compositions: readonly Composition[];
 }
 

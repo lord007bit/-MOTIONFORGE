@@ -30,6 +30,20 @@ export class FileDeliveryError extends Error {}
 
 export type JobRunner = (job: ExportJob, context: RunContext) => Promise<JobOutcome>;
 
+/**
+ * A file being written in pieces. `close()` resolves once the bytes are durable at the
+ * destination; `readBack()` (when the destination can be read) returns it for verification
+ * without loading it whole — a `Blob`/`File` is read in slices.
+ */
+export interface ExportFileStream {
+  /** Where the file is going, in words for the queue ("your Downloads folder", "browser storage"). */
+  readonly destination: string;
+  write(bytes: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+  abort(reason: string): Promise<void>;
+  readBack?(): Promise<{ readonly size: number; slice(start: number, end: number): { arrayBuffer(): Promise<ArrayBuffer> } }>;
+}
+
 export interface RunContext {
   readonly signal: AbortSignal;
   /** Report completed units. The only way progress moves. */
@@ -46,6 +60,12 @@ export interface RunContext {
    * 9 GB in `localStorage`" the same design rather than competing ones.
    */
   readonly deliverFile: (file: { readonly fileName: string; readonly mimeType: string; readonly bytes: Uint8Array }) => void;
+  /**
+   * A streaming destination for one large file (R7.4/R7.6): the File System Access save picker's
+   * stream, or an OPFS file. `null` when this job has none, and the runner builds the file in memory
+   * under its limit instead. Optional so existing hosts and tests need not supply it.
+   */
+  readonly openStream?: (file: { readonly fileName: string; readonly mimeType: string }) => Promise<ExportFileStream | null>;
   readonly setProvenance: (provenance: { renderer: string; encoder: string; documentSignature: string }) => void;
 }
 
@@ -79,6 +99,8 @@ export interface RenderQueueOptions {
    * which is the right default for a test and for a session that only wants the report.
    */
   readonly onFile?: (jobId: string, file: { readonly fileName: string; readonly mimeType: string; readonly bytes: Uint8Array }) => void;
+  /** Supplies `RunContext.openStream` for a job. */
+  readonly openStream?: (jobId: string, file: { readonly fileName: string; readonly mimeType: string }) => Promise<ExportFileStream | null>;
 }
 
 interface QueueEntry {
@@ -94,6 +116,7 @@ export class RenderQueue {
   private readonly onChange: ((snapshot: QueueSnapshot) => void) | undefined;
   private readonly runId: string;
   private readonly onFile: RenderQueueOptions['onFile'];
+  private readonly openStreamFor: RenderQueueOptions['openStream'];
   private active: QueueEntry | null = null;
   private draining = false;
 
@@ -103,6 +126,7 @@ export class RenderQueue {
     this.onChange = options.onChange;
     this.runId = options.runId ?? `run-${String(this.clock.now())}`;
     this.onFile = options.onFile;
+    this.openStreamFor = options.openStream;
   }
 
   get runIdentifier(): string {
@@ -257,6 +281,14 @@ export class RenderQueue {
             try { this.onFile?.(next.job.id, file); }
             catch (cause) { throw new FileDeliveryError(cause instanceof Error ? cause.message : String(cause)); }
           },
+          ...(this.openStreamFor
+            ? {
+                openStream: async (file: { readonly fileName: string; readonly mimeType: string }) => {
+                  try { return (await this.openStreamFor?.(next.job.id, file)) ?? null; }
+                  catch (cause) { throw new FileDeliveryError(cause instanceof Error ? cause.message : String(cause)); }
+                },
+              }
+            : {}),
           setProvenance: (provenance) => {
             this.dispatch(next, { type: 'provenance', provenance });
           },

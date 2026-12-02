@@ -39,6 +39,7 @@ import { setLayerMatte } from './commands/matteCommands.js';
 import { graphParamValueAt, hasGraphParamKeyAt, isGraphParamAnimated, setGraphParamKey, toggleGraphParamAnimation } from './commands/graphParamCommands.js';
 import { useCoordination, useCoordinationStore, useDispatch } from './app/coordination/store.js';
 import { createAudioPlayback } from './platform/audio-playback.js';
+import { compositionAudio } from './app/composition-audio.js';
 import { activeLayerId, selectedLayerIds as selectedLayerIdsSelector } from './app/coordination/selectors.js';
 import { propertiesOf, type AnimatableProperty } from '@mf/anim';
 import { TimelineEditor } from './features/timeline/TimelineEditor.js';
@@ -767,7 +768,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
   useEffect(() => {
     const adapter = playbackRef.current;
     if (!adapter) return;
-    const audioClips = document?.audio?.clips ?? [];
+    // R7.7: the composition being edited plays its own clips and its precomps', as export mixes them.
+    const audioClips = document && composition ? compositionAudio(document, composition.id as string) : [];
     const fps = composition
       ? composition.settings.fpsNumerator / composition.settings.fpsDenominator
       : 0;
@@ -784,6 +786,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         startFrame: clip.startFrame,
         gain: clip.gain,
         muted: clip.muted,
+        ...(clip.fromFrame === undefined ? {} : { fromFrame: clip.fromFrame }),
+        ...(clip.toFrame === undefined ? {} : { toFrame: clip.toFrame }),
       })),
       sources: store.audioSources(),
       fps,
@@ -842,6 +846,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       id: nextClipId(withAsset, assetId),
       assetId,
       name: asset.name,
+      // R7.7: placed in the composition being edited, which is the one whose timeline the user sees.
+      compositionId: (composition?.id as string | undefined) ?? (withAsset.compositions[0]!.id as string),
       startFrame: 0,
       gain: 1,
       muted: false,
@@ -947,6 +953,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       id: nextClipId(withAsset, assetId),
       assetId,
       name: asset.name,
+      // R7.7: placed in the composition being edited, which is the one whose timeline the user sees.
+      compositionId: (composition?.id as string | undefined) ?? (withAsset.compositions[0]!.id as string),
       startFrame: 0,
       gain: 1,
       muted: false,
@@ -1540,6 +1548,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       content: (
         <AudioPanel
           document={document}
+          compositionId={(composition?.id as string | undefined) ?? null}
           layer={selectedLayer}
           frame={playheadFrame}
           grids={store.audioGrids}
@@ -1607,6 +1616,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         content: (
           <AudioPanel
             document={document}
+            compositionId={(composition?.id as string | undefined) ?? null}
             layer={selectedLayer}
             frame={playheadFrame}
             grids={store.audioGrids}

@@ -52,6 +52,7 @@ import {
 import type { ProjectDocument } from '@mf/doc';
 import { primaryComposition } from '@mf/doc';
 import { mixdown, type MixdownSource } from './audio-mixdown.js';
+import { compositionAudio, rebaseAudio } from './composition-audio.js';
 import type { ImagePixelSource, Scene3DEnvironmentSource, Scene3DModelSource } from '@mf/eval';
 import type { RendererClient } from '../renderer/RendererClient.js';
 import { createAppFrameSource, type ExportRuntimeOptions } from './export-runtime.js';
@@ -258,12 +259,18 @@ export function useExport(options: UseExportOptions): ExportController {
       resolveAudio: async (settings, source) => {
         const { project: current, audioSources: readSources } = liveRef.current;
         if (!current) throw new Error('no project is open, so there is no audio to mix');
-        const clips = (current.audio?.clips ?? []).map((clip) => ({
-          assetId: clip.assetId,
-          // The bed starts at the export's first frame (R4.5: a work area need not start at 0).
-          startFrame: clip.startFrame - settings.startFrame,
-          gain: clip.gain,
-          muted: clip.muted,
+        /**
+         * R7.7: only the exported composition's clips and its precomps' (at their placements), in
+         * its frames. The bed starts at the export's first frame (R4.5: a work area need not start
+         * at 0), so everything is re-based to it.
+         */
+        const clips = rebaseAudio(compositionAudio(current, settings.compositionId), settings.startFrame).map((p) => ({
+          assetId: p.assetId,
+          startFrame: p.startFrame,
+          gain: p.gain,
+          muted: p.muted,
+          ...(p.fromFrame === undefined ? {} : { fromFrame: p.fromFrame }),
+          ...(p.toFrame === undefined ? {} : { toFrame: p.toFrame }),
         }));
         if (clips.length === 0) return null;
         const sources = readSources?.() ?? new Map<string, MixdownSource>();

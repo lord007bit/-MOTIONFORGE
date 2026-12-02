@@ -70,6 +70,7 @@ function audioProject(bindings: readonly AudioBinding[] = [binding()]): ProjectD
           id: 'clip-1',
           assetId: 'asset-audio-1',
           name: 'tone.wav',
+          compositionId: withLayer.compositions[0]!.id as string,
           startFrame: 0,
           gain: 1,
           muted: false,

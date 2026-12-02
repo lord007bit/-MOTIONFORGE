@@ -11,6 +11,8 @@ import type { DomainError } from '@mf/core';
 import { CURRENT_SCHEMA_VERSION, type ColorSpaceName } from './schema.js';
 import { legacySolid } from './solid.js';
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
 export interface Migration {
   readonly from: number;
   readonly to: number;
@@ -220,6 +222,26 @@ export const MIGRATIONS: readonly Migration[] = Object.freeze([
        * apart from `schemaVersion`.
        */
       return { ...input, schemaVersion: 9 };
+    },
+  },
+  {
+    from: 9,
+    to: 10,
+    describe: 'v10 gives every audio clip a composition: existing clips are assigned to the first composition, whose frames they were already placed in; export presets are new and absent (schema v10, R7.7/R7.5).',
+    migrate(input) {
+      /**
+       * Before v10 clips were project-level, but every consumer — playback, analysis grids and the
+       * export mixdown — read their `startFrame` in the frames of `compositions[0]` (R3.5). Assigning
+       * them to that composition therefore changes nothing that plays or exports from it: J6
+       * checks a pre-v10 project exports the same audio as before. Nothing else is written.
+       */
+      const audio = input['audio'];
+      if (!isRecord(audio) || !Array.isArray(audio['clips'])) return { ...input, schemaVersion: 10 };
+      const compositions = input['compositions'];
+      const first = Array.isArray(compositions) && isRecord(compositions[0]) ? compositions[0]['id'] : undefined;
+      if (typeof first !== 'string') return { ...input, schemaVersion: 10 };
+      const clips = audio['clips'].map((clip: unknown) => (isRecord(clip) && clip['compositionId'] === undefined ? { ...clip, compositionId: first } : clip));
+      return { ...input, audio: { ...audio, clips }, schemaVersion: 10 };
     },
   },
 ] satisfies readonly Migration[]);

@@ -31,9 +31,15 @@
  * truncated tail shows up.
  */
 import { demuxWebm, blockData, type DemuxResult } from './webm-read.js';
+import { demuxMp4 } from './mp4-read.js';
 import type { RgbaImage } from './frame-source.js';
 
 export interface VideoExpectation {
+  /**
+   * The container the file must be (R7.3). Absent means WebM, which is what every expectation
+   * meant before MP4 export existed.
+   */
+  readonly container?: 'webm' | 'mp4';
   readonly frameCount: number;
   readonly fps: number;
   readonly width: number;
@@ -131,7 +137,8 @@ export async function verifyVideo(
   flushDecoder?: () => Promise<void>,
 ): Promise<VideoVerificationReport> {
   const checks: VerifyCheck[] = [];
-  const demuxed = demuxWebm(bytes);
+  const container = expectation.container ?? 'webm';
+  const demuxed = container === 'mp4' ? demuxMp4(bytes) : demuxWebm(bytes);
 
   const push = (name: string, status: 'pass' | 'fail' | 'skip', detail: string): void => {
     checks.push({ name, status, detail });
@@ -158,7 +165,17 @@ export async function verifyVideo(
   push('container parses', 'pass', `parsed ${String(demuxed.totalBytes)} bytes across ${String(demuxed.clusterCount)} cluster(s)`);
 
   // ---- doc type -------------------------------------------------------------------------------
-  if (demuxed.docType === 'webm') {
+  if (container === 'mp4') {
+    if (demuxed.docType === 'mp4') push('container is MP4', 'pass', 'the file starts with an ftyp box and parses as ISO-BMFF');
+    else push('container is MP4', 'fail', `the file parsed as "${demuxed.docType}", expected an MP4`);
+    /**
+     * Moov before mdat is what lets a player (or an upload site) start before the whole file has
+     * arrived; ADR-0025 chose that layout, so a file that does not have it was not written as
+     * designed.
+     */
+    const faststart = 'moovBeforeMdat' in demuxed && demuxed.moovBeforeMdat === true;
+    push('sample table precedes the media data', faststart ? 'pass' : 'fail', faststart ? 'moov comes before mdat (progressive, "faststart")' : 'mdat comes before moov, so the file cannot play until it has fully loaded');
+  } else if (demuxed.docType === 'webm') {
     push('container is WebM', 'pass', `DocType is "${demuxed.docType}"`);
   } else {
     push('container is WebM', 'fail', `DocType is "${demuxed.docType}", expected "webm"`);
@@ -547,10 +564,24 @@ export async function verifyVideo(
 
 /** A short, stable digest of a buffer. FNV-1a, 32-bit, hex. Enough to tell two runs apart. */
 export function digest(bytes: Uint8Array): string {
+  const running = createDigest();
+  running.update(bytes);
+  return running.value();
+}
+
+/**
+ * The same digest, fed in pieces — for a file that is streamed to disk and never whole in memory
+ * (R7.4). `digest(a ++ b)` equals `update(a); update(b); value()`.
+ */
+export function createDigest(): { update(bytes: Uint8Array): void; value(): string } {
   let hash = 0x811c9dc5;
-  for (let i = 0; i < bytes.length; i += 1) {
-    hash ^= bytes[i]!;
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(16).padStart(8, '0');
+  return {
+    update(bytes) {
+      for (let i = 0; i < bytes.length; i += 1) {
+        hash ^= bytes[i]!;
+        hash = Math.imul(hash, 0x01000193) >>> 0;
+      }
+    },
+    value: () => hash.toString(16).padStart(8, '0'),
+  };
 }

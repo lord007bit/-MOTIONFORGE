@@ -70,7 +70,7 @@ export async function decodeImageBytes(bytes: Uint8Array): Promise<RgbaImage> {
  *    Resolvers are therefore keyed by the timestamp the frame was submitted with, which is stable
  *    under reordering, rather than by arrival order.
  */
-export function createVideoDecodeSession(config: { readonly codec: string; readonly width: number; readonly height: number }): {
+export function createVideoDecodeSession(config: { readonly codec: string; readonly width: number; readonly height: number; readonly description?: Uint8Array | null }): {
   /** Submit one chunk and resolve with the pixels for *that* chunk. Frames must be decoded in order. */
   decodeFrame: (chunk: { readonly data: Uint8Array; readonly isKey: boolean }, index: number) => Promise<RgbaImage | null>;
   /** Flush any frames the decoder is holding. Call once, after the last frame. */
@@ -121,7 +121,17 @@ export function createVideoDecodeSession(config: { readonly codec: string; reado
     },
   });
 
-  decoder.configure({ codec: config.codec, codedWidth: config.width, codedHeight: config.height });
+  /**
+   * `description` is the container's configuration record (R7.3): H.264 in MP4 is stored as
+   * length-prefixed NAL units, and a decoder cannot read those without the `avcC` that says how
+   * long the prefixes are. It is read back from the produced file, as a player would.
+   */
+  decoder.configure({
+    codec: config.codec,
+    codedWidth: config.width,
+    codedHeight: config.height,
+    ...(config.description ? { description: config.description as unknown as AllowSharedBufferSource } : {}),
+  });
 
   return {
     decodeFrame(chunk, index) {
