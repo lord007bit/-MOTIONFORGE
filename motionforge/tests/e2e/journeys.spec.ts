@@ -763,6 +763,7 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
    * right by more than 0.05 of the width between the two frames, in both.
    */
   const STUDIO_HDR = readFileSync('tests/fixtures/environments/studio-small-03-256.hdr');
+  const STUDIO_EXR = readFileSync('tests/fixtures/environments/studio-small-03-256.exr');
   const CRATE = readFileSync('tests/fixtures/models/textured-crate.glb');
 
   interface Measure { readonly centreX: number; readonly coverage: number; readonly orange: number; readonly blue: number; readonly red: number }
@@ -1050,13 +1051,29 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
   });
 
   /**
+   * F4: compressed models import through the Media panel as they are — Draco (the decoder is
+   * fetched from the build on first use) and meshopt — and measure as the same crate.
+   */
+  test('Draco- and meshopt-compressed models import and measure like the uncompressed crate [F4]', async ({ page }) => {
+    await createProject(page);
+    await page.getByRole('button', { name: 'Media', exact: true }).click();
+    const media = page.locator('section[aria-labelledby="media-panel-title"]');
+    for (const name of ['textured-crate-draco.glb', 'textured-crate-meshopt.glb']) {
+      await page.getByTestId('import-model-input').setInputFiles({ name, mimeType: 'model/gltf-binary', buffer: readFileSync(`tests/fixtures/models/${name}`) });
+      await expect(page.getByText(`Imported “${name}”.`)).toBeVisible({ timeout: 30_000 });
+    }
+    await expect(page.getByTestId('media-summary')).toContainText('2 models');
+    await expect(media.getByText('3D model · 18 triangles · 2 meshes')).toHaveCount(2);
+  });
+
+  /**
    * R6.7 (the HDRI gate was met, ADR-0023). The single CC0 studio map, imported through the Media
    * panel, lights the selected 3D layer: the preview gets brighter, "Show as background" puts the
    * studio behind the scene, the change undoes and redoes, and after save and reload the map is
    * decoded again from storage and lights the scene by itself. A file that is not a Radiance map
    * is refused with a sentence.
    */
-  test('import an HDR environment, light a 3D layer with it, show it as background, undo/redo, reload, export a still [R6.7]', async ({ page }) => {
+  test('import an HDR environment, light a 3D layer with it, show it as background, undo/redo, reload, tone map, export a still [R6.7, F3]', async ({ page }) => {
     test.setTimeout(300_000);
     await createProject(page);
     await page.keyboard.press('Control+k');
@@ -1112,7 +1129,7 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     const media = page.locator('section[aria-labelledby="media-panel-title"]');
     await page.getByTestId('import-environment-input').setInputFiles({ name: 'notes.hdr', mimeType: 'image/vnd.radiance', buffer: Buffer.from('not a radiance file') });
     await expect(page.getByText('“notes.hdr” was not imported.')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(/not a Radiance \.hdr environment map/)).toBeVisible();
+    await expect(page.getByText(/neither a Radiance \.hdr file .* nor an OpenEXR file/)).toBeVisible();
     await expect(media.getByText('No media yet')).toBeVisible();
 
     // Imported: decoded and measured before it is stored.
@@ -1120,6 +1137,11 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     await expect(page.getByText('Imported “studio.hdr”.')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('media-summary')).toContainText('1 environment map');
     await expect(media.getByText('HDR environment · 256×128')).toBeVisible();
+    // F2: the same light as OpenEXR imports too, and says which format it is.
+    await page.getByTestId('import-environment-input').setInputFiles({ name: 'studio.exr', mimeType: 'image/x-exr', buffer: STUDIO_EXR });
+    await expect(page.getByText('Imported “studio.exr”.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('media-summary')).toContainText('2 environment maps');
+    await expect(media.getByText('HDR environment · OpenEXR · 256×128')).toBeVisible();
 
     // Used on the selected 3D layer: one undoable edit, declared in the manifest.
     await media.getByRole('button', { name: 'Light the selected 3D layer with studio.hdr' }).click();
@@ -1161,6 +1183,18 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     const reloaded = await lookUntil(`after reload the picture matches (mean before ${String(behind.mean)})`, (l) => Math.abs(l.mean - behind.mean) < 3);
     await expect(page.getByText(/environment map is not loaded/)).toHaveCount(0);
 
+    // F3: tone mapping. ACES rolls the bright studio off (the picture changes), two stops down
+    // darkens it, and the export below is compared with this tone-mapped preview.
+    type ToneDoc = { compositions: { layers: { kind: string; scene?: { toneMapping?: { operator: string; exposure: number } | null } }[] }[] };
+    const toneMapping = async () => ((await doc()) as unknown as ToneDoc).compositions[0]!.layers.find((l) => l.kind === 'scene3d')!.scene!.toneMapping ?? null;
+    await expect(page.getByTestId('scene3d-tone-mapping-exposure')).toHaveCount(0);
+    await page.getByTestId('scene3d-tone-mapping-operator').selectOption('aces');
+    await expect.poll(toneMapping).toEqual({ operator: 'aces', exposure: 0 });
+    const aces = await lookUntil(`ACES changes the picture (was ${JSON.stringify(reloaded)})`, (l) => Math.abs(l.mean - reloaded.mean) > 3);
+    await page.getByTestId('scene3d-tone-mapping-exposure').fill('-2');
+    await expect.poll(toneMapping).toEqual({ operator: 'aces', exposure: -2 });
+    const mapped = await lookUntil(`two stops down darkens it (ACES mean ${String(aces.mean)})`, (l) => l.mean < aces.mean - 5);
+
     // Export draws with the same decoded map: a still PNG matches the preview, background included.
     await page.getByRole('button', { name: 'Export media' }).click();
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
@@ -1174,9 +1208,9 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     let stillSum = 0;
     for (let i = 0; i < still.pixels.length; i += 4) stillSum += still.pixels[i]! + still.pixels[i + 1]! + still.pixels[i + 2]!;
     const exported = { mean: stillSum / (still.pixels.length / 4) / 3, corner: [still.pixels[0]!, still.pixels[1]!, still.pixels[2]!] };
-    const exportDetail = `export ${JSON.stringify(exported)} vs preview ${JSON.stringify(reloaded)}`;
-    expect(Math.abs(exported.mean - reloaded.mean), exportDetail).toBeLessThan(4);
-    for (let c = 0; c < 3; c += 1) expect(Math.abs(exported.corner[c]! - reloaded.corner[c]!), exportDetail).toBeLessThan(6);
+    const exportDetail = `export ${JSON.stringify(exported)} vs preview ${JSON.stringify(mapped)}`;
+    expect(Math.abs(exported.mean - mapped.mean), exportDetail).toBeLessThan(4);
+    for (let c = 0; c < 3; c += 1) expect(Math.abs(exported.corner[c]! - mapped.corner[c]!), exportDetail).toBeLessThan(6);
   });
 });
 

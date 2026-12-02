@@ -1,5 +1,5 @@
 /**
- * The canonical MOTIONFORGE project document (schema v8).
+ * The canonical MOTIONFORGE project document (schema v9).
  *
  * This module is the single source of truth for creative project data. It is
  * plain data: no React, no DOM, no storage, no GPU. Everything downstream
@@ -64,11 +64,18 @@
  * - A scene object's `primitive` may be `'model'`, naming its asset in `SceneObject.modelAssetId`.
  * - `DocumentAsset.kind` gains `'environment'` (an HDR equirectangular map, R6.7), and a scene may
  *   name one in `Scene3D.environment`. Same release as models, so the same version.
+ *
+ * **v9 (R6 follow-up F3).** Scene tone mapping: `Scene3D.toneMapping` (`SceneToneMapping`, a curve
+ * and an exposure in stops). Optional and absent from every v8 document, so v8→v9 changes only the
+ * version; absent means no curve, exactly what v8 drew. The version changes because a v8 reader
+ * would drop the field and draw a tone-mapped scene clipped. The OpenEXR environment maps of the
+ * same follow-up (F2) need no schema change: an environment asset is the same record whatever its
+ * file format, with `mimeType` `image/x-exr`.
  */
 import type { CompositionId, LayerId, ProjectId } from '@mf/core';
 import type { NodeGraph } from './graph-schema.js';
 
-export const CURRENT_SCHEMA_VERSION = 8;
+export const CURRENT_SCHEMA_VERSION = 9;
 
 /**
  * The longest timeline the document allows, in frames: 24 hours at 100 fps. Bounds a layer's time
@@ -767,8 +774,10 @@ export interface DocumentAsset {
    */
   readonly model?: DocumentModelMeta;
   /*
-   * An `environment` asset (v8, R6.7) is a Radiance `.hdr` equirectangular image. It needs no extra
-   * record: `width`/`height` are the decoded size and `mimeType` is `image/vnd.radiance`. Its pixels
+   * An `environment` asset (v8, R6.7) is a Radiance `.hdr` or (R6 follow-up F2) OpenEXR `.exr`
+   * equirectangular image. It needs no extra record: `width`/`height` are the decoded size and
+   * `mimeType` is `image/vnd.radiance` or `image/x-exr` (the decoder reads the format from the bytes,
+   * not from this field, so either value is only descriptive). Its pixels
    * are linear light, which `colourSpace: 'srgb'` (the primaries) does not contradict.
    */
 }

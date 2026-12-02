@@ -36,7 +36,7 @@ export interface MediaPanelProps {
   readonly onImportAsset: (file: File) => void;
   /** Import a glTF 2.0 model (.glb, or a self-contained .gltf) (R6.5). */
   readonly onImportModel?: (file: File) => void;
-  /** Import a Radiance .hdr environment map (R6.7). */
+  /** Import a Radiance .hdr or OpenEXR .exr environment map (R6.7, F2). */
   readonly onImportEnvironment?: (file: File) => void;
   /** Place a stored asset on the canvas as a layer. */
   readonly onPlaceAsset: (asset: StoredAsset) => void;
@@ -124,7 +124,7 @@ export function MediaPanel(props: MediaPanelProps) {
         {props.assets.length === 0 ? (
           <EmptyState title="No media yet" action={<div className={styles['importActions']}><Button size="sm" variant="primary" onClick={() => { assetRef.current?.click(); }}>Import image…</Button>{importModelButton}{importEnvironmentButton}</div>}>
             PNG, JPEG, GIF, WebP, AVIF and BMP up to 40 megapixels; glTF 2.0 models as .glb (static meshes, PBR
-            materials, embedded textures); Radiance .hdr environment maps to light 3D layers. Video is detected and checked for codec support, but frame extraction is
+            materials, embedded textures); Radiance .hdr and OpenEXR .exr environment maps to light 3D layers. Video is detected and checked for codec support, but frame extraction is
             not part of this build.
           </EmptyState>
         ) : (
@@ -142,7 +142,7 @@ export function MediaPanel(props: MediaPanelProps) {
                         {asset.kind === 'model' && asset.model
                           ? `3D model · ${asset.model.triangles.toLocaleString('en-GB')} triangles · ${String(asset.model.meshes)} mesh${asset.model.meshes === 1 ? '' : 'es'}`
                           : asset.kind === 'environment'
-                            ? `HDR environment · ${String(asset.width)}×${String(asset.height)}`
+                            ? `HDR environment · ${asset.mimeType === 'image/x-exr' ? 'OpenEXR · ' : ''}${String(asset.width)}×${String(asset.height)}`
                             : `${String(asset.width)}×${String(asset.height)} · ${asset.mimeType.replace('image/', '').toUpperCase()}`}
                         {asset.colourSpace === 'unknown-profile' ? ' · embedded profile, shown as sRGB' : ''}
                       </span>
@@ -193,7 +193,7 @@ export function MediaPanel(props: MediaPanelProps) {
         <input
           ref={environmentRef}
           type="file"
-          accept=".hdr,image/vnd.radiance"
+          accept=".hdr,.exr,image/vnd.radiance,image/x-exr"
           aria-label="Import an HDR environment map"
           data-testid="import-environment-input"
           style={{ display: 'none' }}

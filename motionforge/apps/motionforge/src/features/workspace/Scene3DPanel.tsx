@@ -15,13 +15,14 @@
  * a local copy of the scene would look identical and silently disagree with the document the
  * moment an undo ran.
  */
-import { ENVIRONMENT_INTENSITY_MAX, type DocumentAsset, type ProjectDocument } from '@mf/doc';
+import { ENVIRONMENT_INTENSITY_MAX, TONE_MAPPING_EXPOSURE_RANGE, type DocumentAsset, type ProjectDocument, type ToneMappingOperator } from '@mf/doc';
 import type { Layer } from '@mf/doc';
 import type { IdSource } from '@mf/core';
 import {
   removeSceneCamera,
   setSceneEnvironmentAsset,
   updateSceneEnvironment,
+  updateSceneToneMapping,
   removeSceneLight,
   setActiveCamera,
   updateSceneCamera,
@@ -165,6 +166,8 @@ export function Scene3DPanel(props: Scene3DPanelProps): React.ReactElement {
         problems={props.environmentProblems ?? {}}
       />
 
+      <ToneMappingControls scene={scene} layerId={layerId} run={run} />
+
       {/* ---- lights ---- */}
       <h4 className={styles.stackTitle}>Lights</h4>
       {scene.lights.length === 0 ? (
@@ -298,6 +301,68 @@ export function Scene3DPanel(props: Scene3DPanelProps): React.ReactElement {
   );
 }
 
+const TONE_MAPPING_LABELS: Record<ToneMappingOperator, string> = {
+  none: 'None (clip at white)',
+  aces: 'ACES Filmic',
+  agx: 'AgX',
+  neutral: 'Neutral (Khronos PBR)',
+  reinhard: 'Reinhard',
+};
+
+/**
+ * Tone mapping (F3): the curve that rolls bright light off instead of clipping it, and the
+ * exposure (stops) applied before it. Exposure is shown only with a curve: with none it has no
+ * effect, and an inert slider would be a control that lies.
+ */
+function ToneMappingControls(props: {
+  readonly scene: NonNullable<Layer['scene']>;
+  readonly layerId: string;
+  readonly run: (label: string, fn: (doc: ProjectDocument) => ProjectDocument) => void;
+}): React.ReactElement {
+  const { scene, layerId, run } = props;
+  const mapping = scene.toneMapping ?? null;
+  const operator: ToneMappingOperator = mapping?.operator ?? 'none';
+  return (
+    <div data-testid="scene3d-tone-mapping">
+      <label className={styles.row}>
+        <span>Tone mapping</span>
+        <select
+          data-testid="scene3d-tone-mapping-operator"
+          value={operator}
+          onChange={(event) => {
+            const next = event.target.value as ToneMappingOperator;
+            run(next === 'none' ? 'Turn off tone mapping' : `Tone map with ${TONE_MAPPING_LABELS[next]}`, (current) =>
+              updateSceneToneMapping(current, layerId, { operator: next }),
+            );
+          }}
+        >
+          {(Object.keys(TONE_MAPPING_LABELS) as ToneMappingOperator[]).map((key) => (
+            <option key={key} value={key}>{TONE_MAPPING_LABELS[key]}</option>
+          ))}
+        </select>
+      </label>
+      {mapping && operator !== 'none' && (
+        <label className={styles.row}>
+          <span>Exposure</span>
+          <input
+            type="range"
+            min={-TONE_MAPPING_EXPOSURE_RANGE}
+            max={TONE_MAPPING_EXPOSURE_RANGE}
+            step={0.1}
+            value={mapping.exposure}
+            data-testid="scene3d-tone-mapping-exposure"
+            aria-valuetext={`${mapping.exposure > 0 ? '+' : ''}${mapping.exposure.toFixed(1)} stops`}
+            onChange={(event) =>
+              run('Set exposure', (current) => updateSceneToneMapping(current, layerId, { exposure: Number(event.target.value) }))
+            }
+          />
+          <output className={styles.rowMeta}>{`${mapping.exposure > 0 ? '+' : ''}${mapping.exposure.toFixed(1)} EV`}</output>
+        </label>
+      )}
+    </div>
+  );
+}
+
 /**
  * The scene's HDR environment (R6.7): which map, how strong, and whether it is also the backdrop.
  * The status line says whether the map is actually lighting the scene, because a map that is still
@@ -319,7 +384,7 @@ function EnvironmentMapControls(props: {
   if (declared && !options.some((a) => a.id === declared.id)) options.push(declared);
   const status = !environment
     ? props.assets.length === 0
-      ? 'No environment map. Import a Radiance .hdr file in the Media panel to light metals and soft fill.'
+      ? 'No environment map. Import a Radiance .hdr or OpenEXR .exr file in the Media panel to light metals and soft fill.'
       : 'No environment map: the scene is lit by its lights and ambient only.'
     : props.problems[environment.assetId]
       ? `Not lighting the scene: ${props.problems[environment.assetId]!}`

@@ -22,6 +22,7 @@ import {
   type Layer,
   type ProjectDocument,
 } from '@mf/doc';
+import { CURRENT_SCHEMA_VERSION } from '@mf/doc';
 import { evaluateFrame } from '@mf/eval';
 import { frameSignature, type SceneNode } from '@mf/ir';
 import { setLayerMatte, TRACK_MATTE_MODES } from '../../apps/motionforge/src/commands/matteCommands';
@@ -75,8 +76,8 @@ describe('schema v7: track matte validation', () => {
     const migrated = deserializeProject(JSON.stringify(v6));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    // 6→7 and the version-only 7→8 (R6.5): neither touches a document with no mattes or models.
-    expect(migrated.migrated).toHaveLength(2);
+    // 6→7 and the version-only 7→8 (R6.5) and 8→9 (F3): none touches a document with no mattes, models or tone mapping.
+    expect(migrated.migrated).toHaveLength(CURRENT_SCHEMA_VERSION - 6);
     expect(JSON.parse(serializeProject(migrated.document))).toEqual(JSON.parse(serializeProject(doc)));
     const withMatte = setLayerMatte(doc, subject, { layerId: matte, mode: 'luma-inverted' });
     const again = deserializeProject(serializeProject(withMatte));

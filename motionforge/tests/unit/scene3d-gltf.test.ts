@@ -58,9 +58,11 @@ describe('inspectModel: limits and refusals, without decoding', () => {
     expect(refuse(bin)).toMatch(/separate file \(crate\.bin\)/);
   });
 
-  it('refuses required compression extensions and says what to do', () => {
-    const draco = patchGlbJson(crate(), (j) => { j['extensionsRequired'] = ['KHR_draco_mesh_compression']; });
-    expect(refuse(draco)).toBe('The model requires KHR_draco_mesh_compression, which MotionForge does not support. Export it again without mesh or texture compression.');
+  it('refuses required texture-compression extensions and says what to do (mesh compression is decoded since F4)', () => {
+    const ktx = patchGlbJson(crate(), (j) => { j['extensionsRequired'] = ['KHR_texture_basisu']; });
+    expect(refuse(ktx)).toBe('The model requires KHR_texture_basisu, which MotionForge does not support. Export it again without texture compression (PNG or JPEG textures).');
+    const other = patchGlbJson(crate(), (j) => { j['extensionsRequired'] = ['EXT_mesh_gpu_instancing']; });
+    expect(refuse(other)).toBe('The model requires EXT_mesh_gpu_instancing, which MotionForge does not support.');
   });
 
   it('refuses a model with nothing to draw, and reports what it will not keep', () => {

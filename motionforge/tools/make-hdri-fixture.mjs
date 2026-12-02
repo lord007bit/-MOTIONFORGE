@@ -9,8 +9,14 @@
  * 1024 × 512 and 1.68 MB; the plan allows “one small CC0 test asset”, so this script reduces it to
  * 256 × 128 (a 4 × 4 box filter in linear light) and writes it uncompressed: about 128 KB.
  *
- *   node tools/make-hdri-fixture.mjs --from <path to studio.hdr>   # write
- *   node tools/make-hdri-fixture.mjs --check                       # verify the committed file
+ *   node tools/make-hdri-fixture.mjs --from <path to studio.hdr>   # write the .hdr (and the .exr)
+ *   node tools/make-hdri-fixture.mjs --exr                         # write the .exr from the committed .hdr
+ *   node tools/make-hdri-fixture.mjs --check                       # verify both committed files
+ *
+ * The OpenEXR copy (R6 follow-up F2, `studio-small-03-256.exr`) is the same image, derived from the
+ * committed `.hdr` — so it is the same single CC0 asset, not a second one — and written by three's
+ * `EXRExporter` as half-float, ZIP-compressed: the format most EXR environment maps use. Because it
+ * is derived from a committed file, `--check` rebuilds it and compares bytes.
  *
  * The source is not committed, so `--check` works offline: it verifies the committed file's hash
  * (pinned below, written by this script) and that its header and size are what the tests assume.
@@ -18,12 +24,15 @@
  * with `Accept: application/vnd.github.raw`.
  */
 import { createHash } from 'node:crypto';
+import { DataTexture, FloatType, HalfFloatType, RGBAFormat } from 'three';
+import { EXRExporter, ZIP_COMPRESSION } from 'three/examples/jsm/exporters/EXRExporter.js';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'tests', 'fixtures', 'environments', 'studio-small-03-256.hdr');
+const OUT_EXR = join(ROOT, 'tests', 'fixtures', 'environments', 'studio-small-03-256.exr');
 const SOURCE_SHA256 = '29267a4aa8c10de26cae758e4e3c4daadde88673798666ad657724bab7224a35';
 /** Written by this script; `--check` compares against it. */
 const OUTPUT_SHA256 = 'd18ae9918fa4c69a81f0ee29710a854fd642ed16e5b99516b0b4dede7290b09d';
@@ -124,13 +133,46 @@ function checkFile(bytes) {
   return problems;
 }
 
+/**
+ * The EXR copy of the committed `.hdr`. `EXRExporter` treats a texture's row 0 as the image's
+ * **bottom** (three's convention) and writes the file top-down, so the decoded rows — top first —
+ * are reversed before export. The unit test reads the file's first scanline itself, without three,
+ * and compares it with the `.hdr`'s top row, so a wrong flip here cannot pass.
+ */
+async function exrFrom(hdrBytes) {
+  const image = decode(hdrBytes);
+  /**
+   * `decode` follows Ward's reference (mantissa / 256); three's `HDRLoader`, which the app reads the
+   * `.hdr` with, divides by 255. The EXR is scaled to the app's reading, so both fixtures give the
+   * same light in the app — not two lights 0.4 % apart.
+   */
+  const k = 256 / 255;
+  const data = new Float32Array(image.width * image.height * 4);
+  for (let y = 0; y < image.height; y += 1) {
+    const src = image.height - 1 - y;
+    for (let x = 0; x < image.width; x += 1) {
+      for (let c = 0; c < 3; c += 1) data[(y * image.width + x) * 4 + c] = image.data[(src * image.width + x) * 3 + c] * k;
+      data[(y * image.width + x) * 4 + 3] = 1;
+    }
+  }
+  const texture = new DataTexture(data, image.width, image.height, RGBAFormat, FloatType);
+  return Buffer.from(await new EXRExporter().parse(texture, { type: HalfFloatType, compression: ZIP_COMPRESSION }));
+}
+
 if (process.argv.includes('--check')) {
-  const problems = checkFile(readFileSync(OUT));
+  const hdrBytes = readFileSync(OUT);
+  const problems = checkFile(hdrBytes);
+  const exr = await exrFrom(hdrBytes);
+  if (!readFileSync(OUT_EXR).equals(exr)) problems.push(`${OUT_EXR} is not the EXR this script derives from the .hdr (run --exr)`);
   if (problems.length > 0) {
     console.error(`make-hdri-fixture: ${OUT}: ${problems.join('; ')}`);
     process.exit(1);
   }
-  console.log('make-hdri-fixture: fixture matches');
+  console.log('make-hdri-fixture: fixtures match (.hdr and .exr)');
+} else if (process.argv.includes('--exr')) {
+  const exr = await exrFrom(readFileSync(OUT));
+  writeFileSync(OUT_EXR, exr);
+  console.log(`make-hdri-fixture: wrote ${OUT_EXR} (${exr.length} bytes, sha256 ${sha256(exr)})`);
 } else {
   const fromIndex = process.argv.indexOf('--from');
   if (fromIndex < 0) {
@@ -146,4 +188,7 @@ if (process.argv.includes('--check')) {
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, out);
   console.log(`make-hdri-fixture: wrote ${OUT} (${out.length} bytes, sha256 ${sha256(out)})`);
+  const exr = await exrFrom(out);
+  writeFileSync(OUT_EXR, exr);
+  console.log(`make-hdri-fixture: wrote ${OUT_EXR} (${exr.length} bytes)`);
 }

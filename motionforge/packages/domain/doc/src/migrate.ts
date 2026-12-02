@@ -209,6 +209,19 @@ export const MIGRATIONS: readonly Migration[] = Object.freeze([
       return { ...input, schemaVersion: 8 };
     },
   },
+  {
+    from: 8,
+    to: 9,
+    describe: 'Version only: v9 adds scene tone mapping (a curve and an exposure), absent from v8 projects (schema v9, R6 follow-up F3).',
+    migrate(input) {
+      /**
+       * A v8 scene has no `toneMapping`, and its absence means exactly what v8 drew: no curve.
+       * Nothing is written; `schema-fixtures.test.ts` asserts the migrated document is identical
+       * apart from `schemaVersion`.
+       */
+      return { ...input, schemaVersion: 9 };
+    },
+  },
 ] satisfies readonly Migration[]);
 
 export type MigrationOutcome =

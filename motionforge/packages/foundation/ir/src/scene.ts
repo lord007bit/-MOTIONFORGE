@@ -465,6 +465,11 @@ export interface Scene3DNode {
    */
   readonly environment?: Scene3DEnvironmentNodeIr | null;
   /**
+   * Tone mapping (R6 follow-up F3), or absent/`null` for none (clip at 1). `exposure` is in stops.
+   * Applied by the renderer to what the scene draws, not to the solid background colour.
+   */
+  readonly toneMapping?: { readonly operator: 'none' | 'aces' | 'agx' | 'neutral' | 'reinhard'; readonly exposure: number } | null;
+  /**
    * Pixel size of the target this scene is rendered into.
    *
    * On the node rather than read from global state, so two 3D layers at different sizes in one

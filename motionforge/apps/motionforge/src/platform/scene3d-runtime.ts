@@ -50,6 +50,8 @@ export interface ThreeBridge {
     init?(): Promise<void>;
     dispose(): void;
     info?: { render: { calls: number; drawCalls: number; triangles?: number }; reset?: () => void };
+    /** Tone-mapped render into a target (F3); see `Scene3DRendererLike.renderToneMapped`. */
+    renderToneMapped?(scene: unknown, camera: unknown, target: unknown, mapping: { readonly operator: 'aces' | 'agx' | 'neutral' | 'reinhard'; readonly exposure: number }): void;
   };
   /** Attach an MF-owned texture to a render target three will draw into. */
   attachTarget(texture: GPUTexture, width: number, height: number, depth: boolean): unknown;
@@ -479,6 +481,8 @@ export function hashSceneNode(node: Scene3DNode): string {
     environment: node.environment
       ? [node.environment.assetId, node.environment.intensity, node.environment.background, node.environment.map !== null]
       : null,
+    /** F3: the curve and exposure change every lit pixel. Absent and `none` are the same picture. */
+    toneMapping: node.toneMapping && node.toneMapping.operator !== 'none' ? [node.toneMapping.operator, node.toneMapping.exposure] : null,
     depthPlane: node.depthPlane,
     width: node.width,
     height: node.height,

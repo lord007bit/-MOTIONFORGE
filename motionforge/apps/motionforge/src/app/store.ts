@@ -16,7 +16,7 @@ import type { ProjectSummary, SaveResult, SessionSnapshot, StoredAsset } from '@
 import type { BootContext } from './bootstrap.js';
 import { buildTestSignal, writeWav } from './test-signal.js';
 import { modelMimeType, parseModelAsset } from '../platform/models.js';
-import { parseEnvironmentAsset, ENVIRONMENT_MIME_TYPE } from '../platform/environments.js';
+import { parseEnvironmentAsset, environmentMimeType } from '../platform/environments.js';
 
 export interface Notice {
   readonly id: number;
@@ -75,7 +75,7 @@ export interface AppStore {
    * Resolves to the stored asset, or `null` after notifying why it was refused.
    */
   importModel(file: File): Promise<StoredAsset | null>;
-  /** Import a Radiance .hdr environment map (R6.7). */
+  /** Import a Radiance .hdr or OpenEXR .exr environment map (R6.7, F2). */
   importEnvironment(file: File): Promise<StoredAsset | null>;
   /**
    * Import an audio file and place it on the timeline in one action.
@@ -474,7 +474,7 @@ export function useAppStore(boot: BootContext): AppStore {
         {
           id,
           name: file.name,
-          mimeType: ENVIRONMENT_MIME_TYPE,
+          mimeType: environmentMimeType(bytes),
           bytes: bytes.byteLength,
           width: environment.width,
           height: environment.height,
@@ -488,7 +488,7 @@ export function useAppStore(boot: BootContext): AppStore {
       notify(
         parsed.notes.length > 0 ? 'info' : 'success',
         written.value.duplicate ? `“${file.name}” was already imported.` : `Imported “${file.name}”.`,
-        [`HDR environment, ${String(environment.width)}×${String(environment.height)}. Select a 3D layer and press Use to light it.`, ...parsed.notes].join(' '),
+        [`${environmentMimeType(bytes) === 'image/x-exr' ? 'OpenEXR' : 'HDR'} environment, ${String(environment.width)}×${String(environment.height)}. Select a 3D layer and press Use to light it.`, ...parsed.notes].join(' '),
       );
       await refreshAssets();
       return written.value.asset;

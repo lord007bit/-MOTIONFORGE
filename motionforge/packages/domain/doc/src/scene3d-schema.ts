@@ -343,7 +343,36 @@ export interface Scene3D {
    * unchanged.
    */
   readonly environment?: SceneEnvironment | null;
+  /**
+   * How the scene's linear light is mapped to displayable values (v9, R6 follow-up F3). Absent or
+   * `null` means no tone mapping: values above 1 clip, exactly as every scene before v9 rendered.
+   */
+  readonly toneMapping?: SceneToneMapping | null;
 }
+
+/**
+ * Tone mapping (R6 follow-up F3): a curve applied to each material's lit colour before it is
+ * stored, so highlights brighter than white roll off instead of clipping. Without it a bright
+ * environment map at intensity 1 washed a white object out to flat white (R6.7's known limit).
+ *
+ * Applied to what the scene **draws** — materials, and the environment when it is the backdrop —
+ * and not to the solid background colour, which is a compositing colour (it must stay exactly
+ * the authored value so a 3D layer composites over 2D content as set).
+ */
+export interface SceneToneMapping {
+  readonly operator: ToneMappingOperator;
+  /** Exposure in stops (EV), applied before the curve: +1 doubles the light. {@link TONE_MAPPING_EXPOSURE_RANGE}. */
+  readonly exposure: number;
+}
+
+/**
+ * The curves three's renderer provides (no new code paths): ACES Filmic, AgX, Khronos PBR Neutral
+ * and Reinhard. `none` keeps the clip-at-1 behaviour (and ignores exposure).
+ */
+export type ToneMappingOperator = 'none' | 'aces' | 'agx' | 'neutral' | 'reinhard';
+export const TONE_MAPPING_OPERATORS: readonly ToneMappingOperator[] = Object.freeze(['none', 'aces', 'agx', 'neutral', 'reinhard']);
+/** Stops either side of 0. ±10 EV is a factor of 1024: beyond that is a typo, not a look. */
+export const TONE_MAPPING_EXPOSURE_RANGE = 10;
 
 /**
  * A scene's environment (R6.7): an equirectangular HDR image that lights every material — the
@@ -756,6 +785,7 @@ export function validateScene3D(
       ] as LinearRgba4,
       shadowsEnabled: source['shadowsEnabled'] !== false,
       ...readEnvironment(source['environment'], report),
+      ...readToneMapping(source['toneMapping'], report),
     },
     issues,
   };
@@ -786,6 +816,27 @@ function readEnvironment(value: unknown, report: (path: string, message: string)
       background: e['background'] === true,
     },
   };
+}
+
+/**
+ * Normalise a stored tone mapping (F3). An unknown operator is dropped with an issue (the scene
+ * then renders untone-mapped, as before v9); exposure is clamped to the range.
+ */
+function readToneMapping(value: unknown, report: (path: string, message: string) => void): { toneMapping?: SceneToneMapping | null } {
+  if (value === undefined) return {};
+  if (value === null) return { toneMapping: null };
+  const t = typeof value === 'object' ? (value as Record<string, unknown>) : null;
+  const operator = t?.['operator'];
+  if (!t || typeof operator !== 'string' || !(TONE_MAPPING_OPERATORS as readonly string[]).includes(operator)) {
+    report('scene3d.toneMapping', `has no known operator (${TONE_MAPPING_OPERATORS.join(', ')}); the scene is not tone mapped`);
+    return { toneMapping: null };
+  }
+  const exposure = t['exposure'];
+  if (exposure !== undefined && !(typeof exposure === 'number' && Number.isFinite(exposure))) {
+    report('scene3d.toneMapping.exposure', 'is not a number; using 0');
+  }
+  const ev = typeof exposure === 'number' && Number.isFinite(exposure) ? exposure : 0;
+  return { toneMapping: { operator: operator as ToneMappingOperator, exposure: clamp(ev, -TONE_MAPPING_EXPOSURE_RANGE, TONE_MAPPING_EXPOSURE_RANGE) } };
 }
 
 /**

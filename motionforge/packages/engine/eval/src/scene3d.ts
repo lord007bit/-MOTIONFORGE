@@ -167,6 +167,9 @@ export function buildScene3DNode(options: Scene3DEvalOptions): Scene3DBuildResul
             map: options.environments?.get(scene.environment.assetId) ?? null,
           }
         : null,
+      ...(scene.toneMapping && scene.toneMapping.operator !== 'none'
+        ? { toneMapping: { operator: scene.toneMapping.operator, exposure: scene.toneMapping.exposure } }
+        : {}),
       width: options.width,
       height: options.height,
       rendered,
