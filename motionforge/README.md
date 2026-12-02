@@ -59,7 +59,7 @@ Each row is verified against the tree. Evidence is a file or test you can open.
 | Node graph | 21 node types including a **Time** node; per-layer graphs, culled live previews; number and colour parameters keyframed with a stopwatch (tracks on the host layer, ADR-0018); evaluated per frame by one CPU path shared by preview and export, so an animated graph exports exactly as it previews; *View on canvas* shows any node's output in the viewport | `packages/engine/graph`, `features/graph`, `apps/motionforge/src/renderer/graph-pixels.ts`, `tests/unit/graph-export-parity.test.ts`, `tests/unit/graph-time.test.ts`, `tests/e2e/journeys.spec.ts` (J3) |
 | Particles | Deterministic CPU simulation: 5 emitter shapes, 6 force kinds, trails | `packages/engine/sim`, `tests/e2e/particle-layer.spec.ts` |
 | Audio | Import and decode, waveform, multi-clip preview mixing, audio-to-property bindings, mixdown into export | `packages/engine/audio`, `platform/audio-playback.ts`, `tests/e2e/audio-layer.spec.ts` |
-| 3D | Primitives (box, sphere, plane, cylinder, cone, torus, capsule), 4 light types, 2 camera types, shadows; composited in the 2D preview and in export; screen-aligned depth placement | `packages/engine/scene3d`, `features/viewport3d`, `tests/e2e/viewport-composition-3d.spec.ts`, `tests/e2e/export-3d.spec.ts`, `tests/e2e/depth-placement.spec.ts` |
+| 3D | Primitives (box, sphere, plane, cylinder, cone, torus, capsule), **imported glTF/GLB models** (static meshes, PBR materials, embedded textures; caps 32 MB, 500k triangles, 256 meshes, 16 textures, 4096 px; schema v8, ADR-0022), 4 light types, 2 camera types, shadows. In the 3D viewport: click and shift-click picking, an outliner in sync, a translate/rotate/scale gizmo (local/world, snapping, one undo entry per drag; nudge buttons as the keyboard alternative), base-colour/normal/roughness texture slots that take any imported image (an image from the media library is added to the project when picked), and on-demand drawing (an idle viewport renders nothing). **HDR environment lighting**: import a Radiance `.hdr` map and use it on a 3D layer, with intensity and an optional background (ADR-0023). Position, rotation, scale, opacity, light intensity and camera FOV/ortho height are keyable from the property tree, the timeline and the viewport. Composited in the 2D preview and in export, in sRGB like every other layer; screen-aligned depth placement | `packages/engine/scene3d`, `features/viewport3d`, `tests/e2e/journeys.spec.ts` (J4), `tests/e2e/r6-3d-direct.spec.ts`, `tests/gpu/scene3d-model.spec.ts`, `tests/e2e/export-3d.spec.ts`, `tests/e2e/depth-placement.spec.ts` |
 | Rendering | Worker-owned WebGPU device; deterministic render-plan compiler; on-demand preview with frame-signature skipping; textures cached by a content-correct key (producer revision or full-buffer hash); device-loss recovery; honest "no adapter" state | `packages/platform/gpu`, `packages/engine/render`, `apps/motionforge/src/workers/render.worker.ts` |
 | Export | PNG/JPEG still and sequence (one download per frame); WebM (VP8/VP9/AV1, optional Opus); post-export verification; tiled export. Layers that can't be drawn are named with the reason, using the same wording in the viewport banner, the export queue and the inspector | `packages/engine/export`, `tests/e2e/export.spec.ts` |
 
@@ -71,16 +71,18 @@ These are confirmed in code. The plan stage that addresses each is shown.
 |---|---|---|
 | A graph using a Layer Source (`input.layer`) node renders nothing, and says why | Track mattes and the effect stack cover "a layer seen through another" and "an effect on a layer" | ADR-0019; revisit with a GPU graph path |
 | Graphs execute on the CPU on the main thread; an animated graph re-executes every frame (hundreds of ms at 1280×720 on SwiftShader) | Still graphs are cached and cost nothing to scrub | GPU graph path not justified yet (ADR-0021) |
-| 3D objects move only by nudge buttons; no click-picking, texture UI or model import | — | R6 |
+| Imported models are static: no animations, skinning or morph targets; no Draco/meshopt/KTX2 compression | A model imports in its base shape and the import names what it left out | Postponed (plan §R6.5) |
+| Environment maps are Radiance `.hdr` only (no OpenEXR), and there is no tone mapping: a bright map clips highlights | Lower the environment intensity; it acts as the exposure control | Postponed (ADR-0023) |
 | No MP4, no ZIP for image sequences | — | R7 |
 | Video layers, expressions, beat detection, Firefox/Safari | Postponed (plan §13) | — |
 | Particles are CPU-only | The GPU kernel exists and is tested but has no production call site (ADR-0007) | Postponed |
 
-The R3–R5 limitations previously listed here (layer management, compositions and precomps,
+The R3–R6 limitations previously listed here (layer management, compositions and precomps,
 the property tree, colour animation, markers, the work area, multi-track key drags, graph time and
-animatable graph parameters, track mattes, glow, gradient and fill effects) are closed. See
-[`R3_RESULTS.md`](docs/renovation/R3_RESULTS.md), [`R4_RESULTS.md`](docs/renovation/R4_RESULTS.md)
-and [`R5_RESULTS.md`](docs/renovation/R5_RESULTS.md).
+animatable graph parameters, track mattes, glow, gradient and fill effects, 3D picking, gizmos,
+textures, 3D keys and model import) are closed. See
+[`R3_RESULTS.md`](docs/renovation/R3_RESULTS.md), [`R4_RESULTS.md`](docs/renovation/R4_RESULTS.md),
+[`R5_RESULTS.md`](docs/renovation/R5_RESULTS.md) and [`R6_RESULTS.md`](docs/renovation/R6_RESULTS.md).
 
 ## Effects catalogue
 
@@ -109,6 +111,11 @@ order after masks and before the track matte (spec §5.4).
 
 **Presets** (the effect stack's *Presets* menu): Soft glow (glow), Neon (fill + glow), Duotone
 (tint), Sunset ramp (gradient ramp), Soft shadow (drop shadow).
+
+**Per-effect presets** (buttons in an expanded effect's body): three looks for every effect, for
+example Blur Subtle / Soft focus / Defocus, Glow Soft / Tight / Bloom, Tint Greyscale / Duotone /
+Sepia. A preset sets the parameters it names and resets the rest to their defaults, keeps the
+effect's mix, position and enabled state, and is one undoable edit.
 
 **Track mattes** (spec §3.2): alpha, alpha inverted, luma, luma inverted. The matte layer is chosen
 from the layer row's menu or badge. Parity max Δ is 0 for alpha and luma, and 1 for the inverted

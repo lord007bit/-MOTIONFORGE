@@ -32,7 +32,7 @@
  * `rasterise`.
  */
 import type { ProjectDocument } from '@mf/doc';
-import type { EvaluateOptions, GraphFrameRenderer, ImagePixelSource } from '@mf/eval';
+import type { EvaluateOptions, GraphFrameRenderer, ImagePixelSource, Scene3DEnvironmentSource, Scene3DModelSource } from '@mf/eval';
 import type { Scene3DNode } from '@mf/ir';
 import { compileFrame } from '@mf/render';
 import { profileBegin, profileSpan } from '../platform/profiling.js';
@@ -63,6 +63,10 @@ export interface ExportRuntimeOptions {
   readonly renderer: RendererClient;
   /** Decoded image assets, in the form the evaluator accepts. */
   readonly imagePixels?: ImagePixelSource;
+  /** Parsed 3D models (R6.5), so model objects export as they preview. */
+  readonly models?: Scene3DModelSource;
+  /** Decoded environment maps (R6.7), so a lit scene exports as it previews. */
+  readonly environments?: Scene3DEnvironmentSource;
   /** Font ids that could not be loaded, so the evaluator can report them rather than draw nothing. */
   readonly textUnavailable?: ReadonlyMap<string, string>;
   /**
@@ -131,6 +135,8 @@ export function createAppFrameSource(
 
   const evaluateOptions: Omit<EvaluateOptions, 'compositionId'> = {
     ...(imagePixels === undefined ? {} : { imagePixels }),
+    ...(options.models === undefined ? {} : { models: options.models }),
+    ...(options.environments === undefined ? {} : { environments: options.environments }),
     graphFrame,
     ...(options.textUnavailable === undefined ? {} : { textUnavailable: options.textUnavailable }),
     ...(options.bindingValues === undefined ? {} : { bindingValues: options.bindingValues }),

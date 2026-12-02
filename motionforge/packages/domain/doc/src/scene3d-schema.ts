@@ -58,6 +58,15 @@ export function isPrimitiveKind(value: unknown): value is PrimitiveKind {
 }
 
 /**
+ * What a scene object draws: a built-in primitive, or an imported model (v8, R6.5).
+ *
+ * `'model'` is deliberately not in `PRIMITIVE_KINDS`: that list is what the primitive builder and
+ * the "add object" buttons enumerate, and a model has no parameters to build from — it names an
+ * asset. Keeping it out means every exhaustive switch over primitives stays exhaustive.
+ */
+export type SceneObjectKind = PrimitiveKind | 'model';
+
+/**
  * Geometry parameters.
  *
  * One interface with every field present, rather than a discriminated union per primitive.
@@ -276,7 +285,12 @@ export const IDENTITY_TRANSFORM_3D: SceneObjectTransform = Object.freeze({
 export interface SceneObject {
   readonly id: string;
   readonly name: string;
-  readonly primitive: PrimitiveKind;
+  readonly primitive: SceneObjectKind;
+  /**
+   * The imported model this object draws (v8). Present iff `primitive === 'model'`. `geometry` is
+   * kept (and ignored) on a model object, so the shape stays uniform.
+   */
+  readonly modelAssetId?: string;
   readonly geometry: GeometryParameters;
   readonly material: MaterialDescription;
   readonly transform: SceneObjectTransform;
@@ -323,7 +337,29 @@ export interface Scene3D {
   readonly background: LinearRgba4;
   /** Render shadows at all. A global switch so a heavy scene can be lightened in one click. */
   readonly shadowsEnabled: boolean;
+  /**
+   * Image-based lighting from an imported HDR environment map (v8, R6.7). Absent or `null`: the
+   * scene is lit by its lights and ambient only, as before. Optional so every earlier scene reads
+   * unchanged.
+   */
+  readonly environment?: SceneEnvironment | null;
 }
+
+/**
+ * A scene's environment (R6.7): an equirectangular HDR image that lights every material — the
+ * reflections a metal needs and the soft fill a dielectric gets from its surroundings.
+ */
+export interface SceneEnvironment {
+  /** An asset of kind `environment`. */
+  readonly assetId: string;
+  /** Multiplies the environment's light. 0 to {@link ENVIRONMENT_INTENSITY_MAX}. */
+  readonly intensity: number;
+  /** Also draw the environment behind the scene instead of the background colour (opaque). */
+  readonly background: boolean;
+}
+
+/** The highest environment intensity the document keeps; a typed 1e6 is a mistake, not a look. */
+export const ENVIRONMENT_INTENSITY_MAX = 10;
 
 export const DEFAULT_SCENE_3D: Scene3D = Object.freeze({
   objects: [],
@@ -564,10 +600,16 @@ export function validateScene3D(
     }
     seenIds.add(id);
     const primitive = o['primitive'];
+    const modelAssetId = typeof o['modelAssetId'] === 'string' && o['modelAssetId'].length > 0 ? o['modelAssetId'] : null;
+    if (primitive === 'model' && modelAssetId === null) {
+      report(`obj.${id}.modelAssetId`, 'a model object must name its model asset; drawn as a box');
+    }
+    const isModel = primitive === 'model' && modelAssetId !== null;
     objects.push({
       id,
       name: typeof o['name'] === 'string' ? o['name'] : id,
-      primitive: isPrimitiveKind(primitive) ? primitive : 'box',
+      primitive: isModel ? 'model' : isPrimitiveKind(primitive) ? primitive : 'box',
+      ...(isModel ? { modelAssetId } : {}),
       geometry: readGeometry(o['geometry'], `obj.${id}.geometry`),
       material: readMaterial(o['material']),
       transform: readTransform(o['transform']),
@@ -713,8 +755,36 @@ export function validateScene3D(
         clamp(background[3]!, 0, 1),
       ] as LinearRgba4,
       shadowsEnabled: source['shadowsEnabled'] !== false,
+      ...readEnvironment(source['environment'], report),
     },
     issues,
+  };
+}
+
+/**
+ * Normalise a stored environment. Anything that is not an object naming an asset is dropped with
+ * an issue rather than kept half-formed: a scene with no environment renders correctly, a scene
+ * with a malformed one would not. Whether the asset exists is the document validator's question.
+ */
+function readEnvironment(value: unknown, report: (path: string, message: string) => void): { environment?: SceneEnvironment | null } {
+  if (value === undefined) return {};
+  if (value === null) return { environment: null };
+  const e = typeof value === 'object' ? (value as Record<string, unknown>) : null;
+  if (!e || typeof e['assetId'] !== 'string' || e['assetId'] === '') {
+    report('scene3d.environment', 'is not an environment (it names no asset); the scene is lit without it');
+    return { environment: null };
+  }
+  const intensity = e['intensity'];
+  if (intensity !== undefined && !(typeof intensity === 'number' && Number.isFinite(intensity))) {
+    report('scene3d.environment.intensity', 'is not a number; using 1');
+  }
+  const value01 = typeof intensity === 'number' && Number.isFinite(intensity) ? intensity : 1;
+  return {
+    environment: {
+      assetId: e['assetId'],
+      intensity: clamp(value01, 0, ENVIRONMENT_INTENSITY_MAX),
+      background: e['background'] === true,
+    },
   };
 }
 

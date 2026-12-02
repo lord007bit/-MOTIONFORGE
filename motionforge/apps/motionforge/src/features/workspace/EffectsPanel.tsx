@@ -24,6 +24,7 @@ import type { BlendMode, Effect, Layer, Mask, ProjectDocument, Rgba } from '@mf/
 import {
   BLEND_MODE_LABELS,
   EFFECT_CATALOGUE,
+  EFFECT_PARAM_PRESETS,
   EFFECT_PRESETS,
   MASK_MODES,
   defaultGeometry,
@@ -325,6 +326,30 @@ function EffectRow({
                   />
                 </div>
               </div>
+              {(EFFECT_PARAM_PRESETS[effect.type] ?? []).length > 0 ? (
+                // Presets per effect (R5 UX track): one button per look, like the stack presets
+                // below — each reachable with Tab and named for what it does.
+                <div className={styles['addRow']} role="group" aria-label={`${label} presets`}>
+                  {EFFECT_PARAM_PRESETS[effect.type]!.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={styles['addButton']}
+                      data-testid={`effect-preset-${effect.id}-${preset.id}`}
+                      title={preset.description}
+                      aria-label={`Apply the ${preset.label} preset to ${label}`}
+                      disabled={disabled}
+                      onClick={() => {
+                        onCommand(`Apply ${label} preset ${preset.label}`, (doc) =>
+                          effectCommands.applyEffectParamPreset(doc, layerId, effect.id, preset.id),
+                        );
+                      }}
+                    >
+                      ✦ {preset.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               <div className={styles['addRow']}>
                 <button
                   type="button"

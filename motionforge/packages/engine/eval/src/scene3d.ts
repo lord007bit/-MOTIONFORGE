@@ -25,8 +25,10 @@ import type {
   IrEffect,
   Mat3,
   Scene3DCameraIr,
+  Scene3DEnvironmentIr,
   Scene3DLightIr,
   Scene3DMaterialIr,
+  Scene3DModelIr,
   Scene3DNode,
   Scene3DObjectIr,
   Scene3DRender,
@@ -54,6 +56,10 @@ export interface Scene3DEvalOptions {
   readonly images: ReadonlyMap<string, { readonly width: number; readonly height: number; readonly data: Uint8ClampedArray }> | undefined;
   /** Rendered pixels per 3D layer id, published by the app after the scene renders. */
   readonly renders: ReadonlyMap<string, Scene3DRender> | undefined;
+  /** Parsed models by asset id (R6.5). A model object whose asset is absent draws nothing, reported. */
+  readonly models?: ReadonlyMap<string, Scene3DModelIr> | undefined;
+  /** Decoded HDR environments by asset id (R6.7). A scene whose map is absent is lit without it, reported. */
+  readonly environments?: ReadonlyMap<string, Scene3DEnvironmentIr> | undefined;
 }
 
 /**
@@ -90,6 +96,12 @@ function resolveProperty(
 export interface Scene3DBuildResult {
   readonly node: Scene3DNode | null;
   readonly reason: string;
+  /**
+   * Objects the node includes but cannot draw — today, model objects whose model is not loaded
+   * (R6.5). The node is still valid; the caller reports these so an export does not say `Done`
+   * over a missing model.
+   */
+  readonly missing?: readonly string[];
 }
 
 /**
@@ -147,12 +159,39 @@ export function buildScene3DNode(options: Scene3DEvalOptions): Scene3DBuildResul
       ambientIntensity: scene.ambientIntensity,
       background: scene.background,
       shadowsEnabled: scene.shadowsEnabled,
+      environment: scene.environment
+        ? {
+            assetId: scene.environment.assetId,
+            intensity: scene.environment.intensity,
+            background: scene.environment.background,
+            map: options.environments?.get(scene.environment.assetId) ?? null,
+          }
+        : null,
       width: options.width,
       height: options.height,
       rendered,
     },
     reason: '',
+    ...(missingModels(scene, options).length > 0 ? { missing: missingModels(scene, options) } : {}),
   };
+}
+
+/**
+ * Sentences for model objects whose model, and an environment whose map, is not available to this
+ * evaluation. An unloaded environment still draws the scene — lit by its lights only — so it is a
+ * note, not an omission of pixels; it goes through the same channel so export reports it.
+ */
+function missingModels(scene: Scene3D, options: Scene3DEvalOptions): string[] {
+  const out: string[] = [];
+  if (scene.environment && !options.environments?.has(scene.environment.assetId)) {
+    out.push('the environment map is not loaded, so the scene is lit by its lights only');
+  }
+  for (const object of scene.objects) {
+    if (object.primitive !== 'model') continue;
+    if (object.modelAssetId !== undefined && options.models?.has(object.modelAssetId)) continue;
+    out.push(`the model for “${object.name}” is not loaded, so that object draws nothing`);
+  }
+  return out;
 }
 
 /**
@@ -189,6 +228,26 @@ function buildObject(
   object: SceneObject,
   options: Scene3DEvalOptions,
 ): Scene3DObjectIr {
+  if (object.primitive === 'model') {
+    const model = object.modelAssetId !== undefined ? options.models?.get(object.modelAssetId) ?? null : null;
+    const lo = model?.boundsMin ?? [-0.5, -0.5, -0.5];
+    const hi = model?.boundsMax ?? [0.5, 0.5, 0.5];
+    return {
+      id: object.id,
+      primitive: 'model',
+      /** The bounds, so picking and the outline need no model data (and work before it loads). */
+      geometry: { minX: lo[0], minY: lo[1], minZ: lo[2], maxX: hi[0], maxY: hi[1], maxZ: hi[2] },
+      model,
+      material: buildMaterial(object.material, options, object.id),
+      position: resolveTransform(object.transform.position, 'position', 'object', object.id, options),
+      rotationDeg: resolveTransform(object.transform.rotationDeg, 'rotation', 'object', object.id, options),
+      scale: resolveTransform(object.transform.scale, 'scale', 'object', object.id, options),
+      visible: object.visible,
+      castShadow: object.castShadow,
+      receiveShadow: object.receiveShadow,
+      parentId: object.parentId,
+    };
+  }
   return {
     id: object.id,
     primitive: object.primitive,
@@ -245,7 +304,9 @@ function buildMaterial(
       'object',
       objectId,
       'material.opacity',
-      1,
+      // The authored opacity is the base colour's alpha (BUG-42: it used to be a constant 1, so
+      // the viewport's opacity field changed the document and nothing on screen).
+      material.baseColor[3],
       options.frame,
     ),
     baseColorTexture: texture(material.baseColorTextureId, true),

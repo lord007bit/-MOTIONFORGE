@@ -15,11 +15,13 @@
  * a local copy of the scene would look identical and silently disagree with the document the
  * moment an undo ran.
  */
-import type { ProjectDocument } from '@mf/doc';
+import { ENVIRONMENT_INTENSITY_MAX, type DocumentAsset, type ProjectDocument } from '@mf/doc';
 import type { Layer } from '@mf/doc';
 import type { IdSource } from '@mf/core';
 import {
   removeSceneCamera,
+  setSceneEnvironmentAsset,
+  updateSceneEnvironment,
   removeSceneLight,
   setActiveCamera,
   updateSceneCamera,
@@ -40,6 +42,12 @@ export interface Scene3DPanelProps {
   /** See the note on `ParticlePanelProps.chrome`. */
   readonly chrome?: 'bare' | 'framed';
   readonly ids: IdSource;
+  /** Imported HDR environment maps (R6.7), offered as the scene's environment. */
+  readonly environmentAssets?: readonly DocumentAsset[];
+  /** Asset ids whose map is decoded and ready to light the scene. */
+  readonly loadedEnvironmentIds?: ReadonlySet<string>;
+  /** Asset id → why its map could not be decoded. */
+  readonly environmentProblems?: Readonly<Record<string, string>>;
 }
 
 export function Scene3DPanel(props: Scene3DPanelProps): React.ReactElement {
@@ -146,6 +154,16 @@ export function Scene3DPanel(props: Scene3DPanelProps): React.ReactElement {
         />
         <span>Shadows</span>
       </label>
+
+      <EnvironmentMapControls
+        scene={scene}
+        layerId={layerId}
+        doc={doc}
+        run={run}
+        assets={props.environmentAssets ?? []}
+        loaded={props.loadedEnvironmentIds}
+        problems={props.environmentProblems ?? {}}
+      />
 
       {/* ---- lights ---- */}
       <h4 className={styles.stackTitle}>Lights</h4>
@@ -277,5 +295,99 @@ export function Scene3DPanel(props: Scene3DPanelProps): React.ReactElement {
         </ul>
       )}
     </section>
+  );
+}
+
+/**
+ * The scene's HDR environment (R6.7): which map, how strong, and whether it is also the backdrop.
+ * The status line says whether the map is actually lighting the scene, because a map that is still
+ * decoding or failed to decode looks exactly like a scene without one.
+ */
+function EnvironmentMapControls(props: {
+  readonly scene: NonNullable<Layer['scene']>;
+  readonly layerId: string;
+  readonly doc: ProjectDocument;
+  readonly run: (label: string, fn: (doc: ProjectDocument) => ProjectDocument) => void;
+  readonly assets: readonly DocumentAsset[];
+  readonly loaded: ReadonlySet<string> | undefined;
+  readonly problems: Readonly<Record<string, string>>;
+}): React.ReactElement {
+  const { scene, layerId, run } = props;
+  const environment = scene.environment ?? null;
+  const declared = environment ? (props.doc.assets ?? []).find((a) => a.id === environment.assetId) : undefined;
+  const options = [...props.assets];
+  if (declared && !options.some((a) => a.id === declared.id)) options.push(declared);
+  const status = !environment
+    ? props.assets.length === 0
+      ? 'No environment map. Import a Radiance .hdr file in the Media panel to light metals and soft fill.'
+      : 'No environment map: the scene is lit by its lights and ambient only.'
+    : props.problems[environment.assetId]
+      ? `Not lighting the scene: ${props.problems[environment.assetId]!}`
+      : props.loaded?.has(environment.assetId)
+        ? `Lit by ${declared?.name ?? 'its environment map'}.`
+        : 'Loading the environment map…';
+  return (
+    <div data-testid="scene3d-environment">
+      <label className={styles.row}>
+        <span>Environment map</span>
+        <select
+          data-testid="scene3d-environment-map"
+          value={environment?.assetId ?? ''}
+          onChange={(event) => {
+            const id = event.target.value;
+            if (id === '') {
+              run('Remove environment map', (current) => updateSceneEnvironment(current, layerId, null));
+              return;
+            }
+            const asset = options.find((a) => a.id === id);
+            if (!asset) return;
+            run(`Light with ${asset.name}`, (current) => {
+              const lit = setSceneEnvironmentAsset(current, layerId, asset);
+              return 'refused' in lit ? current : lit.doc;
+            });
+          }}
+        >
+          <option value="">None</option>
+          {options.map((asset) => (
+            <option key={asset.id} value={asset.id}>{asset.name}</option>
+          ))}
+        </select>
+      </label>
+      {environment && (
+        <>
+          <label className={styles.row}>
+            <span>Environment intensity</span>
+            <input
+              type="range"
+              min={0}
+              max={ENVIRONMENT_INTENSITY_MAX}
+              step={0.05}
+              value={environment.intensity}
+              data-testid="scene3d-environment-intensity"
+              onChange={(event) =>
+                run('Set environment intensity', (current) =>
+                  updateSceneEnvironment(current, layerId, { intensity: Number(event.target.value) }),
+                )
+              }
+            />
+            <output className={styles.rowMeta}>{environment.intensity.toFixed(2)}</output>
+          </label>
+          <label className={styles.row}>
+            <input
+              type="checkbox"
+              checked={environment.background}
+              data-testid="scene3d-environment-background"
+              onChange={(event) =>
+                run('Toggle environment background', (current) =>
+                  updateSceneEnvironment(current, layerId, { background: event.target.checked }),
+                )
+              }
+            />
+            <span>Show as background</span>
+          </label>
+        </>
+      )}
+      <p className={`${styles.hintLine ?? ''} ${styles.sceneStatus ?? ''}`} role="status" data-testid="scene3d-environment-status">{status}</p>
+    </div>
   );
 }

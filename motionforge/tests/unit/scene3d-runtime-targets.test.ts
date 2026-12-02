@@ -31,6 +31,13 @@ describe('runtime color + depth target ownership', () => {
     expect(internals.ensureTarget('too-large', 4096, 2160)).toBeNull();
     expect(createTexture).toHaveBeenCalledTimes(1);
   });
+  it('BUG-45: the colour target encodes to sRGB on write, so its readback is display-ready', () => {
+    // The readback goes straight to an ImageData (viewport) and to the compositor as sRGB image
+    // bytes (preview, export). A plain rgba8unorm target stored linear light there, unencoded.
+    const { internals, createTexture } = harness();
+    internals.ensureTarget('a', 64, 64);
+    expect(createTexture).toHaveBeenCalledWith(expect.objectContaining({ format: 'rgba8unorm-srgb' }));
+  });
   it('releases bridge attachments before colors on resize and deletion', () => {
     const { internals, runtime, events } = harness();
     internals.ensureTarget('a', 64, 64);

@@ -189,7 +189,7 @@ describe('serialization round trip', () => {
   });
 
   it('refuses a document from a newer schema with a clear code', () => {
-    const r = deserializeProject(JSON.stringify({ ...make(), schemaVersion: 8 }));
+    const r = deserializeProject(JSON.stringify({ ...make(), schemaVersion: CURRENT_SCHEMA_VERSION + 1 }));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.code).toBe('UNSUPPORTED_SCHEMA_VERSION');
   });

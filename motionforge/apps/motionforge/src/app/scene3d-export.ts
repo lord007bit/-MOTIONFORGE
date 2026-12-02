@@ -55,7 +55,15 @@ export function createScene3DExportRenderer(): Scene3DExportRenderer {
 
   const ensure = async (): Promise<Scene3DRuntime | null> => {
     if (disposed) return null;
-    if (runtime) return runtime;
+    /**
+     * A runtime that is still starting is awaited by every caller, not only the first (BUG-48).
+     * Returning it straight away answered a concurrent request "not ready", and the preview kept
+     * that answer: the second of two requests at start-up is usually the one that matters.
+     */
+    if (runtime) {
+      if (starting) await starting;
+      return disposed ? null : runtime;
+    }
 
     const created = new Scene3DRuntime({
       createBridge: async (device) => {

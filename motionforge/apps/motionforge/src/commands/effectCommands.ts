@@ -142,6 +142,80 @@ export const EFFECT_PRESETS: readonly EffectPreset[] = Object.freeze([
   },
 ] satisfies readonly EffectPreset[]);
 
+/**
+ * Presets **per effect** (R5 UX track: "presets per effect"): named looks for one effect already
+ * in the stack, applied from that effect's body. A preset is a complete look, so every parameter it
+ * does not name returns to its default. It never touches the effect's identity, its place in the
+ * stack, its mix or whether it is enabled. Ramp points are fractions of the composition, resolved
+ * when applied. An animated parameter is keyed at the playhead by the caller's usual
+ * `keyAnimatedChanges` step, exactly as a slider edit would be (R4.2).
+ *
+ * Every catalogue effect has at least two, and a unit test fails if a new effect type has none.
+ */
+export interface EffectParamPreset {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly params?: Readonly<Record<string, number>>;
+  readonly color?: Rgba;
+  readonly secondaryColor?: Rgba;
+}
+
+const rgb = (r: number, g: number, b: number): Rgba => ({ r, g, b, a: 1 });
+
+export const EFFECT_PARAM_PRESETS: Readonly<Record<EffectType, readonly EffectParamPreset[]>> = Object.freeze({
+  'gaussian-blur': [
+    { id: 'subtle', label: 'Subtle', description: 'Takes the edge off.', params: { radius: 2 } },
+    { id: 'soft-focus', label: 'Soft focus', description: 'A clearly soft image.', params: { radius: 8 } },
+    { id: 'defocus', label: 'Defocus', description: 'Out of focus: shapes only.', params: { radius: 30 } },
+  ],
+  'directional-blur': [
+    { id: 'horizontal-streak', label: 'Horizontal streak', description: 'Fast sideways motion.', params: { angleDeg: 0, length: 32 } },
+    { id: 'vertical-drop', label: 'Vertical drop', description: 'Falling or rising motion.', params: { angleDeg: 90, length: 24 } },
+    { id: 'diagonal-swipe', label: 'Diagonal swipe', description: 'A short diagonal smear.', params: { angleDeg: 45, length: 12 } },
+  ],
+  'drop-shadow': [
+    { id: 'soft', label: 'Soft', description: 'A diffuse shadow below and to the right.', params: { offsetX: 10, offsetY: 14, blur: 18, shadowOpacity: 0.45 }, color: rgb(0, 0, 0) },
+    { id: 'hard', label: 'Hard', description: 'A crisp, close, dark shadow.', params: { offsetX: 4, offsetY: 4, blur: 0, shadowOpacity: 0.8 }, color: rgb(0, 0, 0) },
+    { id: 'long', label: 'Long', description: 'A long, faint, slightly blurred shadow.', params: { offsetX: 24, offsetY: 24, blur: 6, shadowOpacity: 0.3 }, color: rgb(0, 0, 0) },
+  ],
+  glow: [
+    { id: 'soft', label: 'Soft', description: 'A wide, gentle glow from the brightest parts.', params: { radius: 24, threshold: 0.6, intensity: 0.8 } },
+    { id: 'tight', label: 'Tight', description: 'A close, strong halo around everything.', params: { radius: 6, threshold: 0.2, intensity: 1.5 } },
+    { id: 'bloom', label: 'Bloom', description: 'Only highlights bloom, widely.', params: { radius: 40, threshold: 0.8, intensity: 1.2 } },
+  ],
+  'gradient-ramp': [
+    { id: 'top-down-fade', label: 'Top-down fade', description: 'Black at the top to white at the bottom.', params: { startX: 0.5, startY: 0, endX: 0.5, endY: 1, shape: 0 }, color: rgb(0, 0, 0), secondaryColor: rgb(1, 1, 1) },
+    { id: 'sunset', label: 'Sunset', description: 'Orange at the top to violet at the bottom.', params: { startX: 0.5, startY: 0, endX: 0.5, endY: 1, shape: 0 }, color: rgb(1, 0.55, 0.15), secondaryColor: rgb(0.35, 0.1, 0.55) },
+    { id: 'spotlight', label: 'Spotlight', description: 'White at the centre falling off to black.', params: { startX: 0.5, startY: 0.5, endX: 1, endY: 0.5, shape: 1 }, color: rgb(1, 1, 1), secondaryColor: rgb(0, 0, 0) },
+  ],
+  fill: [
+    { id: 'white', label: 'White', description: 'Solid white, keeping the shape.', color: rgb(1, 1, 1) },
+    { id: 'black', label: 'Black', description: 'Solid black, keeping the shape.', color: rgb(0, 0, 0) },
+    { id: 'neon-cyan', label: 'Neon cyan', description: 'A saturated cyan for neon looks.', color: rgb(0.1, 1, 0.85) },
+  ],
+  tint: [
+    { id: 'greyscale', label: 'Greyscale', description: 'Black to black, white to white.', color: rgb(0, 0, 0), secondaryColor: rgb(1, 1, 1) },
+    { id: 'duotone', label: 'Duotone', description: 'Shadows to deep blue, highlights to warm orange.', color: rgb(0.08, 0.06, 0.35), secondaryColor: rgb(1, 0.62, 0.25) },
+    { id: 'sepia', label: 'Sepia', description: 'Dark brown to cream.', color: rgb(0.16, 0.09, 0.03), secondaryColor: rgb(1, 0.94, 0.8) },
+  ],
+  'brightness-contrast': [
+    { id: 'brighten', label: 'Brighten', description: 'Lift everything a little.', params: { brightness: 0.2, contrast: 0 } },
+    { id: 'punchy', label: 'Punchy', description: 'More contrast, same brightness.', params: { brightness: 0, contrast: 0.35 } },
+    { id: 'faded', label: 'Faded', description: 'Low contrast, slightly lifted.', params: { brightness: 0.1, contrast: -0.35 } },
+  ],
+  'hue-saturation': [
+    { id: 'desaturate', label: 'Desaturate', description: 'Remove all colour.', params: { saturation: -1 } },
+    { id: 'vivid', label: 'Vivid', description: 'Stronger colour.', params: { saturation: 0.4 } },
+    { id: 'invert-hue', label: 'Opposite hue', description: 'Every hue turned half way round.', params: { hueDeg: 180 } },
+  ],
+  levels: [
+    { id: 'crush-blacks', label: 'Crush blacks', description: 'Darkest tenth goes to black.', params: { inLow: 0.1 } },
+    { id: 'lift-shadows', label: 'Lift shadows', description: 'Black becomes dark grey.', params: { outLow: 0.12 } },
+    { id: 'high-contrast', label: 'High contrast', description: 'Stretch the middle of the range.', params: { inLow: 0.15, inHigh: 0.85 } },
+  ],
+});
+
 /** The composition that holds `layerId`. */
 function compositionOfLayer(doc: ProjectDocument, layerId: string): ProjectDocument['compositions'][number] | undefined {
   return doc.compositions.find((c) => c.layers.some((l) => l.id === layerId));
@@ -230,6 +304,8 @@ export interface EffectCommands {
   readonly setEffectColor: (doc: ProjectDocument, layerId: string, effectId: string, key: 'color' | 'secondaryColor', color: Rgba) => ProjectDocument;
   /** Append a preset's effects, with fresh ids, in one step (R5 UX track). */
   readonly applyEffectPreset: (doc: ProjectDocument, layerId: string, presetId: string) => ProjectDocument;
+  /** Apply one of `EFFECT_PARAM_PRESETS[effect.type]` to an effect in the stack (one edit). */
+  readonly applyEffectParamPreset: (doc: ProjectDocument, layerId: string, effectId: string, presetId: string) => ProjectDocument;
 }
 
 export interface MaskCommands {
@@ -414,6 +490,29 @@ export const effectCommands: EffectMaskCommands = {
       added.push(effect);
     }
     return mapLayer(doc, layerId, (l) => ({ ...l, effects: [...(l.effects ?? []), ...added] }));
+  },
+
+  applyEffectParamPreset(doc, layerId, effectId, presetId) {
+    const effect = findLayer(doc, layerId)?.effects?.find((e) => e.id === effectId);
+    const preset = effect ? EFFECT_PARAM_PRESETS[effect.type]?.find((p) => p.id === presetId) : undefined;
+    if (!effect || !preset) return doc;
+    const fresh = defaultEffect(effect.type, effect.id);
+    let params: Record<string, number> = { ...fresh.params, ...(preset.params ?? {}) };
+    // Clamp against the merged values, so a pair like Levels' input black / white stays ordered.
+    for (const spec of effectSpec(effect.type)?.params ?? []) {
+      const v = params[spec.key];
+      if (v !== undefined) params = { ...params, [spec.key]: clampEffectParam(spec, params, v) };
+    }
+    let next: Effect = {
+      ...fresh,
+      enabled: effect.enabled,
+      opacity: effect.opacity,
+      params,
+      ...(preset.color ? { color: { ...preset.color } } : {}),
+      ...(preset.secondaryColor ? { secondaryColor: { ...preset.secondaryColor } } : {}),
+    };
+    if (effect.type === 'gradient-ramp') next = rampForComposition(next, doc, layerId, preset.params);
+    return mapEffect(doc, layerId, effectId, () => next);
   },
 
   removeEffect(doc, layerId, effectId) {

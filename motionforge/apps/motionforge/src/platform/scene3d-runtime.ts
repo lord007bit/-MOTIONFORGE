@@ -30,7 +30,7 @@ import {
   type RenderHandle,
   type SceneCache,
 } from '@mf/scene3d';
-import type { Scene3DNode } from '@mf/ir';
+import { hashString64, type Scene3DNode, type Scene3DTextureIr } from '@mf/ir';
 import type { Scene3DRender } from '@mf/ir';
 
 /**
@@ -332,9 +332,16 @@ export class Scene3DRuntime {
       }
     }
     this.budget.pin(layerId);
+    /**
+     * `rgba8unorm-srgb`, not `rgba8unorm` (BUG-45). three renders in linear light; a plain unorm
+     * target stores those values as they are, and every consumer of the readback — the viewport's
+     * `ImageData`, and the compositor, which takes image pixels as sRGB bytes — then showed linear
+     * light as if it were encoded: every 3D layer darker and more saturated than authored (a linear
+     * 0.2 grey displayed as 51 instead of 124). An `-srgb` format encodes once, on write, in hardware.
+     */
     const texture = device.createTexture({
       size: { width, height },
-      format: 'rgba8unorm',
+      format: 'rgba8unorm-srgb',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
     });
     const target = { texture, width, height };
@@ -423,17 +430,33 @@ export class Scene3DRuntime {
 /**
  * A stable hash of the inputs that affect the rendered picture.
  *
- * FNV-1a over a canonical string. Not cryptographic — the caller uses it as a cache token, not as
- * an integrity check, and a 32-bit collision here would cost one redundant upload and produce an
- * identical image.
+ * It is not only a cache token: it is the 3D layer's `contentHash`, which the 2D preview's frame
+ * signature includes (`signatureOfNode`). Two different scenes with the same hash would make a
+ * paused preview skip the second one and keep showing the first. So it is 64 bits (BUG-43: the
+ * 32-bit FNV it replaced collided for a box at x = 7.509 and at x = 72.42, the class of defect
+ * BUG-13 fixed for frames).
+ *
+ * Textures are signed by asset id, size and colour space, not by their pixels: an image asset's
+ * bytes never change under its id, and stringifying a megapixel array element by element cost
+ * more than the render it was meant to skip.
+ *
+ * The viewport uses the same hash, with its view camera in the node, to draw only when the
+ * picture would change (R6.6).
  */
 export function hashSceneNode(node: Scene3DNode): string {
+  const texture = (t: Scene3DTextureIr | null): unknown => (t ? [t.assetId, t.width, t.height, t.srgb] : null);
   const canonical = JSON.stringify({
     objects: node.objects.map((o) => [
       o.id,
       o.primitive,
+      /**
+       * A model is signed by its asset id and whether it is loaded — not by its vertices, for the
+       * reason textures are signed by id: the id is a content hash. Without the loaded flag a
+       * paused preview would keep the empty frame drawn before the model finished parsing (R6.5).
+       */
+      o.primitive === 'model' ? [o.model?.assetId ?? null, o.model ? o.model.meshes.length : -1] : null,
       o.geometry,
-      o.material,
+      { ...o.material, baseColorTexture: texture(o.material.baseColorTexture), normalTexture: texture(o.material.normalTexture), roughnessTexture: texture(o.material.roughnessTexture) },
       o.position,
       o.rotationDeg,
       o.scale,
@@ -449,14 +472,16 @@ export function hashSceneNode(node: Scene3DNode): string {
     ambientIntensity: node.ambientIntensity,
     background: node.background,
     shadowsEnabled: node.shadowsEnabled,
+    /**
+     * Signed like a model (R6.7): the asset id names the pixels (ids are content hashes), and the
+     * loaded flag makes the frame drawn before the map decoded differ from the one after it.
+     */
+    environment: node.environment
+      ? [node.environment.assetId, node.environment.intensity, node.environment.background, node.environment.map !== null]
+      : null,
     depthPlane: node.depthPlane,
     width: node.width,
     height: node.height,
   });
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < canonical.length; i += 1) {
-    hash ^= canonical.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return `s3d:${hash.toString(16).padStart(8, '0')}`;
+  return `s3d:${hashString64(canonical)}`;
 }

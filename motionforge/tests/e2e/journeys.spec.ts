@@ -748,10 +748,435 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
 /* ------------------------------------------------------------------------------------------ J4 */
 
 test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview and export', () => {
-  test.fixme('3D object picking, gizmo drag, animation and glTF import [GAP-08, R6]', () => {
-    // Steps: add a 3D scene → click an object to pick it (no ray-cast picking today) → drag the gizmo
-    // (only ± nudge buttons today) → keyframe the object → import a small glTF (no model import
-    // today) → assert preview and exported frame match.
+  /**
+   * R6 (GAP-08). The whole 3D path a user takes, through the UI only: import a glTF model into the
+   * media library, place it (a new 3D layer with the model, a key light and a camera), pick it in
+   * the 3D viewport, drag it with the gizmo (one undo entry), animate its X from the property tree,
+   * then compare the composition preview with an exported PNG sequence at two frames, and reload.
+   *
+   * What is compared, and the tolerances. The model is `tests/fixtures/models/textured-crate.glb`:
+   * a cube with an orange/blue checker texture and a red roof (a second mesh). Each picture is
+   * reduced to (a) the horizontal centre of the pixels that differ from the background, as a
+   * fraction of the width, and (b) the share of those pixels in each colour family. Preview and
+   * export draw at different sizes, so exact pixels cannot be compared; these measures are size-free.
+   * Centre within 0.02 of the width, family shares within 0.08. The animation must move the centre
+   * right by more than 0.05 of the width between the two frames, in both.
+   */
+  const STUDIO_HDR = readFileSync('tests/fixtures/environments/studio-small-03-256.hdr');
+  const CRATE = readFileSync('tests/fixtures/models/textured-crate.glb');
+
+  interface Measure { readonly centreX: number; readonly coverage: number; readonly orange: number; readonly blue: number; readonly red: number }
+  const LIN = Array.from({ length: 256 }, (_, v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  /**
+   * The pictures are display-referred (sRGB bytes); each pixel is decoded to linear before its hue
+   * ratios are taken. The texture's orange (235, 120, 20) has linear green/red ≈ 0.23, the roof's
+   * red ≈ 0.06, and blue dominates. Before BUG-45 the 3D layer reached the screen without its sRGB
+   * encoding — the orange showed as (77, 19, 3) — and decoding that a second time put it under 0.1,
+   * in the red band, which is how this journey found the bug.
+   */
+  const measure = (pixels: ArrayLike<number>, width: number, height: number): Measure => {
+    const bg = [pixels[0]!, pixels[1]!, pixels[2]!];
+    let n = 0, sumX = 0, orange = 0, blue = 0, red = 0;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const i = (y * width + x) * 4;
+        const r = pixels[i]!, g = pixels[i + 1]!, b = pixels[i + 2]!;
+        if (Math.abs(r - bg[0]!) + Math.abs(g - bg[1]!) + Math.abs(b - bg[2]!) < 40) continue;
+        n += 1;
+        sumX += x;
+        // Hue ratios are taken in linear light, where lighting scales every channel alike; in
+        // sRGB a dimly lit orange and a brightly lit red can have the same green/red ratio.
+        const lr = LIN[r]!, lg = LIN[g]!, lb = LIN[b]!;
+        if (lr > 0.02 && lg >= lr * 0.12 && lg <= lr * 0.45 && lb < lg * 0.5) orange += 1;
+        else if (lr > 0.02 && lg < lr * 0.1 && lb < lr * 0.1) red += 1;
+        if (lb > 0.02 && lb > lr * 2 && lb > lg * 1.5) blue += 1;
+      }
+    }
+    return { centreX: n === 0 ? -1 : sumX / n / width, coverage: n / (width * height), orange: orange / Math.max(1, n), blue: blue / Math.max(1, n), red: red / Math.max(1, n) };
+  };
+
+  test('import a glTF, place it, pick and drag it, animate it; viewport, preview, PNG and WebM export agree; it survives reload [GAP-08, R6]', async ({ page }) => {
+    test.setTimeout(720_000);
+    await createProject(page);
+    // Small and short, so the 3D sequence export stays cheap on SwiftShader: 320×180, 11 frames.
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByRole('dialog', { name: /^Composition settings — Composition 1$/ });
+    await dialog.getByLabel('Width', { exact: true }).fill('320');
+    await dialog.getByLabel('Height', { exact: true }).fill('180');
+    await dialog.getByLabel('Duration (frames)', { exact: true }).fill('11');
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect(dialog).toBeHidden();
+
+    // Import: parsed and measured before it is stored, and said so.
+    await page.getByRole('button', { name: 'Media', exact: true }).click();
+    await page.getByTestId('import-model-input').setInputFiles({ name: 'textured-crate.glb', mimeType: 'model/gltf-binary', buffer: CRATE });
+    await expect(page.getByText('Imported “textured-crate.glb”.')).toBeVisible({ timeout: 20_000 });
+    const media = page.locator('section[aria-labelledby="media-panel-title"]');
+    await expect(page.getByTestId('media-summary')).toContainText('1 model');
+    await expect(media.getByText('3D model · 18 triangles · 2 meshes')).toBeVisible();
+
+    // Place: a new 3D layer with the model, a light and a camera, selected.
+    await media.getByRole('button', { name: 'Place textured-crate.glb in a 3D layer' }).click();
+    type SceneDoc = { assets?: { id: string; kind: string }[]; compositions: { tracks: { property: string; keys: { frame: number; value: number }[] }[]; layers: { id: string; kind: string; scene?: { objects: { id: string; name: string; primitive: string; modelAssetId?: string; transform: { position: number[] } }[]; lights: unknown[]; cameras: unknown[] } }[] }[] };
+    const doc = () => page.evaluate(() => (window as unknown as { __mfDocument: unknown }).__mfDocument) as Promise<SceneDoc>;
+    await expect.poll(async () => (await doc()).compositions[0]!.layers.filter((l) => l.kind === 'scene3d').length).toBe(1);
+    const placed = await doc();
+    const layer = placed.compositions[0]!.layers.find((l) => l.kind === 'scene3d')!;
+    expect(layer.scene!.objects.map((o) => [o.name, o.primitive])).toEqual([['textured-crate', 'model']]);
+    expect(layer.scene!.lights).toHaveLength(1);
+    expect(layer.scene!.cameras).toHaveLength(1);
+    const objectId = layer.scene!.objects[0]!.id;
+    expect(placed.assets?.find((a) => a.id === layer.scene!.objects[0]!.modelAssetId)?.kind).toBe('model');
+    const x = async () => (await doc()).compositions[0]!.layers.find((l) => l.id === layer.id)!.scene!.objects[0]!.transform.position[0]!;
+
+    // Pick it in the 3D viewport: click empty space (clears), then the model at the orbit target.
+    await page.getByTestId('toggle-3d-viewport').click();
+    const canvas3d = page.getByTestId('viewport-3d-canvas');
+    const drawn = () => expect(page.getByTestId('viewport-3d-draw-state')).toHaveAttribute('data-state', 'drawn', { timeout: 120_000 });
+    await drawn();
+    const box = (await canvas3d.boundingBox())!;
+    const clickAt = async (cx: number, cy: number) => {
+      await page.mouse.move(box.x + cx, box.y + cy);
+      await page.mouse.down();
+      await page.mouse.up();
+    };
+    await clickAt(12, 12);
+    const hierarchyButton = page.locator('[aria-label="Scene hierarchy"]').getByRole('button', { name: /textured-crate/ }).first();
+    await expect(hierarchyButton).toHaveAttribute('aria-pressed', 'false');
+    await clickAt(box.width / 2, box.height / 2);
+    await expect(hierarchyButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('viewport-3d-model-info')).toContainText('18 triangles, 2 meshes, 1 texture');
+
+    // Drag the X handle: many pointer moves, one undo entry.
+    const grab = (await page.locator('[data-handle="translate-x"]').getAttribute('data-grab'))!.split(',').map(Number) as [number, number];
+    const from = { x: box.x + grab[0], y: box.y + grab[1] };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i += 1) await page.mouse.move(from.x + i * 6, from.y);
+    await page.mouse.up();
+    await expect.poll(x).not.toBe(0);
+    const dragged = await x();
+    expect(Math.abs(dragged)).toBeGreaterThan(0.1);
+    await canvas3d.focus();
+    await page.keyboard.press('Control+z');
+    await expect.poll(x).toBe(0);
+    await page.keyboard.press('Control+Shift+z');
+    await expect.poll(x).toBe(dragged);
+
+    // Animate X from the property tree: key at frame 0 (the dragged value), then dragged + 1.5 at frame 10.
+    await page.getByTestId('toggle-3d-viewport').click();
+    const animate = page.locator('section[data-section="animate"]');
+    if ((await animate.locator('button[aria-expanded]').first().getAttribute('aria-expanded')) !== 'true') await animate.locator('button[aria-expanded]').first().click();
+    const tree = page.getByTestId('property-tree');
+    await tree.getByRole('button', { name: 'textured-crate', exact: true }).click();
+    const path = `object.${objectId}.position.x`;
+    await tree.getByRole('button', { name: 'Animate textured-crate Position X', exact: true }).click();
+    const playhead = page.getByRole('slider', { name: 'Playhead position' }).first();
+    const seek = async (frame: number) => {
+      await playhead.focus();
+      await page.keyboard.press('Home');
+      for (let i = 0; i < frame; i += 1) await page.keyboard.press('ArrowRight');
+      await expect(playhead).toHaveAttribute('aria-valuenow', String(frame));
+    };
+    await seek(10);
+    const field = tree.getByRole('spinbutton', { name: 'textured-crate Position X', exact: true });
+    await field.fill(String(dragged + 1.5));
+    await field.press('Enter');
+    await expect.poll(async () => (await doc()).compositions[0]!.tracks.find((t) => t.property === path)?.keys.map((k) => [k.frame, Number(k.value.toFixed(3))]))
+      .toEqual([[0, Number(dragged.toFixed(3))], [10, Number((dragged + 1.5).toFixed(3))]]);
+
+    // The preview at frames 0 and 10.
+    const preview = page.locator('canvas[data-render-status]');
+    const previewAt = async (frame: number): Promise<Measure> => {
+      await seek(frame);
+      await expect(preview).toHaveAttribute('data-rendered-frame', String(frame), { timeout: 60_000 });
+      await expect(preview).toHaveAttribute('data-render-status', 'ready', { timeout: 60_000 });
+      const read = () => page.evaluate(() => {
+        const c = document.querySelector('canvas[data-render-status]') as HTMLCanvasElement;
+        const scratch = document.createElement('canvas');
+        scratch.width = c.width;
+        scratch.height = c.height;
+        const ctx = scratch.getContext('2d')!;
+        ctx.drawImage(c, 0, 0);
+        return { width: c.width, height: c.height, data: Array.from(ctx.getImageData(0, 0, c.width, c.height).data) };
+      });
+      await waitForPresented(page, async () => { const r = await read(); return String(r.data.reduce((a, v, i) => (a + v * (i % 97)) % 1_000_003, 0)); });
+      const r = await read();
+      return measure(r.data, r.width, r.height);
+    };
+    const shown = { 0: await previewAt(0), 10: await previewAt(10) };
+    for (const m of Object.values(shown)) {
+      expect(m.coverage, 'the model is in the preview').toBeGreaterThan(0.01);
+      expect(m.orange, 'its texture is in the preview').toBeGreaterThan(0.15);
+      expect(m.blue).toBeGreaterThan(0.15);
+    }
+    expect(shown[10].centreX - shown[0].centreX, 'the animation moves it right in the preview').toBeGreaterThan(0.05);
+
+    // The 3D viewport, through the scene camera, at the same two frames. It renders at its own
+    // canvas size and aspect, so its centre is not comparable with the composition's; the colour
+    // shares are, and the animation must move the model right here too.
+    await page.getByTestId('toggle-3d-viewport').click();
+    await drawn();
+    await page.getByRole('button', { name: 'scene camera', exact: true }).click();
+    await expect(canvas3d).toHaveAttribute('data-view', 'camera');
+    // Nothing selected, so no selection highlight is in the picture.
+    await clickAt(12, 12);
+    await expect(hierarchyButton).toHaveAttribute('aria-pressed', 'false');
+    const viewportAt = async (frame: number): Promise<Measure> => {
+      const before = Number(await canvas3d.getAttribute('data-render-count'));
+      await seek(frame);
+      await expect.poll(async () => Number(await canvas3d.getAttribute('data-render-count')), { timeout: 60_000 }).toBeGreaterThan(before);
+      await drawn();
+      const r = await canvas3d.evaluate((c: HTMLCanvasElement) => ({ width: c.width, height: c.height, data: Array.from(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data) }));
+      return measure(r.data, r.width, r.height);
+    };
+    const inViewport = { 10: await viewportAt(10), 0: await viewportAt(0) };
+    for (const f of [0, 10] as const) {
+      const detail = `frame ${String(f)}: viewport ${JSON.stringify(inViewport[f])} vs preview ${JSON.stringify(shown[f])}`;
+      for (const k of ['orange', 'blue', 'red'] as const) expect(Math.abs(inViewport[f][k] - shown[f][k]), `${k}, ${detail}`).toBeLessThan(0.08);
+    }
+    expect(inViewport[10].centreX - inViewport[0].centreX, 'the animation moves it right in the viewport').toBeGreaterThan(0.05);
+    await page.getByTestId('toggle-3d-viewport').click();
+
+    // Export the sequence and decode the same frames.
+    await page.getByRole('button', { name: 'Export media' }).click();
+    await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
+    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    const queue = page.getByTestId('export-queue');
+    await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 240_000 });
+    expect(await queue.innerText()).not.toContain('not drawn');
+    const downloads: Download[] = [];
+    page.on('download', (d) => { downloads.push(d); });
+    await queue.getByRole('button', { name: 'Save 11 files' }).click();
+    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(11);
+    const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
+    files.sort((a, b) => a.name.localeCompare(b.name));
+    for (const f of [0, 10] as const) {
+      const png = decodePng(files[f]!.bytes);
+      const exported = measure(png.pixels, png.width, png.height);
+      const p = shown[f];
+      const detail = `frame ${String(f)}: export ${JSON.stringify(exported)} vs preview ${JSON.stringify(p)}`;
+      expect(Math.abs(exported.centreX - p.centreX), detail).toBeLessThan(0.02);
+      for (const k of ['orange', 'blue', 'red'] as const) expect(Math.abs(exported[k] - p[k]), `${k}, ${detail}`).toBeLessThan(0.08);
+      expect(exported.coverage / p.coverage, detail).toBeGreaterThan(0.8);
+      expect(exported.coverage / p.coverage, detail).toBeLessThan(1.25);
+    }
+
+    // The same two frames through a WebM (VP9) export, decoded back by the browser. VP9 stores
+    // 4:2:0 chroma, which smears colour across the checker's edges, so the colour shares get a wider
+    // tolerance than the PNG's; the position and the coverage do not.
+    const webmDownload = page.waitForEvent('download', { timeout: 300_000 });
+    await page.getByRole('button', { name: /^Video — VP9$/ }).click();
+    await expect(queue.getByText('Done', { exact: false })).toHaveCount(2, { timeout: 300_000 });
+    expect(await queue.innerText()).not.toContain('not drawn');
+    await queue.getByRole('button', { name: 'Save', exact: true }).first().click();
+    const webm = readFileSync((await (await webmDownload).path())!);
+    expect(webm.subarray(0, 4).toString('hex'), 'a WebM (EBML) file').toBe('1a45dfa3');
+    const frames = await page.evaluate(async (b64: string) => {
+      const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const video = document.createElement('video');
+      video.muted = true;
+      video.src = URL.createObjectURL(new Blob([raw], { type: 'video/webm' }));
+      await new Promise<void>((resolve, reject) => {
+        video.onloadeddata = () => resolve();
+        video.onerror = () => reject(new Error(`video decode failed: ${String(video.error?.message)}`));
+      });
+      const grab = async (frame: number) => {
+        // Wait for the seeked frame to be presented, not just `seeked` (see J5's decode).
+        const presented = new Promise<void>((resolve) => {
+          const v = video as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
+          if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => resolve());
+          setTimeout(resolve, 3000);
+        });
+        video.currentTime = (frame + 0.5) / 30;
+        await new Promise<void>((resolve) => { video.onseeked = () => resolve(); });
+        await presented;
+        const c = document.createElement('canvas');
+        c.width = video.videoWidth;
+        c.height = video.videoHeight;
+        const ctx = c.getContext('2d')!;
+        ctx.drawImage(video, 0, 0);
+        return { width: c.width, height: c.height, data: Array.from(ctx.getImageData(0, 0, c.width, c.height).data) };
+      };
+      return [await grab(0), await grab(10)];
+    }, webm.toString('base64'));
+    for (const [i, f] of ([0, 10] as const).entries()) {
+      const v = measure(frames[i]!.data, frames[i]!.width, frames[i]!.height);
+      const p = shown[f];
+      const detail = `frame ${String(f)}: WebM ${JSON.stringify(v)} vs preview ${JSON.stringify(p)}`;
+      expect(frames[i]!.width, detail).toBe(320);
+      expect(Math.abs(v.centreX - p.centreX), detail).toBeLessThan(0.02);
+      for (const k of ['orange', 'blue', 'red'] as const) expect(Math.abs(v[k] - p[k]), `${k}, ${detail}`).toBeLessThan(0.12);
+      expect(v.coverage / p.coverage, detail).toBeGreaterThan(0.8);
+      expect(v.coverage / p.coverage, detail).toBeLessThan(1.25);
+    }
+
+    // While a job runs the preview pauses its 3D layers; once the jobs are done it draws them again.
+    await page.getByRole('button', { name: 'Layers panel', exact: true }).click();
+    await expect(page.getByText(/paused while an export runs/)).toHaveCount(0, { timeout: 30_000 });
+    const afterExport = await previewAt(0);
+    expect(afterExport.orange, 'the preview draws the model again after the exports').toBeGreaterThan(0.15);
+
+    // Save and reload: the model, its transform and its animation are the document's; the bytes
+    // come back from storage and the model draws again.
+    await page.getByRole('button', { name: 'Save project' }).click();
+    await expect(page.getByText('Project saved.')).toBeVisible();
+    await page.reload();
+    await page.getByRole('option', { name: /Untitled Project/ }).first().click();
+    await page.waitForFunction(() => Boolean((window as unknown as { __mfDocument?: unknown }).__mfDocument), null, { timeout: 60_000 });
+    expect(await x()).toBe(dragged);
+    expect((await doc()).compositions[0]!.tracks.find((t) => t.property === path)?.keys).toHaveLength(2);
+    await page.getByRole('button', { name: 'Layers panel', exact: true }).click();
+    // The bytes are read back and parsed after the document opens; until then the preview says the
+    // model is not loaded. That note must clear by itself — a model that never reloads fails here.
+    await expect(page.getByText(/the model for “textured-crate” is not loaded/)).toHaveCount(0, { timeout: 60_000 });
+    const again = await previewAt(0);
+    expect(again.orange, 'the reloaded model draws, textured').toBeGreaterThan(0.15);
+    expect(Math.abs(again.centreX - shown[0].centreX)).toBeLessThan(0.02);
+  });
+
+  test('a file that is not a glTF model, or is over a cap, is refused with a sentence and stores nothing', async ({ page }) => {
+    await createProject(page);
+    await page.getByRole('button', { name: 'Media', exact: true }).click();
+    await page.getByTestId('import-model-input').setInputFiles({ name: 'notes.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('these are not the bytes of a model') });
+    await expect(page.getByText('“notes.glb” was not imported.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/not a glTF model/)).toBeVisible();
+    // A real model with a texture reference to a separate file cannot travel with the project.
+    const json = JSON.stringify({ asset: { version: '2.0' }, buffers: [{ uri: 'crate.bin', byteLength: 12 }], meshes: [] });
+    await page.getByTestId('import-model-input').setInputFiles({ name: 'split.gltf', mimeType: 'model/gltf+json', buffer: Buffer.from(json) });
+    await expect(page.getByText('“split.gltf” was not imported.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/separate file \(crate\.bin\)/)).toBeVisible();
+    await expect(page.locator('section[aria-labelledby="media-panel-title"]').getByText('No media yet')).toBeVisible();
+  });
+
+  /**
+   * R6.7 (the HDRI gate was met, ADR-0023). The single CC0 studio map, imported through the Media
+   * panel, lights the selected 3D layer: the preview gets brighter, "Show as background" puts the
+   * studio behind the scene, the change undoes and redoes, and after save and reload the map is
+   * decoded again from storage and lights the scene by itself. A file that is not a Radiance map
+   * is refused with a sentence.
+   */
+  test('import an HDR environment, light a 3D layer with it, show it as background, undo/redo, reload, export a still [R6.7]', async ({ page }) => {
+    test.setTimeout(300_000);
+    await createProject(page);
+    await page.keyboard.press('Control+k');
+    const dialog = page.getByRole('dialog', { name: /^Composition settings — Composition 1$/ });
+    await dialog.getByLabel('Width', { exact: true }).fill('320');
+    await dialog.getByLabel('Height', { exact: true }).fill('180');
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await expect(dialog).toBeHidden();
+    await addFromMenu(page, '3D scene');
+    type EnvDoc = { assets?: { id: string; kind: string; name: string }[]; compositions: { layers: { id: string; kind: string; scene?: { environment?: { assetId: string; intensity: number; background: boolean } | null } }[] }[] };
+    const doc = () => page.evaluate(() => (window as unknown as { __mfDocument: unknown }).__mfDocument) as Promise<EnvDoc>;
+    const environment = async () => (await doc()).compositions[0]!.layers.find((l) => l.kind === 'scene3d')!.scene!.environment ?? null;
+    await expect.poll(async () => (await doc()).compositions[0]!.layers.filter((l) => l.kind === 'scene3d').length).toBe(1);
+
+    const canvas = page.locator('canvas[data-render-status]');
+    type Look = { mean: number; corner: number[]; centre: number[] };
+    const sum = (px: number[]) => px.reduce((a, b) => a + b, 0);
+    /**
+     * The preview's mean brightness, its top-left pixel and its centre pixel, read once the preview
+     * shows what `ready` describes. A 3D frame publishes only when its asynchronous 3D render
+     * finishes (about half a second on SwiftShader), so `ready` plus two agreeing reads can still be
+     * the previous picture. Each step therefore polls for the picture it expects, and a defect
+     * fails as a timeout that carries the last measurement.
+     */
+    const read = (): Promise<Look> => page.evaluate(() => {
+      const c = document.querySelector('canvas[data-render-status]') as HTMLCanvasElement;
+      const scratch = document.createElement('canvas');
+      scratch.width = c.width;
+      scratch.height = c.height;
+      const ctx = scratch.getContext('2d')!;
+      ctx.drawImage(c, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let total = 0;
+      for (let i = 0; i < d.length; i += 4) total += d[i]! + d[i + 1]! + d[i + 2]!;
+      const mid = (Math.floor(c.height / 2) * c.width + Math.floor(c.width / 2)) * 4;
+      return { mean: total / (d.length / 4) / 3, corner: [d[0]!, d[1]!, d[2]!], centre: [d[mid]!, d[mid + 1]!, d[mid + 2]!] };
+    });
+    const lookUntil = async (what: string, ok: (l: Look) => boolean): Promise<Look> => {
+      let last: Look | null = null;
+      await expect.poll(async () => {
+        await expect(canvas).toHaveAttribute('data-render-status', 'ready', { timeout: 60_000 });
+        await waitForPresented(page, async () => JSON.stringify(await read()));
+        last = await read();
+        return ok(last);
+      }, { message: `${what}; last ${JSON.stringify(last)}`, timeout: 60_000, intervals: [250, 500, 1000] }).toBe(true);
+      return last!;
+    };
+    // The 3D layer drawn (its grey cube at the centre), not the composition background before it.
+    const unlit = await lookUntil('the 3D layer is drawn', (l) => sum(l.centre) > 150);
+
+    // Refused with a sentence, and nothing stored.
+    await page.getByRole('button', { name: 'Media', exact: true }).click();
+    const media = page.locator('section[aria-labelledby="media-panel-title"]');
+    await page.getByTestId('import-environment-input').setInputFiles({ name: 'notes.hdr', mimeType: 'image/vnd.radiance', buffer: Buffer.from('not a radiance file') });
+    await expect(page.getByText('“notes.hdr” was not imported.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/not a Radiance \.hdr environment map/)).toBeVisible();
+    await expect(media.getByText('No media yet')).toBeVisible();
+
+    // Imported: decoded and measured before it is stored.
+    await page.getByTestId('import-environment-input').setInputFiles({ name: 'studio.hdr', mimeType: 'image/vnd.radiance', buffer: STUDIO_HDR });
+    await expect(page.getByText('Imported “studio.hdr”.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('media-summary')).toContainText('1 environment map');
+    await expect(media.getByText('HDR environment · 256×128')).toBeVisible();
+
+    // Used on the selected 3D layer: one undoable edit, declared in the manifest.
+    await media.getByRole('button', { name: 'Light the selected 3D layer with studio.hdr' }).click();
+    await expect.poll(environment).toMatchObject({ intensity: 1, background: false });
+    const assetId = (await environment())!.assetId;
+    expect((await doc()).assets?.find((a) => a.id === assetId)?.kind).toBe('environment');
+    await page.getByRole('button', { name: 'Layers panel', exact: true }).click();
+    await expect(page.getByTestId('scene3d-environment-status')).toHaveText('Lit by studio.hdr.', { timeout: 30_000 });
+    const lit = await lookUntil(`the studio brightens the scene (unlit mean ${String(unlit.mean)})`, (l) => l.mean > unlit.mean * 1.15);
+    // Checked after the lit picture is on screen, so it describes that frame, not one before it.
+    await expect(page.getByText(/environment map is not loaded/)).toHaveCount(0);
+
+    // The studio behind the scene, instead of the layer's clear colour.
+    await page.getByTestId('scene3d-environment-background').check();
+    await expect.poll(environment).toMatchObject({ background: true });
+    const behind = await lookUntil(`the studio shows behind the scene (corner was ${String(lit.corner)})`, (l) => sum(l.corner) > sum(lit.corner) + 30);
+
+    // Undo the background, then the environment; redo both. (Shortcuts are not taken from a focused
+    // form control, so focus leaves the checkbox first, as in the other journeys.)
+    await layersPanel(page).getByRole('row').first().focus();
+    await page.keyboard.press('Control+z');
+    await expect.poll(environment).toMatchObject({ background: false });
+    await page.keyboard.press('Control+z');
+    await expect.poll(environment).toBeNull();
+    await page.keyboard.press('Control+Shift+z');
+    await page.keyboard.press('Control+Shift+z');
+    await expect.poll(environment).toMatchObject({ assetId, background: true });
+
+    // Save and reload: the map's bytes come back from storage and light the scene again.
+    await page.getByRole('button', { name: 'Save project' }).click();
+    await expect(page.getByText('Project saved.')).toBeVisible();
+    await page.reload();
+    await page.getByRole('option', { name: /Untitled Project/ }).first().click();
+    await page.waitForFunction(() => Boolean((window as unknown as { __mfDocument?: unknown }).__mfDocument), null, { timeout: 60_000 });
+    expect(await environment()).toEqual({ assetId, intensity: 1, background: true });
+    await page.getByRole('button', { name: 'Layers panel', exact: true }).click();
+    await layersPanel(page).getByRole('row').first().click();
+    await expect(page.getByTestId('scene3d-environment-status')).toHaveText('Lit by studio.hdr.', { timeout: 60_000 });
+    const reloaded = await lookUntil(`after reload the picture matches (mean before ${String(behind.mean)})`, (l) => Math.abs(l.mean - behind.mean) < 3);
+    await expect(page.getByText(/environment map is not loaded/)).toHaveCount(0);
+
+    // Export draws with the same decoded map: a still PNG matches the preview, background included.
+    await page.getByRole('button', { name: 'Export media' }).click();
+    await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
+    const stillDownload = page.waitForEvent('download', { timeout: 120_000 });
+    await page.getByRole('button', { name: 'Still (PNG)', exact: true }).click();
+    const queue = page.getByTestId('export-queue');
+    await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 120_000 });
+    expect(await queue.innerText()).not.toContain('not loaded');
+    await queue.getByRole('button', { name: 'Save' }).first().click();
+    const still = decodePng(new Uint8Array(readFileSync((await (await stillDownload).path())!)));
+    let stillSum = 0;
+    for (let i = 0; i < still.pixels.length; i += 4) stillSum += still.pixels[i]! + still.pixels[i + 1]! + still.pixels[i + 2]!;
+    const exported = { mean: stillSum / (still.pixels.length / 4) / 3, corner: [still.pixels[0]!, still.pixels[1]!, still.pixels[2]!] };
+    const exportDetail = `export ${JSON.stringify(exported)} vs preview ${JSON.stringify(reloaded)}`;
+    expect(Math.abs(exported.mean - reloaded.mean), exportDetail).toBeLessThan(4);
+    for (let c = 0; c < 3; c += 1) expect(Math.abs(exported.corner[c]! - reloaded.corner[c]!), exportDetail).toBeLessThan(6);
   });
 });
 

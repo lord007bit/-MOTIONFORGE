@@ -16,10 +16,14 @@
  * typed tracks (an animated solid colour and an animated anchor), parenting, a precomp, and an
  * ellipse with masks and effects.
  *
+ * `v7-project.json` (R6) is a v7 project: everything the v6 fixture has, plus a track matte (a blue
+ * solid matted by a red one) and a 29.97 fps precomp.
+ *
  * The visual-preservation reference is `golden/manifest.json`: SHA-256 of the RGBA8 frames the
  * evaluator of the fixture's own era rendered — the **v4** evaluator for v1–v4 (captured before any
  * v5 change), the **v5** evaluator for v5 (captured at 23a3527, before any R4 change) and the **v6**
- * evaluator for v6 (captured at e49110a, R4 signed off, before any R5 change). A migrated document
+ * evaluator for v6 (captured at e49110a, R4 signed off, before any R5 change) and the **v7** evaluator
+ * for v7 (captured at 3ee6b71, before any v8 change). A migrated document
  * must reproduce every one of them exactly.
  */
 import { createHash } from 'node:crypto';
@@ -77,7 +81,7 @@ const golden = JSON.parse(readFileSync('tests/fixtures/schema/golden/manifest.js
 };
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
-describe(`schema fixtures for every prior version (v1–v6 → v${String(CURRENT_SCHEMA_VERSION)})`, () => {
+describe(`schema fixtures for every prior version (v1–v7 → v${String(CURRENT_SCHEMA_VERSION)})`, () => {
   it('has a fixture and golden frames for every version before the current one', () => {
     for (let v = 1; v < CURRENT_SCHEMA_VERSION; v += 1) {
       expect(() => fixture(v), `v${String(v)} fixture`).not.toThrow();
@@ -85,7 +89,7 @@ describe(`schema fixtures for every prior version (v1–v6 → v${String(CURRENT
     }
   });
 
-  for (const v of [1, 2, 3, 4, 5, 6]) {
+  for (const v of [1, 2, 3, 4, 5, 6, 7]) {
     it(`v${String(v)} opens, migrates to v${String(CURRENT_SCHEMA_VERSION)} and validates`, () => {
       const r = deserializeProject(fixture(v));
       expect(r.ok).toBe(true);
@@ -118,8 +122,8 @@ describe(`schema fixtures for every prior version (v1–v6 → v${String(CURRENT
     });
   }
 
-  // v5 → v6 (R4.3) and v6 → v7 (R5) only add optional fields, so both steps are version-only.
-  for (const v of [5, 6]) {
+  // v5 → v6 (R4.3), v6 → v7 (R5) and v7 → v8 (R6.5) only add optional fields, so all are version-only.
+  for (const v of [5, 6, 7]) {
     it(`v${String(v)} → v${String(CURRENT_SCHEMA_VERSION)} is lossless: the document is identical apart from the version number`, () => {
       const raw = JSON.parse(fixture(v)) as Record<string, unknown>;
       const migrated = JSON.parse(serializeProject(open(v))) as Record<string, unknown>;
@@ -127,6 +131,19 @@ describe(`schema fixtures for every prior version (v1–v6 → v${String(CURRENT
       expect({ ...migrated, schemaVersion: v }).toEqual(raw);
     });
   }
+
+  it('the v7 fixture exercises what v8 must preserve (a track matte, a graph layer, typed tracks, parenting, a precomp, masks, effects)', () => {
+    const doc = open(7);
+    const layers = doc.compositions.flatMap((c) => c.layers);
+    expect(layers.some((l) => l.matte)).toBe(true);
+    expect(layers.some((l) => l.graphId)).toBe(true);
+    expect(doc.compositions.some((c) => (c.typedTracks ?? []).length > 0)).toBe(true);
+    expect(layers.some((l) => l.kind === 'composition-ref')).toBe(true);
+    expect(layers.some((l) => l.parentId)).toBe(true);
+    expect(layers.some((l) => (l.masks ?? []).length > 0)).toBe(true);
+    expect(layers.some((l) => (l.effects ?? []).length > 0)).toBe(true);
+    expect(new Set(Object.values(golden.sha256OfRenderedRgba8['v7']!)).size).toBeGreaterThan(2);
+  });
 
   it('the v6 fixture exercises what v7 must preserve (a graph layer, typed tracks, parenting, a precomp, masks, effects)', () => {
     const doc = open(6);

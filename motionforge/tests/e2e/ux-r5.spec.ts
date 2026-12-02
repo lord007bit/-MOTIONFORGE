@@ -101,7 +101,7 @@ async function addGraphLayer(page: Page): Promise<string> {
   return name;
 }
 
-test('R5 keyboard-only walkthrough: effect stack, presets, mattes, graph stopwatch, View on canvas', async ({ page }) => {
+test('R5 keyboard-only walkthrough: effect stack, presets (stack and per effect), mattes, graph stopwatch, View on canvas', async ({ page }) => {
   const { subject, matte } = await setUp(page);
   await rowFor(page, subject).click();
   const panel = effectsPanel(page);
@@ -134,6 +134,10 @@ test('R5 keyboard-only walkthrough: effect stack, presets, mattes, graph stopwat
   await focusTabbable(panel.getByRole('button', { name: 'Fill parameters', exact: true }));
   await page.keyboard.press('Enter');
   await expect(panel.getByRole('button', { name: 'Fill parameters', exact: true })).toHaveAttribute('aria-expanded', 'true');
+  // Presets per effect: a named button in the body; Enter applies it to that effect only.
+  await focusTabbable(panel.getByRole('button', { name: 'Apply the Neon cyan preset to Fill', exact: true }));
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await layerNamed(page, subject)).effects![0]!.color).toEqual({ r: 0.1, g: 1, b: 0.85, a: 1 });
 
   // Track matte from the inspector: the layer select, then the mode, with the arrow keys.
   const matteId = (await layerNamed(page, matte)).id;
@@ -223,6 +227,20 @@ async function r5States(page: Page): Promise<{ name: string; enter: () => Promis
         await ensureInspector(page);
         await expect(panel.getByTestId('track-matte-layer')).toBeVisible();
         await panel.getByTestId('track-matte-layer').scrollIntoViewIfNeeded();
+      },
+    },
+    {
+      name: 'effect-body-presets',
+      enter: async () => {
+        await page.keyboard.press('Escape');
+        await ensureLayers(page);
+        await rowFor(page, subject).locator('[class*="layerKindIcon"]').click();
+        await ensureInspector(page);
+        const toggle = panel.getByRole('button', { name: 'Fill parameters', exact: true });
+        if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+        const presets = panel.getByRole('group', { name: 'Fill presets' });
+        await expect(presets).toBeVisible();
+        await presets.scrollIntoViewIfNeeded();
       },
     },
     {

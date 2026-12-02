@@ -298,9 +298,17 @@ export interface CompositionRefNode {
  */
 export interface Scene3DObjectIr {
   readonly id: string;
-  readonly primitive: 'box' | 'sphere' | 'plane' | 'cylinder' | 'cone' | 'torus' | 'capsule';
-  /** Geometry parameters, already clamped by document validation. */
+  readonly primitive: 'box' | 'sphere' | 'plane' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'model';
+  /**
+   * Geometry parameters, already clamped by document validation. For a model object (R6.5) these
+   * are the model's bounds — `minX`…`maxZ` — so picking and the selection outline need no model data.
+   */
   readonly geometry: Readonly<Record<string, number>>;
+  /**
+   * The parsed model a `model` object draws, or `null` when its asset is not loaded (the object
+   * renders nothing and the layer reports why). Absent on primitives.
+   */
+  readonly model?: Scene3DModelIr | null;
   /** Material values, after animation of the animatable subset. */
   readonly material: Scene3DMaterialIr;
   readonly position: readonly [number, number, number];
@@ -325,6 +333,60 @@ export interface Scene3DMaterialIr {
   readonly roughnessTexture: Scene3DTextureIr | null;
   readonly doubleSided: boolean;
   readonly depthWrite: boolean;
+}
+
+/**
+ * An imported model, parsed into plain data (R6.5).
+ *
+ * Produced once per asset by `@mf/scene3d`'s glTF reader and shared by reference between frames,
+ * so it costs nothing to put on every frame's IR. It is plain arrays — no three.js objects — for
+ * the same reason the rest of the IR is: the scene graph adapter is the only owner of three.
+ */
+export interface Scene3DModelIr {
+  readonly assetId: string;
+  readonly meshes: readonly Scene3DModelMeshIr[];
+  readonly boundsMin: readonly [number, number, number];
+  readonly boundsMax: readonly [number, number, number];
+  readonly triangles: number;
+}
+
+/**
+ * A decoded HDR environment (R6.7): an equirectangular image, linear light, RGBA float.
+ * Like a parsed model it is plain data, so it can cross threads and stays out of the document.
+ */
+export interface Scene3DEnvironmentIr {
+  readonly kind: 'environment';
+  readonly assetId: string;
+  readonly width: number;
+  readonly height: number;
+  /** width × height × 4 linear-light floats, row-major, top row first. */
+  readonly data: Float32Array;
+}
+
+/** A scene's environment as evaluated: the document's settings plus the decoded map, if loaded. */
+export interface Scene3DEnvironmentNodeIr {
+  readonly assetId: string;
+  /** Multiplies the environment's light on every material. */
+  readonly intensity: number;
+  /** Also draw the environment behind the scene, instead of the background colour. */
+  readonly background: boolean;
+  readonly map: Scene3DEnvironmentIr | null;
+}
+
+/** One drawable primitive of a model: geometry in model space, and its material. */
+export interface Scene3DModelMeshIr {
+  /** Model-space placement of this mesh (the glTF node's world matrix), column-major 4×4. */
+  readonly matrix: readonly number[];
+  /** xyz per vertex. */
+  readonly positions: Float32Array;
+  /** xyz per vertex, or `null` to have the adapter compute smooth normals. */
+  readonly normals: Float32Array | null;
+  /** uv per vertex in three's convention (v = 0 at the image's bottom), or `null`. */
+  readonly uvs: Float32Array | null;
+  /** Triangle list indices, or `null` for a non-indexed list. */
+  readonly indices: Uint32Array | null;
+  /** Texture asset ids are `<model asset id>#t<n>`, so two models never share a map by accident. */
+  readonly material: Scene3DMaterialIr;
 }
 
 /** A resolved image for a material slot. `pixels` is what the adapter uploads. */
@@ -396,6 +458,12 @@ export interface Scene3DNode {
   /** Linear-light background; alpha is honoured so the layer can composite over 2D content. */
   readonly background: readonly [number, number, number, number];
   readonly shadowsEnabled: boolean;
+  /**
+   * Image-based lighting (R6.7), or `null`. `map` is the decoded equirectangular image when it is
+   * available to this evaluation, `null` while it is not (the scene is then lit by its lights only,
+   * and the evaluator says so).
+   */
+  readonly environment?: Scene3DEnvironmentNodeIr | null;
   /**
    * Pixel size of the target this scene is rendered into.
    *

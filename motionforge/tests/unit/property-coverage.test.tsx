@@ -19,7 +19,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { addLayer, createProject, type Composition, type Layer, type ProjectDocument, type ShapeGeometry } from '@mf/doc';
+import { DEFAULT_CAMERA, DEFAULT_GEOMETRY, DEFAULT_LIGHT, DEFAULT_MATERIAL, DEFAULT_SCENE_3D, addLayer, createProject, type Composition, type Layer, type ProjectDocument, type ShapeGeometry } from '@mf/doc';
 import { EFFECT_CATALOGUE, propertiesOf, sameValue, type PropertySpec } from '@mf/anim';
 import { PropertyTree } from '../../apps/motionforge/src/features/workspace/PropertyTree.js';
 import { propertyCommands, propertyGroups, propertyValueAt } from '../../apps/motionforge/src/commands/propertyCommands.js';
@@ -54,7 +54,19 @@ const CASES: Record<string, () => ProjectDocument> = {
   image: () => withLayer({ kind: 'image', imageAssetId: 'a1' } as never),
   'composition-ref': () => withLayer({ kind: 'composition-ref' }),
   particle: () => withLayer({ kind: 'particle' }),
-  scene3d: () => withLayer({ kind: 'scene3d' }),
+  // R6.4: a scene with every target kind, and both camera kinds.
+  scene3d: () => withLayer({
+    kind: 'scene3d',
+    scene: {
+      ...DEFAULT_SCENE_3D,
+      objects: [{ id: 'cube', name: 'Cube', primitive: 'box', geometry: DEFAULT_GEOMETRY, material: DEFAULT_MATERIAL, transform: { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: [1, 1, 1] }, visible: true, castShadow: true, receiveShadow: true, parentId: null }],
+      lights: [{ id: 'key', name: 'Key light', light: DEFAULT_LIGHT, transform: { position: [3, 5, 4], rotationDeg: [0, 0, 0], scale: [1, 1, 1] }, visible: true }],
+      cameras: [
+        { id: 'cam', name: 'Camera', camera: DEFAULT_CAMERA, transform: { position: [0, 0, 5], rotationDeg: [0, 0, 0], scale: [1, 1, 1] } },
+        { id: 'top', name: 'Top', camera: { ...DEFAULT_CAMERA, kind: 'orthographic' }, transform: { position: [0, 8, 0], rotationDeg: [-90, 0, 0], scale: [1, 1, 1] } },
+      ],
+    },
+  } as never),
 };
 
 /** A tiny host: the document is state, and every tree callback runs the real command. */

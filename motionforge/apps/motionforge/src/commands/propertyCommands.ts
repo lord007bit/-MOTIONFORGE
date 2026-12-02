@@ -18,6 +18,7 @@ import type { ColorSpaceName, Composition, DocumentKeyframe, Layer, ProjectDocum
 import { animateLayer, propertiesOf, propertySpec, sameValue, sampleKeys, sampleTypedKeys, type PropertySpec, type PropertyValue } from '@mf/anim';
 import { animCommands } from './animCommands.js';
 import { typedTrackCommands } from './typedTrackCommands.js';
+import { layerPropertySpecIn } from './layerProperties.js';
 import { compositionById, type LabelledEdit } from './layerCommands.js';
 
 /** One row of the property tree: a registry property with its state at the playhead. */
@@ -58,7 +59,7 @@ export function propertyValueAt(doc: ProjectDocument, comp: Composition, layer: 
     if (v !== null && Number.isFinite(v)) return v;
   } else {
     const track = comp.typedTracks?.find((t) => t.layerId === layer.id && t.property === spec.path && t.valueType === spec.type);
-    const v = track ? sampleTypedKeys(track.keys, frame, spec.type, inputSpaceOf(doc)) : null;
+    const v = track ? sampleTypedKeys(track.keys, frame, spec.type, spec.colorSpace ?? inputSpaceOf(doc)) : null;
     if (v) return v;
   }
   return spec.read(layer) ?? spec.defaultValue;
@@ -90,7 +91,7 @@ export function propertyGroups(doc: ProjectDocument, comp: Composition, layer: L
 function locate(doc: ProjectDocument, compositionId: string, layerId: string, path: string) {
   const comp = compositionById(doc, compositionId);
   const layer = comp?.layers.find((l) => l.id === layerId);
-  const spec = layer ? propertySpec(layer, path) : null;
+  const spec = layer ? layerPropertySpecIn(doc, layer, path) : null;
   return comp && layer && spec ? { comp, layer, spec } : null;
 }
 
