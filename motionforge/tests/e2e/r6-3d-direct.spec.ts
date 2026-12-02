@@ -112,17 +112,17 @@ test('clicking the picture selects; shift-click adds; empty space clears; the ou
   const lightButton = hierarchy(page).getByRole('button', { name: /directional/ });
   await expect(lightButton).toHaveAttribute('aria-pressed', 'true');
 
-  // A plain click on the camera glyph replaces the selection.
+  // A plain click on the camera glyph replaces the selection. Asserted, not conditional: the
+  // acceptance criterion names cameras, so a glyph off screen must fail rather than skip.
   const camera = page.locator('[data-target^="camera:"]');
-  if (await camera.count()) {
-    const cx = Number(await camera.getAttribute('data-x'));
-    const cy = Number(await camera.getAttribute('data-y'));
-    if (cx > 0 && cy > 0 && cx < box.width && cy < box.height) {
-      await clickCanvas(page, cx, cy);
-      await expect(camera).toHaveClass(/is-selected/);
-      await expect(objectButton).toHaveAttribute('aria-pressed', 'false');
-    }
-  }
+  await expect(camera).toHaveCount(1);
+  const cx = Number(await camera.getAttribute('data-x'));
+  const cy = Number(await camera.getAttribute('data-y'));
+  expect(cx > 0 && cy > 0 && cx < box.width && cy < box.height, `camera glyph at ${String(cx)}, ${String(cy)} in ${String(box.width)}×${String(box.height)}`).toBe(true);
+  await clickCanvas(page, cx, cy);
+  await expect(camera).toHaveClass(/is-selected/);
+  await expect(objectButton).toHaveAttribute('aria-pressed', 'false');
+  await expect(hierarchy(page).getByRole('button', { name: /perspective/ })).toHaveAttribute('aria-pressed', 'true');
 
   // Empty space clears.
   await clickCanvas(page, 12, 12);
@@ -148,7 +148,6 @@ test('a gizmo drag is one undo entry in the document, and survives save and relo
   expect(Math.abs(moved.position[0] - start.position[0])).toBeGreaterThan(0.2);
   expect(moved.position[1]).toBeCloseTo(start.position[1], 9);
   expect(moved.position[2]).toBeCloseTo(start.position[2], 9);
-  await expect(page.getByRole('button', { name: 'Edit' })).toBeVisible();
 
   // One Ctrl+Z restores the start exactly: the eight moves were one entry.
   await canvas(page).focus();

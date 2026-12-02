@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **APPROVED. R1–R5 signed off; stage R6 in progress.** Decisions D1–D8 resolved, D9 open (§15). Results: `motionforge/docs/renovation/R1_BASELINE.md`, `R2_RESULTS.md`, `R3_RESULTS.md`, `R4_RESULTS.md`, `R5_RESULTS.md`. |
+| Status | **APPROVED. R1–R5 signed off; stage R6 complete, awaiting sign-off.** Decisions D1–D8 resolved, D9 open (§15). Results: `motionforge/docs/renovation/R1_BASELINE.md`, `R2_RESULTS.md`, `R3_RESULTS.md`, `R4_RESULTS.md`, `R5_RESULTS.md`, `R6_RESULTS.md`. |
 | Authority | The single authoritative plan for the MotionForge renovation. Where it conflicts with an earlier planning document (§16), this document wins. |
 | Audited revision | `main` @ `5ec10bcc4e93600f5005414d12da3fdf66711038` (single commit, clean tree) |
 | Audit method | *(The audit itself, 2026-11.)* Read-only code inspection. No dependencies installed, no tests run, nothing measured. Every finding is labelled **Confirmed** (established by reading the code path) or **Suspected** (needs a reproduction). |
@@ -145,6 +145,14 @@ The weaknesses fall into three groups:
 | BUG-39 | Low | **Effect-stack and track-matte controls were below the WCAG 2.2 AA target size.** The effect rows' move / remove / enable buttons were 18×18 px and the inspector's selects about 20 px tall, so axe `target-size` (SC 2.5.8) failed as soon as a layer had an effect. No earlier axe scan included a populated effect stack. *(Found by the R5 UX-track axe scan.)* | **Fixed in R5**: 24 px icon buttons and a 24 px minimum select height; `e2e/ux-r5` axe scan (both themes), 2/2 CSS mutants killed | `workspace/Panels.module.css` | R5 |
 | BUG-40 | Medium | **Graph-parameter tracks were not registry properties.** `graph.<node>.<param>` tracks (R5.1) were keyed from the node inspector, but every command that asks the property registry ignored them: a graph colour key could not be moved, eased or deleted from the timeline, moving the layer left its graph keys behind, paste skipped them, and timeline rows showed the raw path. *(Found by the R5 post-sign-off audit.)* | **Fixed (R5 audit)**: `commands/layerProperties.ts` resolves a layer's properties as the registry plus its graph's animatable parameters, used by every key, paste, layer-time and typed-track command, the value sampler, the node inspector and the timeline label; `unit/graph-param-registry` (8 tests, 3 fail without the fix), 9/9 mutants killed | `commands/typedTrackCommands.ts`, `keyCommands.ts`, `TimelineEditor.tsx` | R5 |
 | BUG-41 | Low | **Effect and particle sliders were below the WCAG 2.2 AA target size** (3 px tall). No axe state had an effect body open. *(Found by the R5 audit's new axe state.)* | **Fixed (R5 audit)**: 24 px slider height; `e2e/ux-r5` axe state `effect-body-presets`, 1/1 CSS mutant killed | `workspace/Panels.module.css` | R5 |
+| BUG-42 | Medium | **A 3D object's static opacity was ignored.** The evaluator rendered opacity 1 unless the opacity was animated; the authored value (the base colour's alpha) never reached the renderer. *(Found while making opacity keyable, R6.4.)* | **Fixed (R6)**: the evaluator uses `baseColor[3]` when no track overrides it; `unit/scene3d-registry` (BUG-42 block) | `eval/src/scene3d.ts` | R6 |
+| BUG-43 | Medium | **The 3D scene hash was 32 bits and collided**, so the on-demand viewport (R6.6) and the preview's 3D cache could skip a changed scene. | **Fixed (R6)**: `hashString64`, the frame signature's hash (BUG-13); `unit/scene3d-hash` | `platform/scene3d-runtime.ts` (`hashSceneNode`) | R6 |
+| BUG-44 | High | **Material textures never reached a material.** The cache factory created the material before the texture was uploaded and dropped the binding, so every textured object drew untextured, in all three renderers. *(Found by the first R6.3 test.)* | **Fixed (R6)**: textures are uploaded before the material is retained; `unit/scene3d-textures` (4 fail without the fix), GPU `scene3d-model` textured box | `scene3d/src/graph.ts` | R6 |
+| BUG-45 | High | **Every 3D layer reached the screen without its sRGB encoding.** three renders linear light. The runtime's `rgba8unorm` target stored those values unencoded, and the viewport and the compositor both treat the readback as sRGB bytes (the `Scene3DRender` contract). Result: 3D layers were darker and more saturated than authored in the viewport, the preview and every export. A linear 0.2 grey showed as 51, not 124; the crate's orange showed (77, 19, 3). The background was also passed to three as if it were sRGB, so it was decoded twice. *(Found by J4's colour check, R6.5.)* | **Fixed (R6)**: `rgba8unorm-srgb` targets (encoded once, on write); the background is encoded before `setClearColor`. GPU `scene3d-model` exact-colour scene (centre 255,51,0 → 255,124,0); `unit/scene3d-runtime-targets`; `unit/scene3d-graph` (2 fail without the fix); J4; mutations 2/2 | `platform/scene3d-runtime.ts`, `scene3d/src/port.ts` | R6 |
+| BUG-46 | Low | **A model object with no asset, or one naming a missing or non-model asset, loaded without complaint** and drew nothing. Only the evaluator's "not loaded" note showed it, and that reads as "still loading". | **Fixed (R6)**: the document validator refuses it, naming the object, as it does a layer's undeclared `assetId`; `unit/scene3d-model-doc` (fails without the fix); mutations 2/2 | `doc/src/validate.ts` | R6 |
+| BUG-47 | Medium | **A late 3D render could replace a newer preview frame.** Each `present` call starts an asynchronous 3D render, and each one submitted its frame when it finished. When the same frame was requested again (because the models or images had just arrived), the two could finish out of order, and the older picture stayed on screen for good. *(Found by J4 after a reload.)* | **Fixed (R6)**: results are published in request order; a result older than one already published is dropped (dropping every superseded request would starve playback). `unit/preview-loop-3d-order` (fails without the fix); mutations 2/2 | `renderer/PreviewLoop.ts` | R6 |
+| BUG-48 | Medium | **A 3D render requested while the runtime was starting was refused** ("the 3D renderer is not ready"). Only the first caller awaited start-up. In the preview that answer stood until something else changed, so a reloaded 3D layer could stay undrawn. *(Found by J4 after a reload, once BUG-47 was fixed.)* | **Fixed (R6)**: every caller awaits a starting runtime; `unit/scene3d-export-startup` (fails without the fix); mutation 1/1 | `app/scene3d-export.ts` | R6 |
+| BUG-49 | Medium | **Every modal dialog pulled focus back to its first control whenever the app re-rendered.** The dialog's focus effect depended on `onClose`, and every caller passes an inline arrow, so each render (render status, a decode finishing, autosave) re-ran it: focus went back to the opener, then to the first control. Typing in a later field could land in the first one; J4 saw composition width "320180". *(Found by J4's R6.7 journey, where a decode finishes while the settings dialog is open.)* | **Fixed (R6)**: the dialog reads the latest `onClose` from a ref and moves focus only when it opens; `unit/dialog-focus` (fails without the fix); mutation 1/1 | `packages/authoring/ui/src/components/Dialog.tsx` | R6 |
 | GAP-01 | High | No layer delete, duplicate, reorder, rename or clipboard. `setLayerLocked` is never called from the UI. No parenting UI. | Confirmed → **fixed in R3.2/R3.4** (see `R3_RESULTS.md`) | `commands/registry.ts` (20 commands, none for layers) | R3 |
 | GAP-02 | High | No layer in/out points or trim; no 2D anchor point. | Confirmed → **schema and evaluator fixed in R3.3**, anchor editable in the Inspector (R3); in/out **trim editing** is timeline work and moves to R4 (see `R3_RESULTS.md`) | `doc/src/schema.ts` | R3 |
 | GAP-03 | High | Single composition only. `primaryComposition` is used 21 times and writes go to `compositions[0]`, so `composition-ref` is unusable from the UI. | Confirmed → **fixed in R3.1/R3.5–R3.7** (active composition, composition management, precomps, export picks the composition; see `R3_RESULTS.md`) | grep of `primaryComposition` | R3 |
@@ -182,7 +190,7 @@ The weaknesses fall into three groups:
 | Text, kinetic presets | Functional (no fallback face) |
 | Particles | Functional, CPU only |
 | Audio (multi-clip mix, bindings) | Functional (README is stale) |
-| 3D primitives, lights, cameras, depth placement | Functional (manipulation and import missing) |
+| 3D primitives, lights, cameras, depth placement | Functional (manipulation and import missing). **R6:** picking, drag gizmo, 3D key authoring, texture slots, glTF/GLB import and HDR environment lighting shipped (README 3D row; `R6_RESULTS.md`) |
 | Multiple compositions / precomps | UI missing |
 | Video layers | Placeholder (schema value only) — **postponed** |
 | Expressions, beat detection | Missing — **postponed** |
@@ -217,7 +225,7 @@ Undocumented but implemented: depth placement (H-10), kinetic text presets, audi
 |---|---|
 | GPU processing or architecture changes (GPU graph path, zero-copy transfers, GPU particles) | (a) The R1 profiling harness shows the CPU path exceeds its frame budget on a reference scene, on SwiftShader **and** at least one hardware adapter. (b) A CPU↔GPU parity test against `render-ref` within a documented tolerance. (c) A measured improvement after the change. |
 | New libraries, frameworks, dependencies, GitHub resources | Written justification: the problem, why an in-house solution or the existing dependencies (three addons, Web APIs) are insufficient, bundle size, licence, maintenance status. One ADR per dependency. |
-| HDRI / environment lighting | Only after glTF import ships (R6) **and** imported PBR materials are visibly under-lit with the existing lights. One small CC0 test asset only; no asset packs. |
+| HDRI / environment lighting | Only after glTF import ships (R6) **and** imported PBR materials are visibly under-lit with the existing lights. One small CC0 test asset only; no asset packs. **Met in R6** (measured: an imported crate under the default light shows 36 % of its albedo, a metallic one 9 %): shipped as R6.7, ADR-0023. |
 | Additional effects beyond the R5 core set | Each must have a concrete use case, a GPU implementation, a `render-ref` parity test and an e2e that reaches it from the UI. |
 | Major architectural refactoring | Only incremental extraction tied to a feature that needs it. No big-bang rewrite of `App.tsx` or any package. Behaviour-preserving moves land separately from feature changes. |
 
@@ -239,7 +247,7 @@ Video layers · expressions / modifier stack · audio beat detection · Lottie i
 | C6 | GPU graph execution scheduled in Stage 5 | **Gated** (§4.2). CPU remains the reference. | No measurements exist. |
 | C7 | Effects list (glow, gradient, noise, curves, trim paths, shape gradients) | **R5 core set: track mattes, glow, gradient ramp, fill/tint.** Others are conditional or postponed. | Keep R5 manageable; mattes have the highest workflow value. |
 | C8 | Particle colour/size over life in 3D stage | **Postponed** | Not core to the approved scope; touches simulation determinism. |
-| C9 | HDRI as a planned item | **Conditional** (gate in §4.2) | Owner direction. |
+| C9 | HDRI as a planned item | **Conditional** (gate in §4.2); gate met and shipped in R6.7 (ADR-0023) | Owner direction. |
 | C10 | Timeline scroll fix in the timeline stage | **Moved to R2** | It's a correctness defect that blocks editing long compositions. |
 | C11 | UI/UX renovation only in the final stage | **A UX track in every stage**; R8 does cohesion only | Owner direction. |
 | C12 | Profiling only in Stage 5 | **Harness in R1**, used by every later stage; final validation in R8 | Measurements are needed before any optimisation or GPU decision. |
@@ -541,6 +549,8 @@ Each stage ends with a **completion checkpoint**:
 
 ### R6 — 3D workspace renovation
 
+> **Status (2026-12-02): complete, awaiting owner sign-off** — results: `motionforge/docs/renovation/R6_RESULTS.md`. R6.1 done (ray-cast picking of objects, light and camera glyphs; shift adds; outliner in sync). R6.2 done (custom screen-space gizmo: translate / rotate / scale, local / world, snapping, one undo entry per drag; nudge buttons as the keyboard path). R6.3 done (base-colour / normal / roughness texture slots from project and media-library images; BUG-44, BUG-50). R6.4 done (3D properties in the registry: keyable from the property tree, timeline and viewport; BUG-42). R6.5 done (glTF/GLB import, schema v8, ADR-0022; caps and refusal sentences; viewport, preview, PNG and WebM agree in J4; BUG-45 to BUG-48). R6.6 done (on-demand viewport; harness: 0 renders while idle; BUG-43). R6.7: **gate met and shipped** (ADR-0023: an imported crate under the default light shows 36 % of its albedo, a metallic one 9 %; Radiance `.hdr` environment lighting with intensity and background; one CC0 fixture). UX track: keyboard walkthrough, axe 0 violations (both themes), screenshots at 1440 / 1024 / 900 px in `docs/evidence/renovation/r6-ux/`; BUG-49 (dialog focus) and the import buttons' target size fixed. Defects fixed: BUG-42 to BUG-50.
+
 **Objective.** Make 3D scenes directly manipulable, animatable from the UI and able to use imported models.
 
 **Findings addressed.** GAP-08, S-22 (3D key authoring), M-15 (continuous 3D redraw).
@@ -555,7 +565,7 @@ Each stage ends with a **completion checkpoint**:
 | R6.4 | **3D key authoring** through the R4 property registry (position, rotation, scale, material opacity, light intensity, camera fov/ortho height). |
 | R6.5 | **glTF/GLB import** (schema v7): model asset kind and model scene object; `GLTFLoader` from `three/addons` (MIT, no new package). Static meshes, PBR materials and embedded textures; file size and triangle caps; validation with clear errors; bytes in the existing byte store. The model renders in both the viewport and the export renderer. Animations and skinning are postponed. |
 | R6.6 | **On-demand 3D viewport rendering** keyed by a scene signature (M-15), measured with the harness. |
-| R6.7 | **Conditional HDRI** (only if the §4.2 gate is met): `RGBELoader` plus PMREM from `three/addons`, a single CC0 (Poly Haven) test file in fixtures. |
+| R6.7 | **Conditional HDRI** (only if the §4.2 gate is met): `RGBELoader` plus PMREM from `three/addons`, a single CC0 (Poly Haven) test file in fixtures. *(R6: gate met and shipped, ADR-0023.)* |
 
 **UX track.** Selection highlight, gizmo handles sized in screen space, an outliner/hierarchy list synced with viewport selection, import progress and errors, material panel with texture slots.
 
@@ -726,7 +736,7 @@ Verification for every cleanup step: typecheck, all tests, build, link check, `g
 
 | Resource | Licence (verified) | Use | Decision |
 |---|---|---|---|
-| three.js addons (`GLTFLoader`, `TransformControls`, `RGBELoader`) — github.com/mrdoob/three.js | MIT | R6 model import, gizmo, conditional HDRI | **Adopt** (existing dependency; verify WebGPU-renderer compatibility first) |
+| three.js addons (`GLTFLoader`, `TransformControls`, `RGBELoader`) — github.com/mrdoob/three.js | MIT | R6 model import, gizmo, conditional HDRI | **Adopt** (existing dependency; verify WebGPU-renderer compatibility first). R6: `GLTFLoader` and `HDRLoader` (`RGBELoader`'s current name) adopted and verified on the WebGPU runtime; the gizmo is custom (screen-space), so `TransformControls` is not used. |
 | Mediabunny — github.com/Vanilagy/mediabunny | MPL-2.0 | R7 MP4 muxing | **Conditional** (only if the R7.2 spike rejects in-house) |
 | fflate — github.com/101arrowz/fflate | MIT | R7 ZIP | **Fallback only** (in-house STORE writer preferred) |
 | bezier-easing — github.com/gre/bezier-easing | MIT | R4 solver reference | **Reference only** (no dependency) |
@@ -735,7 +745,7 @@ Verification for every cleanup step: typecheck, all tests, build, link check, `g
 | WebGPU Inspector — github.com/brendan-duncan/webgpu_inspector | MIT | Profiling and debugging | **Adopt as a developer tool** (not shipped) |
 | anthropics/skills `webapp-testing` | Apache-2.0 (skill `LICENSE.txt`) | Agent-driven exploratory QA patterns | **Reference only** |
 | Noto Sans — github.com/notofonts | OFL-1.1 | R8 fallback font subset | **Conditional asset** (one subset file) |
-| Poly Haven HDRI — polyhaven.com | CC0 | R6 HDRI test fixture | **Conditional asset** (one small file, only if the gate is met) |
+| Poly Haven HDRI — polyhaven.com | CC0 | R6 HDRI test fixture | **Conditional asset** (one small file, only if the gate is met). R6: gate met; one file, *Studio Small 03* reduced to 256 × 128 (128 KB), provenance in `motionforge/tests/fixtures/environments/README.md`. |
 | Remotion | Source-available; company licence for 4+ staff | — | **Reject** (licence and architecture mismatch) |
 | React Flow / xyflow | — | — | **Reject** (the in-house graph editor is capable) |
 | lottie-web | MIT | — | **Postponed** with Lottie scope |

@@ -52,7 +52,7 @@ import {
 import type { ProjectDocument } from '@mf/doc';
 import { primaryComposition } from '@mf/doc';
 import { mixdown, type MixdownSource } from './audio-mixdown.js';
-import type { ImagePixelSource } from '@mf/eval';
+import type { ImagePixelSource, Scene3DEnvironmentSource, Scene3DModelSource } from '@mf/eval';
 import type { RendererClient } from '../renderer/RendererClient.js';
 import { createAppFrameSource, type ExportRuntimeOptions } from './export-runtime.js';
 
@@ -140,6 +140,10 @@ export interface UseExportOptions {
   /** The worker client. `null` until the preview has attached and the device exists. */
   readonly renderer: RendererClient | null;
   readonly imagePixels: ImagePixelSource;
+  /** Parsed 3D models (R6.5): the same map the viewport and the preview render. */
+  readonly models?: Scene3DModelSource;
+  /** Decoded environment maps (R6.7): the same map the viewport and the preview render. */
+  readonly environments?: Scene3DEnvironmentSource;
   readonly textUnavailable: ReadonlyMap<string, string> | undefined;
   readonly onNotice?: (tone: 'info' | 'success' | 'warning' | 'error', message: string) => void;
   /**
@@ -160,7 +164,7 @@ export interface UseExportOptions {
 }
 
 export function useExport(options: UseExportOptions): ExportController {
-  const { project, renderer, imagePixels, textUnavailable, onNotice, audioSources, render3d } = options;
+  const { project, renderer, imagePixels, models, environments, textUnavailable, onNotice, audioSources, render3d } = options;
 
   const [capabilities, setCapabilities] = useState<EncodingCapabilities | null>(null);
   const [capabilitiesError, setCapabilitiesError] = useState<string | null>(null);
@@ -188,8 +192,8 @@ export function useExport(options: UseExportOptions): ExportController {
   const storageRef = useRef<QueueStorage | null>(null);
 
   /** Latest props, read at job-run time rather than captured at enqueue time. */
-  const liveRef = useRef({ project, renderer, imagePixels, textUnavailable, audioSources });
-  liveRef.current = { project, renderer, imagePixels, textUnavailable, audioSources };
+  const liveRef = useRef({ project, renderer, imagePixels, models, environments, textUnavailable, audioSources });
+  liveRef.current = { project, renderer, imagePixels, models, environments, textUnavailable, audioSources };
 
   // ---- capability probe -----------------------------------------------------------------------
   useEffect(() => {
@@ -226,7 +230,7 @@ export function useExport(options: UseExportOptions): ExportController {
      */
     const runner = createJobRunner({
       createSource: async (settings) => {
-        const { project: current, renderer: client, imagePixels: pixels, textUnavailable: missing } = liveRef.current;
+        const { project: current, renderer: client, imagePixels: pixels, models: parsedModels, environments: decodedEnvironments, textUnavailable: missing } = liveRef.current;
         if (!current) throw new Error('no project is open, so there is nothing to export');
         if (!client) throw new Error('the renderer is not ready yet; the first preview frame initialises it');
         return createAppFrameSource(current, {
@@ -236,6 +240,8 @@ export function useExport(options: UseExportOptions): ExportController {
           startFrame: settings.startFrame,
           frameCount: settings.kind === 'still' ? 1 : settings.frameCount,
           imagePixels: pixels,
+          ...(parsedModels === undefined ? {} : { models: parsedModels }),
+          ...(decodedEnvironments === undefined ? {} : { environments: decodedEnvironments }),
           ...(missing === undefined ? {} : { textUnavailable: missing }),
           ...(render3d === undefined ? {} : { render3d }),
         });

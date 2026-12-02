@@ -49,6 +49,23 @@ function validateRgba(raw: unknown, path: string, issues: DomainIssue[]): void {
   }
 }
 
+/** A model asset's measured metadata (v8). Required on model assets, so a model is never undescribed. */
+function validateModelMeta(raw: unknown, path: string, issues: DomainIssue[]): void {
+  if (!isRecord(raw)) {
+    issues.push({ path, message: 'model assets require model metadata' });
+    return;
+  }
+  if (raw['container'] !== 'glb' && raw['container'] !== 'gltf') issues.push({ path: `${path}.container`, message: "must be 'glb' or 'gltf'" });
+  for (const key of ['meshes', 'triangles', 'materials', 'textures'] as const) {
+    const v = raw[key];
+    if (!isFiniteNumber(v) || v < 0 || !Number.isInteger(v)) issues.push({ path: `${path}.${key}`, message: 'must be a non-negative integer' });
+  }
+  for (const key of ['boundsMin', 'boundsMax'] as const) {
+    const v = raw[key];
+    if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => isFiniteNumber(n))) issues.push({ path: `${path}.${key}`, message: 'must be three finite numbers' });
+  }
+}
+
 function validateLayer(raw: unknown, path: string, issues: DomainIssue[]): void {
   if (!isRecord(raw)) {
     issues.push({ path, message: 'layer must be an object' });
@@ -730,24 +747,27 @@ export function validateProjectDocument(raw: unknown): ValidationResult {
         if (!isFiniteNumber(asset['bytes']) || asset['bytes'] <= 0) {
           issues.push({ path: `${ap}.bytes`, message: 'must be a positive number' });
         }
-        const isAudio = asset['kind'] === 'audio';
+        // Audio and models (v8) have no pixel size; both record 0.
+        const isSizeless = asset['kind'] === 'audio' || asset['kind'] === 'model';
         for (const key of ['width', 'height'] as const) {
           const value = asset[key];
           if (!isFiniteNumber(value)) {
             issues.push({ path: `${ap}.${key}`, message: 'finite number required' });
-          } else if (!isAudio && value <= 0) {
+          } else if (!isSizeless && value <= 0) {
             issues.push({ path: `${ap}.${key}`, message: 'must be a positive number for visual media' });
-          } else if (isAudio && value !== 0) {
-            issues.push({ path: `${ap}.${key}`, message: 'audio assets have no dimensions; must be 0' });
+          } else if (isSizeless && value !== 0) {
+            issues.push({ path: `${ap}.${key}`, message: `${asset['kind'] === 'model' ? 'model' : 'audio'} assets have no pixel dimensions; must be 0` });
           }
         }
         if (!isNonEmptyString(asset['hash'])) issues.push({ path: `${ap}.hash`, message: 'required content hash' });
         if (asset['colourSpace'] !== 'srgb' && asset['colourSpace'] !== 'unknown-profile') {
           issues.push({ path: `${ap}.colourSpace`, message: "must be 'srgb' or 'unknown-profile'" });
         }
-        if (asset['kind'] !== 'image' && asset['kind'] !== 'video' && asset['kind'] !== 'audio') {
-          issues.push({ path: `${ap}.kind`, message: "must be 'image', 'video' or 'audio'" });
+        if (asset['kind'] !== 'image' && asset['kind'] !== 'video' && asset['kind'] !== 'audio' && asset['kind'] !== 'model' && asset['kind'] !== 'environment') {
+          issues.push({ path: `${ap}.kind`, message: "must be 'image', 'video', 'audio', 'model' or 'environment'" });
         }
+        if (asset['kind'] === 'model') validateModelMeta(asset['model'], `${ap}.model`, issues);
+        else if (asset['model'] !== undefined) issues.push({ path: `${ap}.model`, message: 'only model assets carry model metadata' });
         if (asset['durationSeconds'] !== undefined && (!isFiniteNumber(asset['durationSeconds']) || asset['durationSeconds'] <= 0)) {
           issues.push({ path: `${ap}.durationSeconds`, message: 'must be a positive number when present' });
         }
@@ -821,6 +841,47 @@ export function validateProjectDocument(raw: unknown): ValidationResult {
           message: `references asset "${assetId}", which is not in the project's assets manifest`,
         });
       }
+      /**
+       * The same rule for a 3D model object (BUG-46): it must name a declared asset of kind
+       * `model`. Without this, a model object with no asset, or one naming an image, loaded
+       * without complaint and drew nothing; the evaluator's "not loaded" note was the only trace,
+       * and it reads as "still loading" rather than "this file is damaged".
+       */
+      /**
+       * And for a scene's environment (R6.7): it must name a declared `environment` asset. A scene
+       * naming a missing or wrong-kind asset would otherwise render unlit by it with no trace beyond
+       * a "not loaded" note.
+       */
+      const environment = (layer as { scene?: { environment?: unknown } }).scene?.environment;
+      if (isRecord(environment)) {
+        const path = `$.compositions[${String(ci)}].layers[${String(li)}].scene.environment.assetId`;
+        const environmentId = environment['assetId'];
+        const asset = typeof environmentId === 'string' ? (document.assets ?? []).find((a) => a.id === environmentId) : undefined;
+        if (typeof environmentId !== 'string' || environmentId.length === 0) {
+          issues.push({ path, message: 'an environment must name its environment asset' });
+        } else if (!asset) {
+          issues.push({ path, message: `references environment "${environmentId}", which is not in the project's assets manifest` });
+        } else if (asset.kind !== 'environment') {
+          issues.push({ path, message: `references "${environmentId}", which is a ${asset.kind} asset, not an environment map` });
+        }
+      }
+      const objects = (layer as { scene?: { objects?: unknown } }).scene?.objects;
+      if (!Array.isArray(objects)) return;
+      objects.forEach((object: unknown, oi) => {
+        if (!isRecord(object) || object['primitive'] !== 'model') return;
+        const path = `$.compositions[${String(ci)}].layers[${String(li)}].scene.objects[${String(oi)}].modelAssetId`;
+        const modelAssetId = object['modelAssetId'];
+        if (typeof modelAssetId !== 'string' || modelAssetId.length === 0) {
+          issues.push({ path, message: 'a model object must name its model asset' });
+          return;
+        }
+        const asset = (document.assets ?? []).find((a) => a.id === modelAssetId);
+        if (!asset) {
+          issues.push({ path, message: `references model "${modelAssetId}", which is not in the project's assets manifest` });
+        } else if (asset.kind !== 'model') {
+          issues.push({ path, message: `references "${modelAssetId}", which is a ${asset.kind} asset, not a model` });
+        }
+      });
     });
   });
 

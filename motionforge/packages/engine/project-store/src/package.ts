@@ -38,6 +38,7 @@ import {
   deserializeProject,
   serializeProject,
   validateProjectDocument,
+  type DocumentAsset,
   type ProjectDocument,
 } from '@mf/doc';
 import { sha256Hex } from '@mf/persistence/hash';
@@ -74,6 +75,11 @@ export interface PackageAssetEntry {
    */
   readonly colourSpace: 'srgb' | 'unknown-profile';
   readonly hash: string;
+  /**
+   * What the bytes are (R6.5). Absent in packages written before models existed, which only
+   * carried images; the document's own `assets` list is the authority on name and model metadata.
+   */
+  readonly kind?: DocumentAsset['kind'];
 }
 
 export interface PackageFontEntry {
@@ -111,6 +117,8 @@ export interface PackageAssetInput {
   readonly width: number;
   readonly height: number;
   readonly colourSpace: 'srgb' | 'unknown-profile';
+  /** What the bytes are; omitted means an image (R6.5). */
+  readonly kind?: DocumentAsset['kind'];
 }
 
 export interface PackageFontInput {
@@ -171,6 +179,7 @@ export async function buildPackage(options: BuildPackageOptions): Promise<Uint8A
       height: asset.height,
       colourSpace: asset.colourSpace,
       hash: sha,
+      ...(asset.kind !== undefined && asset.kind !== 'image' ? { kind: asset.kind } : {}),
     });
   }
 
@@ -504,14 +513,33 @@ export async function readPackage(bytes: Uint8Array): Promise<Result<ImportedPac
  * Reads `assetId` off any layer that has one, rather than importing a typed
  * accessor: image layers are the first thing to carry it, and a hard-coded layer
  * kind check here would silently stop checking when the next kind gains an asset.
+ *
+ * A 3D layer's scene refers to assets too (R6.5): an object's `modelAssetId` and its
+ * material's texture slots. Missed here, a package could ship without the model it draws
+ * and open as a scene of empty objects with no word said.
  */
 export function referencedAssetIds(document: ProjectDocument): readonly string[] {
   const ids = new Set<string>();
+  const add = (value: unknown): void => {
+    if (typeof value === 'string' && value.length > 0) ids.add(value);
+  };
   for (const composition of document.compositions) {
     for (const layer of composition.layers as readonly unknown[]) {
       if (!isRecord(layer)) continue;
-      const assetId = layer['assetId'];
-      if (typeof assetId === 'string' && assetId.length > 0) ids.add(assetId);
+      add(layer['assetId']);
+      const scene = layer['scene'];
+      // A scene's environment map (R6.7) travels with the project like the models it lights.
+      if (isRecord(scene) && isRecord(scene['environment'])) add(scene['environment']['assetId']);
+      if (!isRecord(scene) || !Array.isArray(scene['objects'])) continue;
+      for (const object of scene['objects'] as readonly unknown[]) {
+        if (!isRecord(object)) continue;
+        add(object['modelAssetId']);
+        const material = object['material'];
+        if (!isRecord(material)) continue;
+        add(material['baseColorTextureId']);
+        add(material['normalTextureId']);
+        add(material['roughnessTextureId']);
+      }
     }
   }
   return [...ids];

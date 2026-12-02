@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconButton, EmptyState, Button } from '@mf/ui';
 import type { Composition, ProjectDocument } from '@mf/doc';
-import { evaluateFrame, type ImagePixelSource } from '@mf/eval';
+import { evaluateFrame, type ImagePixelSource, type Scene3DEnvironmentSource, type Scene3DModelSource } from '@mf/eval';
 import { Icon } from '../../lib/icons.js';
 import { usePreviewLoop, type PreviewLoopRender3D } from '../../renderer/usePreviewLoop.js';
 import type { RendererClient } from '../../renderer/RendererClient.js';
@@ -49,6 +49,10 @@ export interface ViewportProps {
    * the app, and the Viewport must stay a pure view of what it is given.
    */
   readonly imagePixels?: ImagePixelSource;
+  /** Parsed 3D models (R6.5), passed down for the reason `imagePixels` is. */
+  readonly models?: Scene3DModelSource;
+  /** Decoded environment maps (R6.7), passed down as `models` is. */
+  readonly environments?: Scene3DEnvironmentSource;
   /**
    * Font id → why it is not available.
    *
@@ -173,6 +177,8 @@ export function Viewport({
   onEnterComposition,
   onTransformCommit,
   imagePixels,
+  models,
+  environments,
   bindingValues,
   textUnavailable,
   fontVersion,
@@ -284,7 +290,7 @@ export function Viewport({
   // clock; the loop drops repeats by signature.
   useEffect(() => {
     if (!project || !composition) return;
-    present(project, frame, imagePixels, textUnavailable, animated === true, bindingValues);
+    present(project, frame, imagePixels, textUnavailable, animated === true, bindingValues, models, environments);
     /**
      * `fontVersion` is a dependency even though it is not passed to `present`.
      *
@@ -292,7 +298,7 @@ export function Viewport({
      * renderer already has is stale and nothing else in this list has changed. Without it,
      * text that evaluated before its face registered is never re-evaluated.
      */
-  }, [project, composition, frame, present, imagePixels, textUnavailable, fontVersion, animated, bindingValues]);
+  }, [project, composition, frame, present, imagePixels, textUnavailable, fontVersion, animated, bindingValues, models, environments]);
 
   // Fit-to-view: derive the zoom from the real available space.
   useEffect(() => {
@@ -328,6 +334,7 @@ export function Viewport({
     // hit-testable (or the reverse) is how selection feels broken.
     const result = evaluateFrame(project, frame, {
       ...(imagePixels ? { imagePixels } : {}),
+      ...(models ? { models } : {}),
       // Graph layers are hit-testable exactly when they draw (R5.1); geometry only, no execution.
       graphFrame: createGraphGeometryRenderer(project),
       ...(bindingValues ? { bindingValues } : {}),
@@ -340,7 +347,7 @@ export function Viewport({
      * *this* evaluation while the renderer redrew it correctly: the text was visible but had no
      * outline, could not be clicked, and the frame named no reason, until the playhead moved.
      */
-  }, [project, composition, frame, imagePixels, textUnavailable, bindingValues, fontVersion]);
+  }, [project, composition, frame, imagePixels, models, textUnavailable, bindingValues, fontVersion]);
 
   const selectionNode = useMemo(
     () => (evaluated ? nodeForLayer(evaluated, selectedLayerId) : null),

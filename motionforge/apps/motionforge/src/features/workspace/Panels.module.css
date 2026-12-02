@@ -535,6 +535,12 @@
   color: var(--mf-text-tertiary);
   line-height: 1.35;
 }
+/* The environment status under the scene panel's controls: inset like the rows above it. */
+.sceneStatus {
+  margin: 0;
+  padding: var(--mf-space-1) var(--mf-space-3) var(--mf-space-2);
+  border-bottom: 1px solid var(--mf-border-subtle);
+}
 .warnLine {
   font-size: 10px;
   color: var(--mf-warning-text, var(--mf-text-secondary));
@@ -593,6 +599,18 @@
 .row:hover .rowActions,
 .row:focus-within .rowActions,
 .row[aria-selected='true'] .rowActions { opacity: 1; }
+
+/* The import buttons (image, 3D model, HDR environment): 24 px tall and spaced, the WCAG 2.2 AA
+   target size (SC 2.5.8). Three 22 px buttons side by side failed axe `target-size` in R6. Either
+   the height or the gap alone passes (the criterion's spacing exception); both are kept. */
+.importActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--mf-space-1);
+}
+.importActionsInset { justify-content: flex-start; padding: 0 var(--mf-space-3); }
+.importActions :global(.mf-button) { min-height: 24px; }
 
 .metaGrid {
   display: grid;

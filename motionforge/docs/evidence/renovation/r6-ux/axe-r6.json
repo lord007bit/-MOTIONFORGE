@@ -1,0 +1,38 @@
+[
+  {
+    "theme": "dark",
+    "state": "media-3d-assets",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "dark",
+    "state": "environment-controls",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "dark",
+    "state": "viewport-3d-selection",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "light",
+    "state": "media-3d-assets",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "light",
+    "state": "environment-controls",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "light",
+    "state": "viewport-3d-selection",
+    "violations": [],
+    "incomplete": 2
+  }
+]

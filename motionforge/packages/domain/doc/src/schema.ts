@@ -1,5 +1,5 @@
 /**
- * The canonical MOTIONFORGE project document (schema v5).
+ * The canonical MOTIONFORGE project document (schema v8).
  *
  * This module is the single source of truth for creative project data. It is
  * plain data: no React, no DOM, no storage, no GPU. Everything downstream
@@ -53,11 +53,22 @@
  * - `Composition.markers` — named frames.
  * - `Composition.workArea` — the frame range playback loops over and export can use.
  * - `Layer.startFrame` — the layer's time offset: where its own frame 0 sits in the composition.
+ *
+ * **v7 (R5).** Track mattes (`Layer.matte`), the glow / gradient-ramp / fill / tint effects and an
+ * effect's `secondaryColor`. All optional or new enum values; v6→v7 changes only the version.
+ *
+ * **v8 (R6.5).** Imported 3D models. Again additive, so v7→v8 changes only the version — but a v7
+ * reader would misread v8 data (it would draw a model object as the default box), which is why the
+ * version changes at all:
+ * - `DocumentAsset.kind` gains `'model'`, with `DocumentAsset.model` (`DocumentModelMeta`).
+ * - A scene object's `primitive` may be `'model'`, naming its asset in `SceneObject.modelAssetId`.
+ * - `DocumentAsset.kind` gains `'environment'` (an HDR equirectangular map, R6.7), and a scene may
+ *   name one in `Scene3D.environment`. Same release as models, so the same version.
  */
 import type { CompositionId, LayerId, ProjectId } from '@mf/core';
 import type { NodeGraph } from './graph-schema.js';
 
-export const CURRENT_SCHEMA_VERSION = 7;
+export const CURRENT_SCHEMA_VERSION = 8;
 
 /**
  * The longest timeline the document allows, in frames: 24 hours at 100 fps. Bounds a layer's time
@@ -740,7 +751,7 @@ export interface DocumentAsset {
    * `audio` reuses `durationSeconds` rather than adding a parallel field, because "how long is
    * this asset" is one question regardless of medium.
    */
-  readonly kind: 'image' | 'video' | 'audio';
+  readonly kind: 'image' | 'video' | 'audio' | 'model' | 'environment';
   /** Video and audio only: duration in seconds, as decoded. Absent for stills. */
   readonly durationSeconds?: number;
   /**
@@ -750,6 +761,32 @@ export interface DocumentAsset {
    * value elsewhere would be worse than a documented zero.
    */
   readonly audio?: DocumentAudioMeta;
+  /**
+   * Model only (v8): what the import measured. `width`/`height` are `0` for a model, as for audio.
+   * Recorded so the media panel can describe a model and picking can bound it without parsing.
+   */
+  readonly model?: DocumentModelMeta;
+  /*
+   * An `environment` asset (v8, R6.7) is a Radiance `.hdr` equirectangular image. It needs no extra
+   * record: `width`/`height` are the decoded size and `mimeType` is `image/vnd.radiance`. Its pixels
+   * are linear light, which `colourSpace: 'srgb'` (the primaries) does not contradict.
+   */
+}
+
+/**
+ * What the document records about an imported glTF/GLB model (v8, R6.5). Every field is measured
+ * by the importer from the parsed file, not read from the file's own claims.
+ */
+export interface DocumentModelMeta {
+  /** `glb` (binary container) or `gltf` (JSON with embedded `data:` buffers). */
+  readonly container: 'glb' | 'gltf';
+  readonly meshes: number;
+  readonly triangles: number;
+  readonly materials: number;
+  readonly textures: number;
+  /** Axis-aligned bounds of the whole model in its own space (metres, Y up). */
+  readonly boundsMin: readonly [number, number, number];
+  readonly boundsMax: readonly [number, number, number];
 }
 
 /**

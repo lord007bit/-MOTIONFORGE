@@ -20,7 +20,7 @@
  * document fills the history with entries that change nothing, and then "undo" appears broken to
  * an author because the first three presses do nothing visible.
  */
-import type { ProjectDocument, Layer } from '@mf/doc';
+import type { DocumentAsset, ProjectDocument, Layer } from '@mf/doc';
 import type { IdSource } from '@mf/core';
 import {
   DEFAULT_MATERIAL,
@@ -37,6 +37,8 @@ import {
   DEFAULT_LIGHT,
   type Scene3DTargetKind,
   type SceneObjectTransform,
+  type SceneEnvironment,
+  ENVIRONMENT_INTENSITY_MAX,
 } from '@mf/doc';
 
 /** Apply `fn` to the layer with `layerId`, wherever it lives. */
@@ -419,6 +421,11 @@ export const TEXTURE_SLOTS: readonly { readonly slot: TextureSlot; readonly labe
 /**
  * Assign an image asset to one of an object's material texture slots, or clear it (`null`).
  *
+ * The image may come from the document's manifest or from the media `library` (the store's records).
+ * A library image is declared in the manifest by this same edit, so it is one undo entry and the
+ * project packages the file it now uses (BUG-50: before, only already-declared images could be
+ * assigned, and a freshly imported one could not).
+ *
  * Refused — returns `{ refused }` and no document — when the asset does not exist or is not a still
  * image: a video or an audio clip in a texture slot would render nothing, silently.
  */
@@ -428,14 +435,134 @@ export function assignTexture(
   objectId: string,
   slot: TextureSlot,
   assetId: string | null,
+  library: readonly DocumentAsset[] = [],
 ): { readonly doc: ProjectDocument } | { readonly refused: string } {
+  let withAsset = doc;
   if (assetId !== null) {
-    const asset = (doc.assets ?? []).find((a) => a.id === assetId);
+    const declared = (doc.assets ?? []).find((a) => a.id === assetId);
+    const asset = declared ?? library.find((a) => a.id === assetId);
     if (!asset) return { refused: 'That image is not in this project.' };
     if (asset.kind !== 'image') return { refused: `“${asset.name}” is not a still image; only images can be textures.` };
+    if (!declared) {
+      // The manifest's fields only: a library record also carries store bookkeeping (`importedAt`).
+      const manifestEntry: DocumentAsset = {
+        id: asset.id,
+        name: asset.name,
+        mimeType: asset.mimeType,
+        bytes: asset.bytes,
+        width: asset.width,
+        height: asset.height,
+        hash: asset.hash,
+        colourSpace: asset.colourSpace,
+        kind: 'image',
+      };
+      withAsset = { ...doc, assets: [...(doc.assets ?? []), manifestEntry] };
+    }
   }
-  const layer = doc.compositions.flatMap((c) => c.layers).find((l) => l.id === layerId);
+  const layer = withAsset.compositions.flatMap((c) => c.layers).find((l) => l.id === layerId);
   const object = layer?.scene?.objects.find((o) => o.id === objectId);
   if (!object) return { refused: 'That object is not in this scene.' };
-  return { doc: updateSceneObject(doc, layerId, objectId, { material: { ...object.material, [slot]: assetId } }) };
+  return { doc: updateSceneObject(withAsset, layerId, objectId, { material: { ...object.material, [slot]: assetId } }) };
+}
+
+/**
+ * Add an imported model to a 3D layer's scene as a new object (R6.5).
+ *
+ * `asset` is the library's record; it is declared in the document's asset manifest if it is not
+ * there yet, because the manifest is what packages a project's files and what names a missing one.
+ * The object is placed at the origin with the model's own scale and pivot — the file's authored
+ * placement — and named after the file.
+ *
+ * Refused when the asset is not a model, or the layer is not a 3D layer: either would add an object
+ * that draws nothing.
+ */
+export function addModelObject(
+  doc: ProjectDocument,
+  layerId: string,
+  asset: DocumentAsset,
+  ids: IdSource,
+): { readonly doc: ProjectDocument; readonly objectId: string } | { readonly refused: string } {
+  if (asset.kind !== 'model' || !asset.model) return { refused: `“${asset.name}” is not a 3D model.` };
+  const layer = doc.compositions.flatMap((c) => c.layers).find((l) => l.id === layerId);
+  if (layer?.kind !== 'scene3d') return { refused: 'Models can only be added to a 3D layer.' };
+  const declared = (doc.assets ?? []).some((a) => a.id === asset.id);
+  const manifestEntry: DocumentAsset = {
+    id: asset.id,
+    name: asset.name,
+    mimeType: asset.mimeType,
+    bytes: asset.bytes,
+    width: 0,
+    height: 0,
+    hash: asset.hash,
+    colourSpace: asset.colourSpace,
+    kind: 'model',
+    model: asset.model,
+  };
+  const withAsset: ProjectDocument = declared ? doc : { ...doc, assets: [...(doc.assets ?? []), manifestEntry] };
+  const objectId = ids.next();
+  const object: SceneObject = {
+    id: objectId,
+    name: asset.name.replace(/\.(glb|gltf)$/i, '') || 'Model',
+    primitive: 'model',
+    modelAssetId: asset.id,
+    geometry: DEFAULT_GEOMETRY,
+    material: DEFAULT_MATERIAL,
+    transform: { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: [1, 1, 1] },
+    visible: true,
+    castShadow: true,
+    receiveShadow: true,
+    parentId: null,
+  };
+  const next = mapScene(withAsset, layerId, (scene) => ({ ...scene, objects: [...scene.objects, object] }));
+  return { doc: next, objectId };
+}
+
+/**
+ * Light a 3D layer with an environment map (R6.7), keeping its intensity and background choice if
+ * it already had one. The asset is declared in the manifest, as for a model. Refused when the asset
+ * is not an environment map or the layer is not a 3D layer.
+ */
+export function setSceneEnvironmentAsset(
+  doc: ProjectDocument,
+  layerId: string,
+  asset: DocumentAsset,
+): { readonly doc: ProjectDocument } | { readonly refused: string } {
+  if (asset.kind !== 'environment') return { refused: `“${asset.name}” is not an environment map.` };
+  const layer = doc.compositions.flatMap((c) => c.layers).find((l) => l.id === layerId);
+  if (layer?.kind !== 'scene3d') return { refused: 'Environment maps light 3D layers. Select a 3D layer first.' };
+  const declared = (doc.assets ?? []).some((a) => a.id === asset.id);
+  const manifestEntry: DocumentAsset = {
+    id: asset.id,
+    name: asset.name,
+    mimeType: asset.mimeType,
+    bytes: asset.bytes,
+    width: asset.width,
+    height: asset.height,
+    hash: asset.hash,
+    colourSpace: asset.colourSpace,
+    kind: 'environment',
+  };
+  const withAsset: ProjectDocument = declared ? doc : { ...doc, assets: [...(doc.assets ?? []), manifestEntry] };
+  return {
+    doc: mapScene(withAsset, layerId, (scene) => ({
+      ...scene,
+      environment: { assetId: asset.id, intensity: scene.environment?.intensity ?? 1, background: scene.environment?.background ?? false },
+    })),
+  };
+}
+
+/** Change a scene's environment intensity or background flag, or remove it (`null`). */
+export function updateSceneEnvironment(
+  doc: ProjectDocument,
+  layerId: string,
+  patch: Partial<Pick<SceneEnvironment, 'intensity' | 'background'>> | null,
+): ProjectDocument {
+  return mapScene(doc, layerId, (scene) => {
+    if (patch === null) return scene.environment ? { ...scene, environment: null } : scene;
+    if (!scene.environment) return scene;
+    const intensity = patch.intensity === undefined || !Number.isFinite(patch.intensity)
+      ? scene.environment.intensity
+      : Math.min(ENVIRONMENT_INTENSITY_MAX, Math.max(0, patch.intensity));
+    return { ...scene, environment: { ...scene.environment, ...patch, intensity } };
+  });
 }

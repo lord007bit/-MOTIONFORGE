@@ -22,8 +22,11 @@ import {
   PlaneGeometry,
   SphereGeometry,
   TorusGeometry,
+  BufferAttribute,
+  BufferGeometry as ThreeBufferGeometry,
   type BufferGeometry,
 } from 'three';
+import type { Scene3DModelMeshIr } from '@mf/ir';
 
 /** Parameters a geometry can be built from. Mirrors `GeometryParameters` minus the non-numeric. */
 export interface GeometrySpec {
@@ -149,4 +152,23 @@ export function estimateTriangles(primitive: PrimitiveName, spec: GeometrySpec):
     case 'capsule':
       return (seg * 2 + heightSeg) * 4;
   }
+}
+
+/**
+ * Geometry for one mesh of an imported model (R6.5), from the reader's plain arrays.
+ *
+ * The arrays are used as the attribute storage directly (no copy): the parsed model is immutable
+ * and shared, and the geometry cache — keyed by `<asset id>#<mesh index>`, content-addressed — holds
+ * one geometry per mesh however many objects show the model.
+ */
+export function buildModelGeometry(mesh: Scene3DModelMeshIr): BufferGeometry {
+  const geometry = new ThreeBufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(mesh.positions, 3));
+  if (mesh.uvs) geometry.setAttribute('uv', new BufferAttribute(mesh.uvs, 2));
+  if (mesh.indices) geometry.setIndex(new BufferAttribute(mesh.indices, 1));
+  if (mesh.normals) geometry.setAttribute('normal', new BufferAttribute(mesh.normals, 3));
+  else geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  geometry.userData['mfPrimitive'] = 'model';
+  return geometry;
 }

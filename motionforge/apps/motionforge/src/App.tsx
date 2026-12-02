@@ -4,7 +4,7 @@ import { DepthPlacementPanel } from './features/workspace/DepthPlacementPanel.js
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_AUDIO_ANALYSIS, type NodeGraph, type ProjectDocument } from '@mf/doc';
 import * as layerCommands from './commands/layerCommands.js';
-import type { Scene3DTargetRef } from './commands/scene3dCommands.js';
+import { addModelObject, setSceneEnvironmentAsset, type Scene3DTargetRef } from './commands/scene3dCommands.js';
 import { keyAnimatedChanges, layerAtFrame, propertyCommands, propertyGroups, propertyIsAnimated, propertyValueAt } from './commands/propertyCommands.js';
 import { PropertyTree } from './features/workspace/PropertyTree.js';
 import { LayerTimingFields } from './features/workspace/LayerTimingFields.js';
@@ -55,6 +55,7 @@ import type { AppCommandId } from './commands/registry.js';
 import { useDocumentHistory } from './commands/useDocumentHistory.js';
 import { placeImageLayer } from './commands/documentCommands.js';
 import { useDecodedImages } from './app/useDecodedImages.js';
+import { useDecodedEnvironments, useDecodedModels } from './app/useDecodedModels.js';
 import { useFontLibrary } from './app/useFontLibrary.js';
 import { TextPanel } from './features/workspace/TextPanel.js';
 import { ParticlePanel } from './features/workspace/ParticlePanel.js';
@@ -85,6 +86,10 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
   const dirty = useIsDirty(store);
   const media = useMediaCapability();
   const images = useDecodedImages(boot.adapter, boot.byteStore);
+  /** Parsed 3D models (R6.5): one map for the 3D viewport, the composition preview and export. */
+  const models = useDecodedModels(boot.byteStore);
+  /** Decoded HDR environment maps (R6.7), held and shared exactly as models are. */
+  const environments = useDecodedEnvironments(boot.byteStore);
 
   /**
    * Decode whatever the open project references.
@@ -94,9 +99,49 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
    * changes.
    */
   const referencedAssets = useMemo(
-    () => (document?.assets ?? []).map((asset) => asset.id).sort().join(','),
+    // Models are parsed, and environment maps decoded as HDR, not as images (R6.5, R6.7); each has
+    // its own cache below.
+    () => (document?.assets ?? []).filter((asset) => asset.kind !== 'model' && asset.kind !== 'environment').map((asset) => asset.id).sort().join(','),
     [document?.assets],
   );
+  const referencedModels = useMemo(
+    () => (document?.assets ?? []).filter((asset) => asset.kind === 'model').map((asset) => ({ id: asset.id, name: asset.name })),
+    [document?.assets],
+  );
+  const loadModels = models.load;
+  useEffect(() => {
+    if (referencedModels.length > 0) void loadModels(referencedModels);
+  }, [referencedModels, loadModels]);
+  /** Problems parsing a model are said once each, as they are found, rather than silently drawing nothing. */
+  const reportedModelProblems = useRef(new Set<string>());
+  const notifyModelProblem = store.notify;
+  useEffect(() => {
+    for (const [id, message] of Object.entries(models.problems)) {
+      if (reportedModelProblems.current.has(id)) continue;
+      reportedModelProblems.current.add(id);
+      notifyModelProblem('error', 'A 3D model could not be loaded.', message);
+    }
+  }, [models.problems, notifyModelProblem]);
+  const modelLibrary = useMemo(() => store.assets.filter((asset) => asset.kind === 'model'), [store.assets]);
+  const imageLibrary = useMemo(() => store.assets.filter((asset) => asset.kind === 'image'), [store.assets]);
+  const referencedEnvironments = useMemo(
+    () => (document?.assets ?? []).filter((asset) => asset.kind === 'environment').map((asset) => ({ id: asset.id, name: asset.name })),
+    [document?.assets],
+  );
+  const loadEnvironments = environments.load;
+  useEffect(() => {
+    if (referencedEnvironments.length > 0) void loadEnvironments(referencedEnvironments);
+  }, [referencedEnvironments, loadEnvironments]);
+  const reportedEnvironmentProblems = useRef(new Set<string>());
+  useEffect(() => {
+    for (const [id, message] of Object.entries(environments.problems)) {
+      if (reportedEnvironmentProblems.current.has(id)) continue;
+      reportedEnvironmentProblems.current.add(id);
+      notifyModelProblem('error', 'An environment map could not be loaded.', message);
+    }
+  }, [environments.problems, notifyModelProblem]);
+  const environmentLibrary = useMemo(() => store.assets.filter((asset) => asset.kind === 'environment'), [store.assets]);
+  const loadedEnvironmentIds = useMemo(() => new Set(environments.environments.keys()), [environments.environments]);
   /**
    * Depend on `images.load`, not `images`.
    *
@@ -195,6 +240,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     project: document,
     renderer: rendererClient,
     imagePixels: images.pixels,
+    models: models.models,
+    environments: environments.environments,
     textUnavailable: fonts.unavailable,
     onNotice: (tone, message) => { store.notify(tone, message); },
     audioSources: store.audioSources,
@@ -440,6 +487,38 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         if (!asset) break;
         const target = resolveActiveComposition(current, activeCompositionId);
         if (!target) break;
+        if (asset.kind === 'environment') {
+          /**
+           * An environment map lights the selected 3D layer (R6.7). There is no "new layer" fallback,
+           * unlike a model: a layer holding only an environment shows nothing to light.
+           */
+          const into = selectedLayer?.kind === 'scene3d' ? selectedLayer : null;
+          if (!into) { store.notify('warning', 'Environment maps light 3D layers. Select a 3D layer first.'); break; }
+          const lit = setSceneEnvironmentAsset(current, into.id as string, asset);
+          if ('refused' in lit) { store.notify('warning', lit.refused); break; }
+          history.run(`Light with ${asset.name}`, lit.doc);
+          break;
+        }
+        if (asset.kind === 'model') {
+          /**
+           * A model goes into the selected 3D layer when there is one — the author is building that
+           * scene — and otherwise into a new 3D layer with a light and a camera (R6.5).
+           */
+          const into = selectedLayer?.kind === 'scene3d' ? selectedLayer : null;
+          if (into) {
+            const added = addModelObject(current, into.id as string, asset, ids);
+            if ('refused' in added) { store.notify('warning', added.refused); break; }
+            history.run(`Place ${asset.name}`, added.doc);
+            setSelection3d([{ kind: 'object', id: added.objectId }]);
+          } else {
+            const created = layerCommands.create3dLayerWithModel(current, target.id, ids, asset);
+            if (!created) break;
+            history.run(created.label, created.doc);
+            dispatch({ type: 'selectLayer', layerId: created.layerId as string });
+            setSelection3d([{ kind: 'object', id: created.objectId }]);
+          }
+          break;
+        }
         const existing = target.layers.length;
         const step = 48;
         const next = placeImageLayer(current, {
@@ -513,7 +592,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         break;
       }
     }
-  }, [store, boot.session, onThemeChange, theme, history, selectedLayerId, activeCompositionId]);
+  }, [store, boot.session, onThemeChange, theme, history, selectedLayerId, selectedLayer, activeCompositionId]);
 
   useShortcuts(runCommand);
 
@@ -1437,6 +1516,9 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
               if (document) history.run(label, keyAnimatedChanges(document, fn(document), playheadFrame));
             }}
             chrome="bare"
+            environmentAssets={environmentLibrary}
+            loadedEnvironmentIds={loadedEnvironmentIds}
+            environmentProblems={environments.problems}
           />
         ),
       });
@@ -1483,6 +1565,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     addNew3dLayer, threeViewOpen, ids, store.audioGrids, store.audioBusy,
     store.refreshAudioGrids, importAudioAndPlace, createTestSignal, loadDemo,
     setSelectedParent, layerRows, selectedLayerExtras, inputSpace, boot.session, runEdit, dispatch, duration, selectedLayerAtFrame,
+    environmentLibrary, loadedEnvironmentIds, environments.problems,
   ]);
 
   /**
@@ -1660,6 +1743,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                   recovery={store.snapshot.recovery}
                   videoSummary={media.summary}
                   onImportAsset={(file) => { void store.importImage(file); }}
+                  onImportModel={(file) => { void store.importModel(file); }}
+                  onImportEnvironment={(file) => { void store.importEnvironment(file); }}
                   onPlaceAsset={(asset) => { runCommand('media.placeAsset', { assetId: asset.id }); }}
                   onAcceptRecovery={store.acceptRecovery}
                   onDeclineRecovery={() => { void store.declineRecovery(); }}
@@ -1812,6 +1897,11 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                 ids={ids}
                 selection={selection3d}
                 imagePixels={images.pixels}
+                models={models.models}
+                environments={environments.environments}
+                modelLibrary={modelLibrary}
+                imageLibrary={imageLibrary}
+                onImportModel={store.importModel}
                 onSelect={setSelection3d}
                 onStatus={(message, tone) => store.notify(tone === 'error' ? 'error' : 'info', message)}
                 /**
@@ -1855,6 +1945,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                 onAddFirstLayer={addNewLayer}
                 onOpenSample={openSampleProject}
                 imagePixels={images.pixels}
+                models={models.models}
+                environments={environments.environments}
                 bindingValues={bindingValues}
                 textUnavailable={fonts.unavailable}
                 fontVersion={fonts.version}

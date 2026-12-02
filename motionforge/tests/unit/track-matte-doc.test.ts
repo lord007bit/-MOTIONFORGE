@@ -75,7 +75,8 @@ describe('schema v7: track matte validation', () => {
     const migrated = deserializeProject(JSON.stringify(v6));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.migrated).toHaveLength(1);
+    // 6→7 and the version-only 7→8 (R6.5): neither touches a document with no mattes or models.
+    expect(migrated.migrated).toHaveLength(2);
     expect(JSON.parse(serializeProject(migrated.document))).toEqual(JSON.parse(serializeProject(doc)));
     const withMatte = setLayerMatte(doc, subject, { layerId: matte, mode: 'luma-inverted' });
     const again = deserializeProject(serializeProject(withMatte));

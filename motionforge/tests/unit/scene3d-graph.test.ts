@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { BufferGeometry, Mesh, Object3D, Vector3 } from 'three';
-import { buildOrUpdate, createSceneCache, type RenderHandle } from '@mf/scene3d';
+import { buildOrUpdate, createSceneCache, renderScene, type RenderHandle, type Scene3DRendererLike } from '@mf/scene3d';
 import { materialKey, geometryKey, ResourceCache } from '@mf/scene3d';
 import type { Scene3DMaterialIr, Scene3DNode, Scene3DObjectIr } from '@mf/ir';
 import { IDENTITY_MAT3 } from '@mf/ir';
@@ -373,5 +373,34 @@ describe('refcounted cache', () => {
     expect(stats.hits).toBe(1);
     expect(stats.misses).toBe(2);
     expect(stats.hitRate).toBeCloseTo(1 / 3, 6);
+  });
+});
+
+describe('BUG-45: the background reaches three as sRGB, so it is not decoded twice', () => {
+  const clearOf = (background: Scene3DNode['background']): { hex: number; alpha: number } => {
+    const cleared: { hex: number; alpha: number }[] = [];
+    const renderer: Scene3DRendererLike = {
+      backend: { isWebGPUBackend: true },
+      setSize: () => undefined,
+      setRenderTarget: () => undefined,
+      render: () => undefined,
+      setClearColor: (hex, alpha) => { cleared.push({ hex, alpha: alpha ?? 1 }); },
+    };
+    const ir = scene([], { background });
+    const handle = buildOrUpdate(ir, createSceneCache(), null);
+    renderScene({ ir, handle, target: { width: 4, height: 4, texture: {} }, device: {}, renderer, attach: () => ({}) });
+    expect(cleared).toHaveLength(1);
+    return cleared[0]!;
+  };
+
+  it('encodes a linear mid grey: 0.2 is sRGB 124 (0x7c), not 51 (0x33)', () => {
+    // three treats a hex clear colour as sRGB and decodes it; passing the linear byte darkened it.
+    expect(clearOf([0.2, 0.2, 0.2, 1]).hex).toBe(0x7c7c7c);
+  });
+
+  it('leaves black, white and alpha unchanged, and clamps out-of-range values', () => {
+    expect(clearOf([0, 0, 0, 0])).toEqual({ hex: 0x000000, alpha: 0 });
+    expect(clearOf([1, 1, 1, 0.5])).toEqual({ hex: 0xffffff, alpha: 0.5 });
+    expect(clearOf([2, -1, 0.5, 1]).hex).toBe(0xff00bc);
   });
 });

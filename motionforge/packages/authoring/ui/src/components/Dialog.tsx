@@ -17,6 +17,13 @@ export interface DialogProps {
 export function Dialog({ open, title, onClose, children, footer }: DialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
+  /**
+   * The latest `onClose`, read when Escape is pressed. Callers pass inline arrows, so it changes on
+   * every parent render; the focus effect below must not depend on it, or each render would pull
+   * focus back to the first control (BUG-49).
+   */
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -30,7 +37,7 @@ export function Dialog({ open, title, onClose, children, footer }: DialogProps) 
     (focusable ?? node)?.focus();
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
+      if (event.key === 'Escape') { event.stopPropagation(); onCloseRef.current(); }
       if (event.key !== 'Tab' || !node) return;
       const items = [...node.querySelectorAll<HTMLElement>(
         'button:not(:disabled), [href], input:not(:disabled), select, textarea, [tabindex]:not([tabindex="-1"])',
@@ -47,7 +54,7 @@ export function Dialog({ open, title, onClose, children, footer }: DialogProps) 
       document.removeEventListener('keydown', onKeyDown);
       restoreRef.current?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

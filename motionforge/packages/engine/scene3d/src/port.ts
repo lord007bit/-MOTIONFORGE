@@ -19,7 +19,7 @@
  * with the subtle bugs — can be unit-tested without a browser, and the GPU-dependent part has a
  * narrow, explicit surface: this file.
  */
-import type { Scene3DNode } from '@mf/ir';
+import { linearToSrgb, type Scene3DNode } from '@mf/ir';
 import type { RenderHandle, SceneCache } from './graph.js';
 
 /**
@@ -167,9 +167,12 @@ export function renderScene(request: Scene3DRenderRequest): Scene3DRenderResult 
   /**
    * Honouring the document's background.
    *
-   * `ir.background` is `LinearRgba4` — linear-light, per the schema — and the target is
-   * `rgba8unorm`, so the value goes in unconverted and the 2-D compositor's own transfer function
-   * handles display encoding when it composites. Converting here would apply the curve twice.
+   * `ir.background` is `LinearRgba4` — linear-light, per the schema. three reads a hex clear
+   * colour as **sRGB** and converts it to its linear working space, so the value is encoded here
+   * first; three's decode then recovers the linear value, and the target stores it the way it
+   * stores every other rendered colour (encoded on write for the app's `rgba8unorm-srgb` targets,
+   * BUG-45). Passing the linear value as if it were sRGB, as this did before, decoded it a second
+   * time: any background between black and white came out darker than authored.
    *
    * A renderer that does not implement `setClearColor` keeps the previous behaviour (whatever the
    * target was last cleared to), which is why it is reported rather than assumed: see the return
@@ -177,9 +180,8 @@ export function renderScene(request: Scene3DRenderRequest): Scene3DRenderResult 
    */
   if (typeof renderer.setClearColor === 'function') {
     const [r, g, b, a] = ir.background;
-    renderer.setClearColor((((Math.round(Math.min(1, Math.max(0, r)) * 255) << 16) |
-      (Math.round(Math.min(1, Math.max(0, g)) * 255) << 8) |
-      Math.round(Math.min(1, Math.max(0, b)) * 255))), Math.min(1, Math.max(0, a)));
+    const byte = (v: number): number => Math.round(linearToSrgb(Math.min(1, Math.max(0, v))) * 255);
+    renderer.setClearColor((byte(r) << 16) | (byte(g) << 8) | byte(b), Math.min(1, Math.max(0, a)));
   }
 
   /**

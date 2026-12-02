@@ -152,6 +152,7 @@ export async function bootstrap(): Promise<BootContext> {
             width: asset.width,
             height: asset.height,
             colourSpace: asset.colourSpace,
+            ...(asset.kind === undefined ? {} : { kind: asset.kind }),
           });
         }
         /**
@@ -236,19 +237,28 @@ export async function bootstrap(): Promise<BootContext> {
           if (font.bytes === null) continue;
           adoptFontBytes(font.id, font.entry.family, font.bytes);
         }
+        /**
+         * The document's own asset list names each asset and says what it is (R6.5): a model
+         * stored as an image would be offered to the image decoder and fail, and its triangle
+         * counts are what the media list shows. The manifest is the fallback for older packages.
+         */
+        const declared = new Map((read.value.document.assets ?? []).map((a) => [a.id, a]));
         for (const asset of read.value.assets) {
           const meta = asset.entry;
+          const known = declared.get(asset.id);
+          const kind = known?.kind ?? meta.kind ?? 'image';
           const result = await assets.put(
             {
               id: asset.id,
-              name: asset.id,
+              name: known?.name ?? asset.id,
               mimeType: meta.mimeType,
               bytes: meta.bytes,
               width: meta.width,
               height: meta.height,
               hash: meta.hash,
               colourSpace: meta.colourSpace,
-              kind: 'image',
+              kind,
+              ...(kind === 'model' && known?.model ? { model: known.model } : {}),
             },
             asset.bytes,
           );

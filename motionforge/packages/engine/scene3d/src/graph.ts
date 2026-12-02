@@ -26,7 +26,14 @@
  */
 import {
   AmbientLight,
+  DataTexture,
+  DataUtils,
   DirectionalLight,
+  EquirectangularReflectionMapping,
+  HalfFloatType,
+  LinearFilter,
+  LinearSRGBColorSpace,
+  RGBAFormat,
   Group,
   Mesh,
   Object3D,
@@ -39,12 +46,14 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three';
-import type { Scene3DCameraIr, Scene3DNode, Scene3DObjectIr } from '@mf/ir';
+import type { Scene3DCameraIr, Scene3DEnvironmentIr, Scene3DMaterialIr, Scene3DModelMeshIr, Scene3DNode, Scene3DObjectIr } from '@mf/ir';
 import { ResourceCache, geometryKey, materialKey } from './cache.js';
-import { buildGeometry, type GeometrySpec, type PrimitiveName } from './geometry.js';
+import { buildGeometry, buildModelGeometry, type GeometrySpec, type PrimitiveName } from './geometry.js';
 import { TextureCache, buildMaterial } from './materials.js';
 
 const DEG_TO_RAD = Math.PI / 180;
+/** Environment maps kept uploaded per cache (R6.7). */
+export const ENVIRONMENT_CACHE_SIZE = 4;
 
 /**
  * What the caller renders through.
@@ -88,6 +97,18 @@ export interface SceneCache {
   readonly geometry: ResourceCache<BufferGeometry>;
   readonly material: ResourceCache<Material>;
   readonly textures: TextureCache;
+  /**
+   * Model meshes the geometry factory may build, by `<asset id>#<mesh index>` (R6.5). The graph
+   * registers a model's meshes before retaining their geometry, the way it uploads textures before
+   * retaining a material: a key names data it cannot carry. Asset ids are content hashes, so one
+   * key always means the same vertices.
+   */
+  readonly modelMeshes: Map<string, Scene3DModelMeshIr>;
+  /**
+   * Uploaded environment maps by asset id (R6.7). Ids are content hashes, so a key always names
+   * the same pixels. At most {@link ENVIRONMENT_CACHE_SIZE}, least recently used evicted.
+   */
+  readonly environments: Map<string, DataTexture>;
   /** Everything, released. */
   dispose(): void;
 }
@@ -99,8 +120,15 @@ export function createSceneCache(): SceneCache {
    * same image upload it once.
    */
   const materialTextures = new TextureCache();
+  const modelMeshes = new Map<string, Scene3DModelMeshIr>();
+  const environments = new Map<string, DataTexture>();
   const geometry = new ResourceCache<BufferGeometry>((key) => {
     const [primitive, rest] = key.split('|');
+    if (primitive === 'model') {
+      const mesh = modelMeshes.get(rest ?? '');
+      if (!mesh) throw new Error(`model mesh ${rest ?? ''} was not registered before its geometry was requested`);
+      return buildModelGeometry(mesh);
+    }
     const spec = parseSpec(rest ?? '');
     return buildGeometry(primitive as PrimitiveName, spec);
   });
@@ -118,10 +146,15 @@ export function createSceneCache(): SceneCache {
     geometry,
     material,
     textures: materialTextures,
+    modelMeshes,
+    environments,
     dispose(): void {
       geometry.disposeAll();
       material.disposeAll();
       materialTextures.dispose();
+      modelMeshes.clear();
+      for (const texture of environments.values()) texture.dispose();
+      environments.clear();
     },
   };
 }
@@ -202,6 +235,88 @@ interface ObjectRecord {
   readonly object: Object3D;
   geometryKey: string;
   materialKey: string;
+  /**
+   * Model objects only (R6.5): the object is a `Group` and these are its meshes, one per model
+   * primitive. `modelKey` is the asset id plus whether the model was available, so a model that
+   * finishes loading replaces the empty group's contents.
+   */
+  model?: { key: string; parts: ModelPart[] };
+}
+
+interface ModelPart {
+  readonly mesh: Mesh;
+  readonly ir: Scene3DModelMeshIr;
+  readonly geometryKey: string;
+  materialKey: string;
+}
+
+/** Drop every cache reference a record holds. */
+function releaseRecord(record: ObjectRecord, cache: SceneCache): void {
+  if (record.geometryKey !== '') cache.geometry.release(record.geometryKey);
+  if (record.materialKey !== '') cache.material.release(record.materialKey);
+  for (const part of record.model?.parts ?? []) {
+    part.mesh.removeFromParent();
+    cache.geometry.release(part.geometryKey);
+    cache.material.release(part.materialKey);
+  }
+  if (record.model) record.model.parts = [];
+}
+
+/** Upload a material's maps, then retain it (BUG-44: the factory finds maps by asset id). */
+function retainMaterial(m: Scene3DMaterialIr, cache: SceneCache): { key: string; material: Material } {
+  if (m.baseColorTexture) cache.textures.get(m.baseColorTexture);
+  if (m.normalTexture) cache.textures.get(m.normalTexture);
+  if (m.roughnessTexture) cache.textures.get(m.roughnessTexture);
+  const key = materialKey(m);
+  return { key, material: cache.material.retain(key) };
+}
+
+/**
+ * A model mesh's material as drawn: the file's material, faded by the object's opacity (the
+ * animatable `material.opacity` of a model object multiplies every material it contains).
+ */
+function modelPartMaterial(part: Scene3DModelMeshIr, objectIr: Scene3DObjectIr): Scene3DMaterialIr {
+  const opacity = part.material.opacity * objectIr.material.opacity;
+  if (opacity === part.material.opacity) return part.material;
+  return { ...part.material, opacity, baseColor: [part.material.baseColor[0], part.material.baseColor[1], part.material.baseColor[2], opacity], depthWrite: opacity >= 1 && part.material.depthWrite };
+}
+
+/** Create, refresh or re-fade a model object's meshes. */
+function updateModel(record: ObjectRecord, objectIr: Scene3DObjectIr, cache: SceneCache): void {
+  const model = objectIr.model ?? null;
+  const key = model ? `${model.assetId}|ok` : 'none';
+  const state = record.model ?? { key: '', parts: [] };
+  record.model = state;
+  if (state.key !== key) {
+    releaseRecord(record, cache);
+    state.key = key;
+    for (const [index, meshIr] of (model?.meshes ?? []).entries()) {
+      const meshKey = `${model!.assetId}#${String(index)}`;
+      cache.modelMeshes.set(meshKey, meshIr);
+      const gKey = `model|${meshKey}`;
+      const geometry = cache.geometry.retain(gKey);
+      const { key: mKey, material } = retainMaterial(modelPartMaterial(meshIr, objectIr), cache);
+      const mesh = new Mesh(geometry, material);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.fromArray(meshIr.matrix);
+      mesh.name = `${objectIr.id}#${String(index)}`;
+      record.object.add(mesh);
+      state.parts.push({ mesh, ir: meshIr, geometryKey: gKey, materialKey: mKey });
+    }
+  } else {
+    for (const part of state.parts) {
+      const desired = modelPartMaterial(part.ir, objectIr);
+      if (materialKey(desired) === part.materialKey) continue;
+      const { key: mKey, material } = retainMaterial(desired, cache);
+      part.mesh.material = material;
+      cache.material.release(part.materialKey);
+      part.materialKey = mKey;
+    }
+  }
+  for (const part of state.parts) {
+    part.mesh.castShadow = objectIr.castShadow;
+    part.mesh.receiveShadow = objectIr.receiveShadow;
+  }
 }
 
 /**
@@ -234,8 +349,7 @@ export function buildOrUpdate(ir: Scene3DNode, cache: SceneCache, previous: Rend
      * Releasing, not disposing: the geometry may still be in use by another object. The cache
      * disposes at zero references, which is the only safe rule once sharing exists.
      */
-    cache.geometry.release(record.geometryKey);
-    cache.material.release(record.materialKey);
+    releaseRecord(record, cache);
     records.delete(id);
     removed += 1;
   }
@@ -244,18 +358,38 @@ export function buildOrUpdate(ir: Scene3DNode, cache: SceneCache, previous: Rend
   for (const objectIr of ir.objects) {
     seen.add(objectIr.id);
     let record = records.get(objectIr.id);
+    const isModel = objectIr.primitive === 'model';
+
+    // An object that switched between a primitive and a model needs a different kind of Object3D.
+    if (record && (record.model !== undefined) !== isModel) {
+      record.object.removeFromParent();
+      releaseRecord(record, cache);
+      records.delete(objectIr.id);
+      removed += 1;
+      record = undefined;
+    }
 
     if (!record) {
-      const mesh = new Mesh();
+      const object = isModel ? new Group() : new Mesh();
       record = {
         id: objectIr.id,
-        object: mesh,
+        object,
         geometryKey: '',
         materialKey: '',
+        ...(isModel ? { model: { key: '', parts: [] } } : {}),
       };
-      mesh.userData['mfRecord'] = record;
+      object.userData['mfRecord'] = record;
       records.set(objectIr.id, record);
       created += 1;
+    }
+
+    if (isModel) {
+      updateModel(record, objectIr, cache);
+      applyTransform(record.object, objectIr);
+      record.object.visible = objectIr.visible;
+      record.object.name = objectIr.id;
+      updated += 1;
+      continue;
     }
 
     const gKey = geometryKey(objectIr.primitive, objectIr.geometry);
@@ -271,11 +405,7 @@ export function buildOrUpdate(ir: Scene3DNode, cache: SceneCache, previous: Rend
     if (record.materialKey !== mKey) {
       // Upload this object's maps first: the material factory builds from the key and finds the
       // textures by asset id (BUG-44).
-      const m = objectIr.material;
-      if (m.baseColorTexture) cache.textures.get(m.baseColorTexture);
-      if (m.normalTexture) cache.textures.get(m.normalTexture);
-      if (m.roughnessTexture) cache.textures.get(m.roughnessTexture);
-      const material = cache.material.retain(mKey);
+      const { material } = retainMaterial(objectIr.material, cache);
       (record.object as Mesh).material = material;
       if (record.materialKey !== '') cache.material.release(record.materialKey);
       record.materialKey = mKey;
@@ -341,7 +471,22 @@ export function buildOrUpdate(ir: Scene3DNode, cache: SceneCache, previous: Rend
   ambientLight.intensity = ir.ambientIntensity;
   if (!ambient) scene.add(ambientLight);
 
-  scene.background = null; // Cleared via the renderer's clear colour, so alpha survives.
+  // ---- environment (R6.7) ------------------------------------------------------
+  /**
+   * An environment lights every standard material through `scene.environment`; three's renderer
+   * prefilters it (PMREM) per roughness level. Without one — or while its map is still decoding —
+   * the scene is lit by its lights alone, which is exactly the pre-R6.7 picture.
+   */
+  const environment = ir.environment ?? null;
+  const environmentMap = environment?.map ? environmentTexture(environment.map, cache) : null;
+  scene.environment = environmentMap;
+  scene.environmentIntensity = environment?.intensity ?? 1;
+  /**
+   * The background is cleared via the renderer's clear colour, so alpha survives — unless the
+   * author asked to see the environment behind the scene, which is opaque by nature.
+   */
+  scene.background = environmentMap && environment?.background ? environmentMap : null;
+  scene.backgroundIntensity = environment?.intensity ?? 1;
 
   // ---- camera ----------------------------------------------------------------
   const camera = resolveCamera(ir);
@@ -365,8 +510,7 @@ export function buildOrUpdate(ir: Scene3DNode, cache: SceneCache, previous: Rend
     dispose(): void {
       for (const record of records.values()) {
         record.object.removeFromParent();
-        cache.geometry.release(record.geometryKey);
-        cache.material.release(record.materialKey);
+        releaseRecord(record, cache);
       }
       records.clear();
       /**
@@ -379,6 +523,50 @@ export function buildOrUpdate(ir: Scene3DNode, cache: SceneCache, previous: Rend
       objects.clear();
     },
   };
+}
+
+/**
+ * The uploaded texture for an environment map, created once per asset id.
+ *
+ * Half floats, not 32-bit: `rgba32float` is not filterable on WebGPU without an optional feature,
+ * and the prefilter samples the map with a linear filter (half floats reach 65 504, beyond any
+ * studio map's peak). Rows are flipped because the IR is top row first and a `DataTexture`'s first
+ * row is v = 0, which three's equirectangular lookup puts at the bottom (−Y).
+ */
+function environmentTexture(map: Scene3DEnvironmentIr, cache: SceneCache): DataTexture {
+  const existing = cache.environments.get(map.assetId);
+  if (existing) {
+    // Most recently used last, so eviction below takes the stalest.
+    cache.environments.delete(map.assetId);
+    cache.environments.set(map.assetId, existing);
+    return existing;
+  }
+  const { width, height, data } = map;
+  const half = new Uint16Array(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    const from = (height - 1 - y) * width * 4;
+    const to = y * width * 4;
+    for (let i = 0; i < width * 4; i += 1) half[to + i] = DataUtils.toHalfFloat(Math.min(65504, data[from + i]!));
+  }
+  const texture = new DataTexture(half, width, height, RGBAFormat, HalfFloatType);
+  texture.mapping = EquirectangularReflectionMapping;
+  texture.colorSpace = LinearSRGBColorSpace;
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  /**
+   * A few live maps per cache, least recently used evicted. The runtime shares one cache across
+   * every 3D layer, so keeping one would re-upload on every frame when two layers use different
+   * maps; keeping all would hold every map an author ever tried (a 2K map is 16 MB).
+   */
+  while (cache.environments.size >= ENVIRONMENT_CACHE_SIZE) {
+    const [id, stale] = cache.environments.entries().next().value as [string, DataTexture];
+    stale.dispose();
+    cache.environments.delete(id);
+  }
+  cache.environments.set(map.assetId, texture);
+  return texture;
 }
 
 function applyTransform(object: Object3D, ir: Scene3DObjectIr): void {

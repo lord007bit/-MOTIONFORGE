@@ -204,6 +204,39 @@ shipping path since R5.1, inside `evaluateFrame`. The graph callback's time is r
 and subtracted from `evaluate`. Before R5 it timed `evaluateGraphPixels`, which preview and export
 no longer use.
 
+## R6 check: the idle 3D viewport, and the 3D scenes
+
+**Idle 3D viewport (R6.6, plan R6 acceptance: "harness shows zero renders while idle").** The
+browser stage now has a measurement step for every reference scene that contains a 3D layer.
+After the scrub, it:
+- selects the layer and opens its 3D viewport;
+- waits until the viewport reports the scene drawn, then lets it settle for 1 s;
+- counts over a 5 s idle window: the viewport's renders (`data-render-count` on
+  `viewport-3d-canvas`), and the preview's `render3d` and `evaluate` samples.
+
+The result is in each report as `idleViewport3d`. Measured 2026-12-02 (SwiftShader):
+
+| Scene | Viewport renders at start | Viewport renders while idle | Preview 3D renders while idle | Preview evaluations while idle |
+|---|---|---|---|---|
+| (e) 3D | 1 | **0** | 0 | 0 |
+| (f) 3D mixed | 1 | **0** | 0 | 0 |
+
+Before R6.6 the viewport redrew continuously (M-15). The e2e `r6-3d-direct.spec.ts` adds more:
+the count also stays constant after a selection and after a playhead move to an unanimated frame.
+
+**3D scrub, R6 tree** (2026-12-02), scrub step median / p95 in ms:
+
+| Scene | R5 (table above, 2026-12-01) | R6 | Change in median |
+|---|---|---|---|
+| (e) 3D | 1530 / 1601 | 1595 / 1735 | +4 % |
+| (f) 3D mixed | 4000 / 4323 | 3902 / 4079 | −2 % |
+
+Both are inside the 8 % noise band. **These are not a same-hour pair.** R5 was compared with a
+fresh R4 run made at the same time; this compares with R5's recorded run from the previous day, on
+the same shared sandbox. So read it as "no regression visible", not as a measured delta. R6 adds
+one sRGB encode per 3D layer (BUG-45) and, only for scenes with an environment map, a prefiltered
+environment (R6.7). The reference scenes have no environment map.
+
 ## Defects found while building the harness
 
 - **`corepack pnpm run perf` ran nothing.** `vitest.perf.config.ts` used `mergeConfig`, which *concatenates*

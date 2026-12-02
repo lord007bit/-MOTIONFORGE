@@ -17,6 +17,7 @@ import {
   DEFAULT_SIMULATION,
   type AudioBinding,
   type Composition,
+  type DocumentAsset,
   type DocumentTrack,
   type DocumentTypedTrack,
   type Layer,
@@ -28,7 +29,7 @@ import {
 import type { IdSource } from '@mf/core';
 import { ANIMATABLE_PROPERTIES, resolveTransform, type AnimatableProperty, type Track } from '@mf/anim';
 import { defaultGeometry, effectCommands } from './effectCommands.js';
-import { addSceneCamera, addSceneLight, addSceneObject } from './scene3dCommands.js';
+import { addModelObject, addSceneCamera, addSceneLight, addSceneObject } from './scene3dCommands.js';
 import { animatedPropertiesOf, animCommands } from './animCommands.js';
 import { documentCommands } from './documentCommands.js';
 import { dropMattesTo } from './matteCommands.js';
@@ -187,6 +188,29 @@ export function create3dLayer(doc: ProjectDocument, compositionId: string, ids: 
     next = addSceneCamera(next, createdId, ids).doc;
   }
   return { label: 'Add 3D layer', doc: next, layerId: createdId };
+}
+
+/**
+ * A new 3D layer showing an imported model (R6.5): the key light and camera of `create3dLayer`,
+ * the model in place of its cube. Refused (null) when the asset is not a model.
+ */
+export function create3dLayerWithModel(doc: ProjectDocument, compositionId: string, ids: IdSource, asset: DocumentAsset): (CreatedLayer & { readonly objectId: string }) | null {
+  const comp = compositionById(doc, compositionId);
+  if (!comp || asset.kind !== 'model') return null;
+  let next = addLayer(doc, {
+    ids,
+    compositionId,
+    name: asset.name.replace(/\.(glb|gltf)$/i, '') || `3D ${String(comp.layers.length + 1)}`,
+    kind: 'scene3d',
+    transform: plain(0, 0),
+  });
+  const createdId = createdIn(next, compositionId);
+  if (!createdId) return null;
+  const added = addModelObject(next, createdId, asset, ids);
+  if ('refused' in added) return null;
+  next = addSceneLight(added.doc, createdId, 'directional', ids, [3, 5, 4]).doc;
+  next = addSceneCamera(next, createdId, ids).doc;
+  return { label: `Place ${asset.name}`, doc: next, layerId: createdId, objectId: added.objectId };
 }
 
 /**

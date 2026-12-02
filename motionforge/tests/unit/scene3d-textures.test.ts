@@ -137,4 +137,31 @@ describe('R6.3: assigning an image to a texture slot', () => {
     expect(assignTexture(f.doc, f.layerId, f.objectId, 'baseColorTextureId', 'nope')).toEqual({ refused: 'That image is not in this project.' });
     expect(assignTexture(f.doc, f.layerId, f.objectId, 'baseColorTextureId', 'clip')).toMatchObject({ refused: expect.stringContaining('not a still image') });
   });
+
+  /**
+   * BUG-50: the slots offered, and the command accepted, only images already declared in the
+   * document. An image imported into the media library is not declared until something uses it, so
+   * following the panel's own advice ("Import an image in Media to use it as a texture") left the
+   * slot with nothing to pick. A library image is now declared by the assignment itself, in the
+   * same undo entry, as placing a model or using an environment map does.
+   */
+  it('assigns an image from the media library and declares it in the manifest [BUG-50]', () => {
+    const f = fixture();
+    const entry = { id: 'lib-img', name: 'checker.png', mimeType: 'image/png', bytes: 90, width: 4, height: 4, hash: 'h', colourSpace: 'srgb' as const, kind: 'image' as const };
+    // A store record: the manifest entry plus the store's own bookkeeping, which must not leak in.
+    const library = [{ ...entry, importedAt: '2026-01-01T00:00:00.000Z' }];
+    const set = assignTexture(f.doc, f.layerId, f.objectId, 'baseColorTextureId', 'lib-img', library);
+    if (!('doc' in set)) throw new Error(set.refused);
+    expect(material(set.doc, f.layerId).baseColorTextureId).toBe('lib-img');
+    expect(set.doc.assets?.filter((a) => a.id === 'lib-img')).toEqual([entry]);
+    const v = validateProjectDocument(JSON.parse(JSON.stringify(set.doc)));
+    expect(v.ok ? [] : v.issues.map((i) => `${i.path}: ${i.message}`)).toEqual([]);
+    // Assigning it again (another slot) does not declare it twice.
+    const again = assignTexture(set.doc, f.layerId, f.objectId, 'roughnessTextureId', 'lib-img', library);
+    if (!('doc' in again)) throw new Error(again.refused);
+    expect(again.doc.assets?.filter((a) => a.id === 'lib-img')).toHaveLength(1);
+    // The library is no back door for other kinds.
+    const clip = [{ ...library[0]!, id: 'lib-clip', kind: 'audio' as const }];
+    expect(assignTexture(f.doc, f.layerId, f.objectId, 'baseColorTextureId', 'lib-clip', clip)).toMatchObject({ refused: expect.stringContaining('not a still image') });
+  });
 });

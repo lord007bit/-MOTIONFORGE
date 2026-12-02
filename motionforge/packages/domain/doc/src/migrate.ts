@@ -196,6 +196,19 @@ export const MIGRATIONS: readonly Migration[] = Object.freeze([
       return { ...input, schemaVersion: 7 };
     },
   },
+  {
+    from: 7,
+    to: 8,
+    describe: 'Version only: v8 adds imported 3D models (a model asset kind and model scene objects), absent from v7 projects (schema v8, R6).',
+    migrate(input) {
+      /**
+       * A v7 project has no model assets and no model objects, and both are new enum values whose
+       * absence means exactly what v7 did. Nothing is written; `schema-fixtures.test.ts` asserts the
+       * migrated document is identical apart from `schemaVersion`.
+       */
+      return { ...input, schemaVersion: 8 };
+    },
+  },
 ] satisfies readonly Migration[]);
 
 export type MigrationOutcome =

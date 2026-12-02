@@ -47,6 +47,8 @@ import {
   type ParticleTrail,
   type EvaluationMode,
   type Scene3DRender,
+  type Scene3DModelIr,
+  type Scene3DEnvironmentIr,
   particleBudget,
 } from '@mf/ir';
 import { buildScene3DNode } from './scene3d.js';
@@ -85,6 +87,16 @@ export interface ImagePixel {
 export type ImagePixelSource = ReadonlyMap<string, ImagePixel>;
 
 /**
+ * Parsed 3D models by asset id (R6.5), for model objects in 3D layers. Supplied by the caller for
+ * the reason `imagePixels` is: parsing a glTF file is asynchronous and needs a browser, and the
+ * evaluator must stay a pure function of its inputs.
+ */
+export type Scene3DModelSource = ReadonlyMap<string, Scene3DModelIr>;
+
+/** Decoded HDR environment maps by asset id (R6.7), supplied by the caller for the same reason. */
+export type Scene3DEnvironmentSource = ReadonlyMap<string, Scene3DEnvironmentIr>;
+
+/**
  * What the evaluator asks for when it reaches a graph layer (R5.1).
  *
  * A graph is shared across layers and its output depends on time and on the host layer's animated
@@ -113,6 +125,10 @@ export type GraphFrameRenderer = (request: GraphFrameRequest) => GraphFrameResul
 export interface EvaluateOptions {
   readonly compositionId?: string;
   readonly imagePixels?: ImagePixelSource;
+  /** Parsed models for 3D model objects (R6.5). Absent: every model object draws nothing, reported. */
+  readonly models?: Scene3DModelSource;
+  /** Decoded environment maps for 3D scenes (R6.7). Absent: a scene with an environment is lit without it, reported. */
+  readonly environments?: Scene3DEnvironmentSource;
   /**
    * 3D layer id → its rendered pixels for this frame.
    *
@@ -769,6 +785,8 @@ interface EvalContext {
   readonly nodeCount: { value: number };
   readonly imagePixels: ImagePixelSource | null;
   readonly scene3dRenders: ReadonlyMap<string, Scene3DRender> | null;
+  readonly models: Scene3DModelSource | null;
+  readonly environments: Scene3DEnvironmentSource | null;
   /** Layer id → why its graph produced nothing, so the skip reason can say so. */
   readonly graphReasons: ReadonlyMap<string, string>;
   readonly graphFrame: GraphFrameRenderer | null;
@@ -1008,6 +1026,8 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
         height: composition.settings.height,
         images: ctx.imagePixels ?? undefined,
         renders: ctx.scene3dRenders ?? undefined,
+        models: ctx.models ?? undefined,
+        environments: ctx.environments ?? undefined,
       });
       if (built.node === null) {
         ctx.skipped.push({ layerId: layer.id as string, reason: built.reason });
@@ -1030,6 +1050,9 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
        * This is the honest middle: the layer exists, it is included in the frame's node list, and
        * every consumer that reports omissions is told it drew nothing and why.
        */
+      if (built.missing && built.missing.length > 0) {
+        ctx.skipped.push({ layerId: layer.id as string, reason: built.missing.join('; ') });
+      }
       if (built.node.rendered === null) {
         ctx.skipped.push({
           layerId: layer.id as string,
@@ -1563,6 +1586,8 @@ export function evaluateFrame(
     nodeCount: { value: 0 },
     imagePixels: options.imagePixels ?? null,
     scene3dRenders: options.scene3dRenders ?? null,
+    models: options.models ?? null,
+    environments: options.environments ?? null,
     graphReasons: options.graphReasons ?? new Map(),
     graphFrame: options.graphFrame ?? null,
     textUnavailable: options.textUnavailable,

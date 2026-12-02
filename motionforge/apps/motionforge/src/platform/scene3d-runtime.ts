@@ -332,9 +332,16 @@ export class Scene3DRuntime {
       }
     }
     this.budget.pin(layerId);
+    /**
+     * `rgba8unorm-srgb`, not `rgba8unorm` (BUG-45). three renders in linear light; a plain unorm
+     * target stores those values as they are, and every consumer of the readback — the viewport's
+     * `ImageData`, and the compositor, which takes image pixels as sRGB bytes — then showed linear
+     * light as if it were encoded: every 3D layer darker and more saturated than authored (a linear
+     * 0.2 grey displayed as 51 instead of 124). An `-srgb` format encodes once, on write, in hardware.
+     */
     const texture = device.createTexture({
       size: { width, height },
-      format: 'rgba8unorm',
+      format: 'rgba8unorm-srgb',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC,
     });
     const target = { texture, width, height };
@@ -442,6 +449,12 @@ export function hashSceneNode(node: Scene3DNode): string {
     objects: node.objects.map((o) => [
       o.id,
       o.primitive,
+      /**
+       * A model is signed by its asset id and whether it is loaded — not by its vertices, for the
+       * reason textures are signed by id: the id is a content hash. Without the loaded flag a
+       * paused preview would keep the empty frame drawn before the model finished parsing (R6.5).
+       */
+      o.primitive === 'model' ? [o.model?.assetId ?? null, o.model ? o.model.meshes.length : -1] : null,
       o.geometry,
       { ...o.material, baseColorTexture: texture(o.material.baseColorTexture), normalTexture: texture(o.material.normalTexture), roughnessTexture: texture(o.material.roughnessTexture) },
       o.position,
@@ -459,6 +472,13 @@ export function hashSceneNode(node: Scene3DNode): string {
     ambientIntensity: node.ambientIntensity,
     background: node.background,
     shadowsEnabled: node.shadowsEnabled,
+    /**
+     * Signed like a model (R6.7): the asset id names the pixels (ids are content hashes), and the
+     * loaded flag makes the frame drawn before the map decoded differ from the one after it.
+     */
+    environment: node.environment
+      ? [node.environment.assetId, node.environment.intensity, node.environment.background, node.environment.map !== null]
+      : null,
     depthPlane: node.depthPlane,
     width: node.width,
     height: node.height,

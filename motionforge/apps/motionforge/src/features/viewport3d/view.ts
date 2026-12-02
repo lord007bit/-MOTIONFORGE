@@ -247,6 +247,14 @@ export function halfExtents(o: Pick<Scene3DObjectIr, 'primitive' | 'geometry'>):
   };
   const g = { width: size('width'), height: size('height'), depth: size('depth'), radius: size('radius'), length: size('length'), tube: size('tube') };
   switch (o.primitive) {
+    case 'model': {
+      // A model's geometry record is its bounds (R6.5); never thinner than the 0.001 clamp.
+      const span = (a: string, b: string): number => {
+        const lo = o.geometry[a], hi = o.geometry[b];
+        return lo !== undefined && hi !== undefined && Number.isFinite(lo) && Number.isFinite(hi) ? Math.max(0.001, (hi - lo) / 2) : 0.5;
+      };
+      return [span('minX', 'maxX'), span('minY', 'maxY'), span('minZ', 'maxZ')];
+    }
     case 'box': return [g.width / 2, g.height / 2, g.depth / 2];
     case 'sphere': return [g.radius, g.radius, g.radius];
     case 'plane': return [g.width / 2, g.height / 2, 0.001];
@@ -258,10 +266,23 @@ export function halfExtents(o: Pick<Scene3DObjectIr, 'primitive' | 'geometry'>):
   }
 }
 
+/**
+ * The local-space centre of an object's bounding box. The origin for every primitive (they are
+ * built centred); the middle of the bounds for a model, whose pivot is wherever the file put it.
+ */
+export function boxCentre(o: Pick<Scene3DObjectIr, 'primitive' | 'geometry'>): V3 {
+  if (o.primitive !== 'model') return [0, 0, 0];
+  const mid = (a: string, b: string): number => {
+    const lo = o.geometry[a], hi = o.geometry[b];
+    return lo !== undefined && hi !== undefined && Number.isFinite(lo) && Number.isFinite(hi) ? (lo + hi) / 2 : 0;
+  };
+  return [mid('minX', 'maxX'), mid('minY', 'maxY'), mid('minZ', 'maxZ')];
+}
+
 /** The eight world-space corners of an object's local bounding box (for the selection outline). */
-export function boxCorners(world: M4, half: V3): V3[] {
+export function boxCorners(world: M4, half: V3, centre: V3 = [0, 0, 0]): V3[] {
   const out: V3[] = [];
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) out.push(transformPoint(world, [sx * half[0], sy * half[1], sz * half[2]]));
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) out.push(transformPoint(world, [centre[0] + sx * half[0], centre[1] + sy * half[1], centre[2] + sz * half[2]]));
   return out;
 }
 /** Index pairs of a box's twelve edges in `boxCorners` order. */
@@ -303,7 +324,9 @@ function hitSphere(o: V3, d: V3, r: number): number | null {
 export function hitObject(ray: Ray, o: Pick<Scene3DObjectIr, 'primitive' | 'geometry'>, world: M4): number | null {
   const inv = invert(world);
   if (!inv) return null;
-  const lo = transformPoint(inv, ray.origin);
+  const c = boxCentre(o);
+  const p = transformPoint(inv, ray.origin);
+  const lo: V3 = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
   const ld = transformDir(inv, ray.dir);
   return o.primitive === 'sphere' ? hitSphere(lo, ld, halfExtents(o)[0]) : hitBox(lo, ld, halfExtents(o));
 }

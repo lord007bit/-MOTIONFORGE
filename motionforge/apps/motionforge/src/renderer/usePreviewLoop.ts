@@ -18,7 +18,7 @@ import {
 } from './PreviewLoop.js';
 
 export type PreviewLoopRender3D = NonNullable<PreviewLoopOptions['render3d']>;
-import type { ImagePixelSource } from '@mf/eval';
+import type { ImagePixelSource, Scene3DEnvironmentSource, Scene3DModelSource } from '@mf/eval';
 
 const IDLE: PreviewSnapshot = {
   status: 'idle',
@@ -59,6 +59,10 @@ export interface UsePreviewLoopResult {
     animated?: boolean,
     /** Audio-driven property values, already resolved to numbers by the caller. */
     bindingValues?: ReadonlyMap<string, number>,
+    /** Parsed models for 3D model objects (R6.5). */
+    models?: Scene3DModelSource,
+    /** Decoded environment maps (R6.7). */
+    environments?: Scene3DEnvironmentSource,
   ) => void;
   readonly resize: (width: number, height: number) => void;
   readonly refreshStats: () => void;
@@ -179,8 +183,10 @@ export function usePreviewLoop(loopOptions: UsePreviewLoopOptions = {}): UsePrev
       textUnavailable?: ReadonlyMap<string, string>,
       animated?: boolean,
       bindingValues?: ReadonlyMap<string, number>,
+      models?: Scene3DModelSource,
+      environments?: Scene3DEnvironmentSource,
     ) => {
-      loopRef.current?.present(doc, frame, imagePixels, textUnavailable, animated, bindingValues);
+      loopRef.current?.present(doc, frame, imagePixels, textUnavailable, animated, bindingValues, models, environments);
     },
     [],
   );

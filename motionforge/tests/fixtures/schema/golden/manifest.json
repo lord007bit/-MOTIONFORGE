@@ -7,6 +7,9 @@
     29,
     45
   ],
+  "capturedWithV5": "schema v5 evaluator + @mf/render-ref at 23a3527 (R3 signed off), before any R4 change",
+  "capturedWithV6": "schema v6 evaluator + @mf/render-ref at e49110a (R4 signed off), before any R5 change",
+  "capturedWithV7": "schema v7 evaluator + @mf/render-ref at 3ee6b71 (R5 signed off, R6.1\u2013R6.4/R6.6 in), before any v8 change",
   "sha256OfRenderedRgba8": {
     "v1": {
       "0": "9982c87c08f173d53ba65833a4e3658ef3a5baea5ff4f5534a7551ab90a81865",
@@ -49,8 +52,13 @@
       "15": "c944c29798b289c7e8199ac50480503a4db2e90e7d87156e8a3ef182077f7fca",
       "29": "b323e77cbccf7ae030905f50f70709ab4aaf3d71871edde6217e84caf507450f",
       "45": "0987c712013cabf4a73a1f0ad4b32b1fa9244154ae4b8882fd9b32e37e0094f9"
+    },
+    "v7": {
+      "0": "886629dcbf79c6b117edb2cba23df8129db1776d78be945f10b8aeb824d71b53",
+      "7": "0ea204dac902db69c8c9199ef443c81ead4a8fd8b9881ab9415d104c327423a0",
+      "15": "2803c61cb677d229a49e24e8398587f03cf34c29737f28d50f73ca001e2c3621",
+      "29": "8e3e473c3ed78456c2aa23858e1e9caa63f4640db500b77990aebc7885cbca87",
+      "45": "e7b73a229dcd07af3a5440b467655d69034687f4b92fee57c2172c8dddae714a"
     }
-  },
-  "capturedWithV5": "schema v5 evaluator + @mf/render-ref at 23a3527 (R3 signed off), before any R4 change",
-  "capturedWithV6": "schema v6 evaluator + @mf/render-ref at e49110a (R4 signed off), before any R5 change"
+  }
 }

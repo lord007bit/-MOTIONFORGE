@@ -10,3 +10,5 @@ export * from './geometry.js';
 export * from './materials.js';
 export * from './graph.js';
 export * from './port.js';
+export * from './gltf.js';
+export * from './hdr.js';

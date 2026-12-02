@@ -44,13 +44,14 @@
  * renders through the document's active camera instead, which is what the composition shows.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ProjectDocument } from '@mf/doc';
+import type { DocumentAsset, ProjectDocument } from '@mf/doc';
 import type { Layer, Scene3D, SceneObjectTransform } from '@mf/doc';
 import type { IdSource } from '@mf/core';
 import { hashSceneNode, Scene3DRuntime } from '../../platform/scene3d-runtime';
-import { evaluateFrame, type ImagePixelSource } from '@mf/eval';
+import { evaluateFrame, type ImagePixelSource, type Scene3DEnvironmentSource, type Scene3DModelSource } from '@mf/eval';
 import type { Scene3DNode } from '@mf/ir';
 import {
+  addModelObject,
   addSceneCamera,
   assignTexture,
   TEXTURE_SLOTS,
@@ -78,6 +79,7 @@ import {
 } from './orbit';
 import {
   BOX_EDGES,
+  boxCentre,
   boxCorners,
   compose,
   distanceToPolyline,
@@ -98,6 +100,7 @@ import {
   screenAxis,
   sub,
   translateDrag,
+  transformPoint,
   translationOf,
   viewOf,
   worldMatrices,
@@ -129,6 +132,19 @@ export interface Viewport3DProps {
    * export evaluate with, so a texture looks the same in all three.
    */
   readonly imagePixels?: ImagePixelSource;
+  /** Parsed models (R6.5): the same map the composition preview and export evaluate with. */
+  readonly models?: Scene3DModelSource;
+  /** Decoded environment maps (R6.7), as `models`. */
+  readonly environments?: Scene3DEnvironmentSource;
+  /** Model assets in the media library, offered as "add model" buttons (R6.5). */
+  readonly modelLibrary?: readonly DocumentAsset[];
+  /** Images in the media library, offered in the texture slots (BUG-50). */
+  readonly imageLibrary?: readonly DocumentAsset[];
+  /**
+   * Import a glTF/GLB file into the library; resolves to the stored asset, or `null` when it was
+   * refused (the caller has already said why). The viewport then adds it to this scene.
+   */
+  readonly onImportModel?: (file: File) => Promise<DocumentAsset | null>;
   /**
    * Composition frame to show (R6.4): the playhead, so animated 3D properties are seen where they
    * are keyed. Default 0.
@@ -323,6 +339,8 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
     const result = evaluateFrame(shownDoc, frame, {
       ...(layer.compositionId === undefined ? {} : { compositionId: layer.compositionId }),
       ...(props.imagePixels === undefined ? {} : { imagePixels: props.imagePixels }),
+      ...(props.models === undefined ? {} : { models: props.models }),
+      ...(props.environments === undefined ? {} : { environments: props.environments }),
     });
     if (!result.ok) return { error: result.detail };
     const node = result.frame.nodes.find(
@@ -330,7 +348,7 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
     );
     if (!node) return { error: result.skipped.find((skip) => skip.layerId === layer.id)?.reason ?? 'the layer did not evaluate to a 3D node' };
     return { node };
-  }, [shownDoc, frame, layer.compositionId, layer.id, props.imagePixels]);
+  }, [shownDoc, frame, layer.compositionId, layer.id, props.imagePixels, props.models, props.environments]);
 
   /**
    * The node actually rendered: the whole scene (partitions belong to composition rendering),
@@ -778,11 +796,16 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
       return;
     }
     // A sphere around the object's largest half-extent, so a 10-unit box frames like a 1-unit one.
-    const extent = selectedObject
-      ? Math.max(selectedObject.geometry.width, selectedObject.geometry.height, selectedObject.geometry.depth, selectedObject.geometry.radius * 2, 1)
-      : 1;
-    setOrbitState((current) => frameSphere(current, translationOf(world) as [number, number, number], extent * 0.75, 45));
-  }, [orbitState, primary, selectedObject, worldOf]);
+    const shown = selectedObject && shownNode ? shownNode.objects.find((o) => o.id === selectedObject.id) : undefined;
+    const extent = shown?.primitive === 'model'
+      ? Math.max(...halfExtents(shown).map((h) => h * 2), 0.1)
+      : selectedObject
+        ? Math.max(selectedObject.geometry.width, selectedObject.geometry.height, selectedObject.geometry.depth, selectedObject.geometry.radius * 2, 1)
+        : 1;
+    // A model's pivot need not be its middle: aim at the middle of its bounds.
+    const centre = shown?.primitive === 'model' ? (transformPoint(world, boxCentre(shown)) as [number, number, number]) : (translationOf(world) as [number, number, number]);
+    setOrbitState((current) => frameSphere(current, centre, extent * 0.75, 45));
+  }, [orbitState, primary, selectedObject, shownNode, worldOf]);
 
   // ---- scene editing --------------------------------------------------------
   const addPrimitive = useCallback(
@@ -794,8 +817,32 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
     [doc, ids, layer.id, onSelect, run],
   );
 
+  // ---- models (R6.5) -------------------------------------------------------------
+  const modelInputRef = useRef<HTMLInputElement>(null);
+  const addModel = useCallback(
+    (asset: DocumentAsset) => {
+      const outcome = addModelObject(doc, layer.id, asset, ids);
+      if ('refused' in outcome) { onStatus(outcome.refused, 'warn'); return; }
+      run(`Add model ${asset.name}`, outcome.doc);
+      onSelect([{ kind: 'object', id: outcome.objectId }]);
+    },
+    [doc, ids, layer.id, onSelect, onStatus, run],
+  );
+  const selectedModelAsset = selectedObject?.primitive === 'model'
+    ? (doc.assets ?? []).find((a) => a.id === selectedObject.modelAssetId) ?? null
+    : null;
+
   // ---- textures (R6.3) -----------------------------------------------------------
-  const imageAssets = useMemo(() => (doc.assets ?? []).filter((a) => a.kind === 'image'), [doc.assets]);
+  /**
+   * Images a texture slot can use: the document's and the media library's (BUG-50). A library image
+   * is declared in the document when it is assigned.
+   */
+  const imageLibrary = useMemo(() => (props.imageLibrary ?? []).filter((a) => a.kind === 'image'), [props.imageLibrary]);
+  const imageAssets = useMemo(() => {
+    const declared = (doc.assets ?? []).filter((a) => a.kind === 'image');
+    const ids = new Set(declared.map((a) => a.id));
+    return [...declared, ...imageLibrary.filter((a) => !ids.has(a.id))];
+  }, [doc.assets, imageLibrary]);
   /**
    * Small previews of the images in texture slots, drawn from the decoded pixels the render uses,
    * so the swatch is the texture the object shows rather than a separately loaded file.
@@ -834,7 +881,7 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
       const o = shownNode.objects.find((x) => x.id === ref.id);
       const world = worlds.get(ref.id);
       if (!o || !world) return [];
-      const corners = boxCorners(world, halfExtents(o)).map((c) => project(view, cssW, cssH, c));
+      const corners = boxCorners(world, halfExtents(o), boxCentre(o)).map((c) => project(view, cssW, cssH, c));
       const segments = BOX_EDGES.flatMap(([a, b]) => {
         const p = corners[a], q = corners[b];
         return p && q ? [[p.x, p.y, q.x, q.y] as const] : [];
@@ -909,6 +956,34 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
           <button type="button" className="vp3d__btn" onClick={focusSelection} disabled={viewMode === 'camera'}>
             focus
           </button>
+        </div>
+        <div className="vp3d__group" role="group" aria-label="Add model">
+          {(props.modelLibrary ?? []).map((asset) => (
+            <button key={asset.id} type="button" className="vp3d__btn" onClick={() => addModel(asset)} aria-label={`Add model ${asset.name}`}>
+              + {asset.name.replace(/\.(glb|gltf)$/i, '')}
+            </button>
+          ))}
+          {props.onImportModel && (
+            <>
+              <button type="button" className="vp3d__btn" onClick={() => modelInputRef.current?.click()}>
+                import model…
+              </button>
+              <input
+                ref={modelInputRef}
+                type="file"
+                accept=".glb,.gltf,model/gltf-binary,model/gltf+json"
+                aria-label="Import a glTF or GLB model"
+                data-testid="viewport-3d-model-input"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (!file || !props.onImportModel) return;
+                  void props.onImportModel(file).then((asset) => { if (asset) addModel(asset); });
+                }}
+              />
+            </>
+          )}
         </div>
         <div className="vp3d__group" role="group" aria-label="Add light or camera">
           <button type="button" className="vp3d__btn" onClick={() => run('Add light', addSceneLight(doc, layer.id, 'directional', ids).doc)}>
@@ -1210,6 +1285,15 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
                     }}
                   />
                 </label>
+                {selectedObject.primitive === 'model' && (
+                  <p className="vp3d__empty" data-testid="viewport-3d-model-info">
+                    {selectedModelAsset?.model
+                      ? `${selectedModelAsset.name}: ${selectedModelAsset.model.triangles.toLocaleString('en-GB')} triangles, ${String(selectedModelAsset.model.meshes)} mesh${selectedModelAsset.model.meshes === 1 ? '' : 'es'}, ${String(selectedModelAsset.model.textures)} texture${selectedModelAsset.model.textures === 1 ? '' : 's'}. Materials come from the file; opacity fades them all.`
+                      : 'This object’s model is not in the project.'}
+                    {selectedModelAsset && shownNode?.objects.find((o) => o.id === selectedObject.id)?.model === null ? ' The model is still loading, or could not be read.' : ''}
+                  </p>
+                )}
+                {selectedObject.primitive !== 'model' && (<>
                 <label className="vp3d__field">
                   <span>Roughness</span>
                   <input
@@ -1244,7 +1328,7 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
                             value={assigned ?? ''}
                             aria-label={`${label} texture`}
                             onChange={(event) => {
-                              const outcome = assignTexture(doc, layer.id, selectedObject.id, slot, event.target.value === '' ? null : event.target.value);
+                              const outcome = assignTexture(doc, layer.id, selectedObject.id, slot, event.target.value === '' ? null : event.target.value, imageLibrary);
                               if ('refused' in outcome) onStatus(outcome.refused, 'warn');
                               else run(event.target.value === '' ? `Clear ${label.toLowerCase()} texture` : `Set ${label.toLowerCase()} texture`, outcome.doc);
                             }}
@@ -1262,6 +1346,7 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
                     );
                   })}
                 </fieldset>
+                </>)}
                 <button
                   type="button"
                   className="vp3d__danger"

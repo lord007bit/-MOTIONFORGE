@@ -147,8 +147,39 @@ for (const file of sceneFiles) {
       .allInnerTexts()
       .catch(() => [] as string[]);
 
+    /**
+     * R6.6: the idle 3D viewport draws nothing. For a scene with a 3D layer, open its viewport, let
+     * it settle, then count viewport renders and preview 3D renders over an idle window.
+     */
+    let idleViewport3d: Record<string, unknown> | null = null;
+    const layer3d = (scene as { compositions?: { layers?: { kind?: string; name?: string }[] }[] }).compositions?.[0]?.layers?.find((l) => l.kind === 'scene3d');
+    if (layer3d?.name) {
+      await page.getByRole('button', { name: 'Layers panel', exact: true }).click();
+      await page.locator('section[aria-labelledby="layers-panel-title"]').getByRole('row').filter({ hasText: layer3d.name }).first().click();
+      await page.getByTestId('toggle-3d-viewport').click();
+      await expect(page.getByTestId('viewport-3d-draw-state')).toHaveAttribute('data-state', 'drawn', { timeout: 120_000 });
+      await page.waitForTimeout(1000);
+      const count = async () => Number(await page.getByTestId('viewport-3d-canvas').getAttribute('data-render-count'));
+      await page.evaluate(() => (window as unknown as { __mfProfile: { drain(): unknown } }).__mfProfile.drain());
+      const before = await count();
+      const windowMs = 5000;
+      await page.waitForTimeout(windowMs);
+      const after = await count();
+      const idleSamples = await page.evaluate(
+        () => (window as unknown as { __mfProfile: { drain(): { samples: Sample[] } } }).__mfProfile.drain().samples,
+      );
+      idleViewport3d = {
+        windowMs,
+        viewportRendersAtStart: before,
+        viewportRendersWhileIdle: after - before,
+        previewRender3dWhileIdle: idleSamples.filter((x) => x.phase === 'render3d').length,
+        previewEvaluateWhileIdle: idleSamples.filter((x) => x.phase === 'evaluate').length,
+      };
+    }
+
     const report = {
       scene: id,
+      idleViewport3d,
       measuredAt: new Date().toISOString(),
       environment: {
         stage: 'browser',

@@ -13,7 +13,7 @@
  * produces the same frame content as a fast one.
  */
 import type { ProjectDocument } from '@mf/doc';
-import { evaluateFrame, type GraphFrameRenderer, type ImagePixel, type ImagePixelSource } from '@mf/eval';
+import { evaluateFrame, type GraphFrameRenderer, type ImagePixel, type ImagePixelSource, type Scene3DModelSource, type Scene3DEnvironmentSource } from '@mf/eval';
 import type { Scene3DNode, Scene3DRender } from '@mf/ir';
 import { compileFrame, type PassDiagnostic, type RenderPlan } from '@mf/render';
 import { createGraphFrameCache, createGraphFrameRenderer } from './graph-pixels.js';
@@ -120,6 +120,10 @@ export interface PreviewLoop {
     textUnavailable?: ReadonlyMap<string, string>,
     animated?: boolean,
     bindingValues?: ReadonlyMap<string, number>,
+    /** Parsed models for 3D model objects (R6.5); per call, for the reason `imagePixels` is. */
+    models?: Scene3DModelSource,
+    /** Decoded environment maps for 3D scenes (R6.7); per call, as `models`. */
+    environments?: Scene3DEnvironmentSource,
   ): void;
   /** Render an already-evaluated plan (used by tests and the visual fixtures). */
   presentPlan(plan: RenderPlan, signature: string, frame: number): void;
@@ -141,6 +145,10 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
    */
   /** Executed graph outputs by plan signature (R5.1): shared by both evaluations of a 3D frame. */
   const graphFrames = createGraphFrameCache();
+
+  /** `present` calls so far, and the newest one whose frame was published (BUG-47). */
+  let presentRequests = 0;
+  let newestPublished = 0;
 
   let snapshot: PreviewSnapshot = {
     status: 'idle',
@@ -283,8 +291,9 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
       }
     },
 
-    present(doc, frame, imagePixels, textUnavailable, animated, bindingValues) {
+    present(doc, frame, imagePixels, textUnavailable, animated, bindingValues, models, environments) {
       if (snapshot.status === 'unavailable' || snapshot.status === 'disposed') return;
+      const request = ++presentRequests;
 
       const started = performance.now();
       /**
@@ -322,6 +331,8 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
        */
       const evaluateOptions = {
         ...(allPixels.size > 0 ? { imagePixels: allPixels } : {}),
+        ...(models && models.size > 0 ? { models } : {}),
+        ...(environments && environments.size > 0 ? { environments } : {}),
         // Skip reasons now travel with each graph result (BUG-09 still holds: a failing graph's
         // own sentence reaches the caption whether or not anything else rendered).
         graphFrame,
@@ -360,6 +371,17 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
         evaluated: Exclude<ReturnType<typeof evaluateFrame>, { ok: false }>,
         skipped: readonly { readonly layerId: string; readonly reason: string }[] = evaluated.skipped,
       ): void => {
+        /**
+         * BUG-47: publish in request order. A 3D frame finishes asynchronously, so two requests can
+         * finish out of order — typically the same frame asked for twice, the second time because the
+         * parsed models or decoded images arrived. Submitting whichever finished last put the older
+         * picture on screen for good (nothing else changes to ask for another frame); in J4 a
+         * reloaded model intermittently never appeared. Only results *older than one already
+         * published* are dropped, not every superseded one: dropping all but the newest request
+         * would starve playback whenever a 3D render takes longer than a frame.
+         */
+        if (request < newestPublished) return;
+        newestPublished = request;
         const compiled = profileSpan('compile', () => compileFrame(evaluated.frame));
         const compileMs = performance.now() - started;
 

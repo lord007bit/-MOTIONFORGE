@@ -15,6 +15,8 @@ import { sha256Hex } from '@mf/persistence/hash';
 import type { ProjectSummary, SaveResult, SessionSnapshot, StoredAsset } from '@mf/project-store';
 import type { BootContext } from './bootstrap.js';
 import { buildTestSignal, writeWav } from './test-signal.js';
+import { modelMimeType, parseModelAsset } from '../platform/models.js';
+import { parseEnvironmentAsset, ENVIRONMENT_MIME_TYPE } from '../platform/environments.js';
 
 export interface Notice {
   readonly id: number;
@@ -67,6 +69,14 @@ export interface AppStore {
   exportProject(): Promise<void>;
   importPackage(file: File): Promise<void>;
   importImage(file: File): Promise<void>;
+  /**
+   * Import a glTF/GLB model into the media library (R6.5). The file is checked against the caps and
+   * fully parsed before anything is stored, so a model in the library is one that renders.
+   * Resolves to the stored asset, or `null` after notifying why it was refused.
+   */
+  importModel(file: File): Promise<StoredAsset | null>;
+  /** Import a Radiance .hdr environment map (R6.7). */
+  importEnvironment(file: File): Promise<StoredAsset | null>;
   /**
    * Import an audio file and place it on the timeline in one action.
    *
@@ -395,6 +405,98 @@ export function useAppStore(boot: BootContext): AppStore {
     await refreshAssets();
   }, [notify, refreshAssets]);
 
+  const importModel = useCallback(async (file: File): Promise<StoredAsset | null> => {
+    if (!session.current()) { notify('error', 'Open a project before importing media.'); return null; }
+    setActivity('Importing model…');
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const hash = await sha256Hex(bytes);
+      const id = `asset-${hash.slice(0, 12)}`;
+      /** Parsed in full before storing: the caps, the format and every mesh are checked here. */
+      const parsed = await parseModelAsset(bytes, id);
+      if (!parsed.ok) {
+        notify('error', `“${file.name}” was not imported.`, parsed.message);
+        return null;
+      }
+      const { inspection, model } = parsed;
+      const written = await boot.assets.put(
+        {
+          id,
+          name: file.name,
+          mimeType: modelMimeType(inspection.container),
+          bytes: bytes.byteLength,
+          width: 0,
+          height: 0,
+          hash,
+          colourSpace: 'srgb',
+          kind: 'model',
+          model: {
+            container: inspection.container,
+            meshes: model.meshes.length,
+            triangles: model.triangles,
+            materials: inspection.materials,
+            textures: inspection.textures,
+            boundsMin: model.boundsMin,
+            boundsMax: model.boundsMax,
+          },
+        },
+        bytes,
+      );
+      if (!written.ok) { notify('error', written.error.message); return null; }
+      const summary = `${model.triangles.toLocaleString('en-GB')} triangles, ${String(model.meshes.length)} mesh${model.meshes.length === 1 ? '' : 'es'}, ${String(inspection.textures)} texture${inspection.textures === 1 ? '' : 's'}.`;
+      notify(
+        parsed.warnings.length > 0 ? 'info' : 'success',
+        written.value.duplicate ? `“${file.name}” was already imported.` : `Imported “${file.name}”.`,
+        [summary, ...parsed.warnings].join(' '),
+      );
+      await refreshAssets();
+      return written.value.asset;
+    } finally {
+      setActivity(null);
+    }
+  }, [boot.assets, session, notify, refreshAssets]);
+
+  const importEnvironment = useCallback(async (file: File): Promise<StoredAsset | null> => {
+    if (!session.current()) { notify('error', 'Open a project before importing media.'); return null; }
+    setActivity('Importing environment map…');
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const hash = await sha256Hex(bytes);
+      const id = `asset-${hash.slice(0, 12)}`;
+      /** Decoded in full before storing, as models are parsed: a map that imports is a map that renders. */
+      const parsed = await parseEnvironmentAsset(bytes, id);
+      if (!parsed.ok) {
+        notify('error', `“${file.name}” was not imported.`, parsed.message);
+        return null;
+      }
+      const { environment } = parsed;
+      const written = await boot.assets.put(
+        {
+          id,
+          name: file.name,
+          mimeType: ENVIRONMENT_MIME_TYPE,
+          bytes: bytes.byteLength,
+          width: environment.width,
+          height: environment.height,
+          hash,
+          colourSpace: 'srgb',
+          kind: 'environment',
+        },
+        bytes,
+      );
+      if (!written.ok) { notify('error', written.error.message); return null; }
+      notify(
+        parsed.notes.length > 0 ? 'info' : 'success',
+        written.value.duplicate ? `“${file.name}” was already imported.` : `Imported “${file.name}”.`,
+        [`HDR environment, ${String(environment.width)}×${String(environment.height)}. Select a 3D layer and press Use to light it.`, ...parsed.notes].join(' '),
+      );
+      await refreshAssets();
+      return written.value.asset;
+    } finally {
+      setActivity(null);
+    }
+  }, [boot.assets, session, notify, refreshAssets]);
+
   /**
    * Build grids for every clip in a document.
    *
@@ -653,6 +755,8 @@ export function useAppStore(boot: BootContext): AppStore {
     exportProject,
     importPackage,
     importImage,
+    importModel,
+    importEnvironment,
     importAudio,
     createTestTone,
     audioGrids,
@@ -663,7 +767,7 @@ export function useAppStore(boot: BootContext): AppStore {
     acceptRecovery,
     declineRecovery,
     setActivity,
-  }), [boot, snapshot, projects, projectsLoading, assets, notice, activity, notify, dismissNotice, refreshProjects, refreshAssets, newProject, openDocument, openProject, saveProject, renameProject, duplicateProject, deleteProject, exportProject, importPackage, importImage, importAudio, createTestTone, audioGrids, refreshAudioGrids, registerDecodedAudio, audioSources, audioBusy, acceptRecovery, declineRecovery]);
+  }), [boot, snapshot, projects, projectsLoading, assets, notice, activity, notify, dismissNotice, refreshProjects, refreshAssets, newProject, openDocument, openProject, saveProject, renameProject, duplicateProject, deleteProject, exportProject, importPackage, importImage, importModel, importEnvironment, importAudio, createTestTone, audioGrids, refreshAudioGrids, registerDecodedAudio, audioSources, audioBusy, acceptRecovery, declineRecovery]);
 }
 
 /** Convenience selector hooks — keep components from depending on the whole store. */
