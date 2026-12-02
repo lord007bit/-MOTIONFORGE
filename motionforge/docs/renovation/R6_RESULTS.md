@@ -200,6 +200,15 @@ they pass in CI). `scene3d-model` 10/10, `scene3d-golden`, the reference compari
 | BUG-50: command ignores the library, App does not pass it | 2/2 |
 | Import buttons' target size | 1/1 with height and gap both removed. Removing only the 24 px height **survives**: the 4 px gap alone satisfies WCAG 2.5.8 through its spacing exception. Both are kept, and the CSS says either suffices. |
 
+**CI**:
+- R6.5, R6.7 and the UX track (`29f0679`, `[ci browser]`): run
+  [46853252504](https://github.com/lord007bit/-MOTIONFORGE/actions/runs/46853252504), **green**.
+  Both jobs passed: typecheck, unit, layers, build, scorecards and links; then the E2E and GPU
+  (SwiftShader) suites, which include `ux-r6`, `r6-3d-direct`, J4 and `scene3d-model`. The
+  per-test counts are not quoted: the job log could not be downloaded from this sandbox.
+- R6.1–R6.4 and R6.6 (`3ee6b71`, `[ci browser]`): run
+  [46809285862](https://github.com/lord007bit/-MOTIONFORGE/actions/runs/46809285862), green.
+
 ## Performance (plan §4.2, R6.6)
 
 PROFILING.md § R6 check.
