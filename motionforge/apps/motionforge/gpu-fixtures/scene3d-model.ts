@@ -230,8 +230,8 @@ function quadrantPixels(): ImagePixelSource {
   return new Map([[TEXTURE_ID, { width: 16, height: 16, data }]]);
 }
 
-function nodeFor(s: Scene3D, assets: DocumentAsset[], options: { models?: Scene3DModelSource; imagePixels?: ImagePixelSource; environments?: Scene3DEnvironmentSource }): { node: Scene3DNode; skipped: string[] } {
-  const base = createProject({ width: W, height: H, durationFrames: 30 });
+function nodeFor(s: Scene3D, assets: DocumentAsset[], options: { models?: Scene3DModelSource; imagePixels?: ImagePixelSource; environments?: Scene3DEnvironmentSource }, frame = 0): { node: Scene3DNode; skipped: string[] } {
+  const base = createProject({ width: W, height: H, durationFrames: 90 });
   const composition = base.compositions[0]!;
   const doc = {
     ...base,
@@ -242,7 +242,7 @@ function nodeFor(s: Scene3D, assets: DocumentAsset[], options: { models?: Scene3
       tracks: [],
     }],
   } as never;
-  const outcome = evaluateFrame(doc, 0, { ...(options.models ? { models: options.models } : {}), ...(options.imagePixels ? { imagePixels: options.imagePixels } : {}), ...(options.environments ? { environments: options.environments } : {}) });
+  const outcome = evaluateFrame(doc, frame, { ...(options.models ? { models: options.models } : {}), ...(options.imagePixels ? { imagePixels: options.imagePixels } : {}), ...(options.environments ? { environments: options.environments } : {}) });
   if (!outcome.ok) throw new Error(`evaluate failed: ${outcome.detail}`);
   const node = outcome.frame.nodes.find((n) => n.kind === 'scene3d');
   if (!node) throw new Error('no scene3d node');
@@ -533,14 +533,89 @@ async function run(crateBase64: string, studioHdrBase64?: string, studioExrBase6
   return results;
 }
 
+/** R8.8: one render of `animated-rig.glb` at a frame of clip "Bend". */
+export interface AnimatedFrameResult {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly detail: string;
+  /** Centroid of the orange (arm) pixels, x as a fraction of the width; −1 if none. */
+  readonly armX: number;
+  /** Centroid of the blue (flag) pixels, y as a fraction of the height; −1 if none. */
+  readonly flagY: number;
+  readonly arm: number;
+  readonly flag: number;
+  readonly skipped: readonly string[];
+  /** FNV-1a of the RGBA bytes: equal pictures, equal hash (same runtime, same session). */
+  readonly hash: string;
+}
+
+const RIG_ID = 'asset-animated-rig';
+
+function fnv(bytes: Uint8ClampedArray): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i += 1) h = Math.imul(h ^ bytes[i]!, 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+
+/**
+ * R8.8 goldens: the rig at frames of clip "Bend" (30 fps, 2 s, looping), rendered through the
+ * shipping runtime. Orange is the skinned arm, blue the morph-target flag, as in `classify`. The
+ * cases render out of order on one runtime on purpose — 30, then 0, then 15, then 30 again — so a
+ * pose that depended on what was drawn before would show as two hashes for frame 30.
+ */
+async function runAnimated(rigBase64: string): Promise<AnimatedFrameResult[]> {
+  const parsed = await parseModelAsset(fromBase64(rigBase64), RIG_ID);
+  const fail = (name: string, detail: string): AnimatedFrameResult => ({ name, ok: false, detail, armX: -1, flagY: -1, arm: 0, flag: 0, skipped: [], hash: '' });
+  if (!parsed.ok) return [fail('parse', parsed.message)];
+  const model = parsed.model;
+  const asset: DocumentAsset = { ...crateAsset(model, RIG_ID), name: 'animated-rig.glb', hash: 'rig', model: { container: 'glb', meshes: model.meshes.length, triangles: model.triangles, materials: 2, textures: 0, boundsMin: [...model.boundsMin], boundsMax: [...model.boundsMax] } };
+  const models: Scene3DModelSource = new Map([[RIG_ID, model]]);
+  // Framed to hold the rest pose and the full bend: the arm reaches x −1 at 90°, the flag 1.2 m right.
+  const scene = (animated: boolean): Scene3D => ({
+    ...sceneWith([object('rig', { primitive: 'model', modelAssetId: RIG_ID, ...(animated ? { animation: { clip: 0, speed: 1, offsetFrames: 0, loop: true } } : {}) })], [0.2, 1.2, 6]),
+    cameras: [{ id: 'cam', name: 'cam', camera: { ...DEFAULT_CAMERA, target: [0.2, 1, 0] }, transform: transform([0.2, 1.2, 6]) }],
+  });
+  const cases: { name: string; animated: boolean; frame: number }[] = [
+    { name: 'bend-30', animated: true, frame: 30 },
+    { name: 'bend-0', animated: true, frame: 0 },
+    { name: 'bend-15', animated: true, frame: 15 },
+    { name: 'bend-30-again', animated: true, frame: 30 },
+    { name: 'bend-60', animated: true, frame: 60 },
+    { name: 'no-clip', animated: false, frame: 30 },
+  ];
+  const results: AnimatedFrameResult[] = [];
+  for (const c of cases) {
+    try {
+      const { node, skipped } = nodeFor(scene(c.animated), [asset], { models }, c.frame);
+      const { pixels } = await renderNode(node);
+      let arm = 0, armX = 0, flag = 0, flagY = 0;
+      for (let y = 0; y < node.height; y += 1) {
+        for (let x = 0; x < node.width; x += 1) {
+          const i = (y * node.width + x) * 4;
+          if ((pixels[i + 3] ?? 0) <= 8) continue;
+          const r = LIN[pixels[i]!]!, g = LIN[pixels[i + 1]!]!, b = LIN[pixels[i + 2]!]!;
+          if (r > 0.02 && r > g * 2 && b < g) { arm += 1; armX += x; }
+          else if (b > 0.02 && b > r * 2 && b > g * 1.5) { flag += 1; flagY += y; }
+        }
+      }
+      const area = node.width * node.height;
+      results.push({ name: c.name, ok: true, detail: '', armX: arm ? armX / arm / node.width : -1, flagY: flag ? flagY / flag / node.height : -1, arm: arm / area, flag: flag / area, skipped, hash: fnv(pixels) });
+    } catch (error) {
+      results.push(fail(c.name, error instanceof Error ? error.message : String(error)));
+    }
+  }
+  return results;
+}
+
 declare global {
   interface Window {
-    __scene3dModel?: { run: (crateBase64: string, studioHdrBase64?: string, studioExrBase64?: string, compressed?: CompressedCrates) => Promise<ModelSceneResult[]>; images: () => Record<string, string> };
+    __scene3dModel?: { run: (crateBase64: string, studioHdrBase64?: string, studioExrBase64?: string, compressed?: CompressedCrates) => Promise<ModelSceneResult[]>; runAnimated: (rigBase64: string) => Promise<AnimatedFrameResult[]>; images: () => Record<string, string> };
   }
 }
 
 window.__scene3dModel = {
   run,
+  runAnimated,
   /** Re-runs with images captured. Not used by the assertions; for diagnosing a failure by eye. */
   images: () => debugImages ?? {},
 };

@@ -219,3 +219,35 @@ test.describe('R6.5: imported model and texture goldens', () => {
     }
   });
 });
+
+/**
+ * R8.8 goldens: `animated-rig.glb` playing clip "Bend" on a real WebGPU device, through the
+ * shipping runtime. Recorded on SwiftShader (the values below). The tolerance is 0.005 of the
+ * frame: adjacent recorded frames differ by at least 0.014 (arm x) and 0.029 (flag y), so a pose
+ * from the wrong frame cannot pass. Frame 0 → 30 swings the arm's top half left and lifts the flag.
+ */
+test.describe('R8.8: glTF animation goldens', () => {
+  test('the arm bends and the flag rises at frames 0, 15 and 30; poses are independent of render order; no clip draws the rest pose', async ({ page }) => {
+    await page.goto('/gpu-fixtures/scene3d-model.html');
+    await page.waitForFunction(() => Boolean(window.__scene3dModel));
+    const rig = readFileSync('tests/fixtures/models/animated-rig.glb').toString('base64');
+    const list = await page.evaluate((b64) => window.__scene3dModel!.runAnimated(b64), rig);
+    expect(list.filter((r) => !r.ok).map((r) => `${r.name}: ${r.detail}`)).toEqual([]);
+    const r = new Map(list.map((x) => [x.name, x]));
+    const detail = JSON.stringify(list.map(({ name, armX, flagY, arm, flag, hash }) => ({ name, armX: armX.toFixed(4), flagY: flagY.toFixed(4), arm: arm.toFixed(4), flag: flag.toFixed(4), hash })));
+    for (const x of list) expect(x.skipped, `${x.name} ${detail}`).toEqual([]);
+    // Golden centroids (SwiftShader, 2026-12-03).
+    const golden = { 'bend-0': [0.4672, 0.5975], 'bend-15': [0.4394, 0.5667], 'bend-30': [0.4253, 0.5375] } as const;
+    for (const [name, [armX, flagY]] of Object.entries(golden)) {
+      expect(Math.abs(r.get(name)!.armX - armX), `${name} arm ${detail}`).toBeLessThan(0.005);
+      expect(Math.abs(r.get(name)!.flagY - flagY), `${name} flag ${detail}`).toBeLessThan(0.005);
+    }
+    // Pure function of the frame: the same frame from either side is the same picture, and the
+    // loop's frame 60 (2 s) is frame 0.
+    expect(r.get('bend-30-again')!.hash, detail).toBe(r.get('bend-30')!.hash);
+    expect(r.get('bend-60')!.hash, detail).toBe(r.get('bend-0')!.hash);
+    // A pre-R8.8 object (no clip) is the stored shape, which is Bend's first key.
+    expect(r.get('no-clip')!.hash, detail).toBe(r.get('bend-0')!.hash);
+    expect(r.get('bend-15')!.hash, detail).not.toBe(r.get('bend-0')!.hash);
+  });
+});

@@ -71,6 +71,10 @@ frame.
     `tests/unit/scene3d-hash.test.ts`;
   - `tests/e2e/r8-animation.spec.ts`: the preview at frames 0, 15 and 30, a backwards scrub,
     and the PNG ZIP export compared with the preview at the same three frames.
+  - `tests/gpu/scene3d-model.spec.ts` ("R8.8: glTF animation goldens"): golden centroids at
+    frames 0, 15 and 30 through the shipping runtime. Frame 30 is byte-identical whether it is
+    rendered first or after other frames. The loop's frame 60 is byte-identical to frame 0, and
+    so is the same object with no clip (a pre-R8.8 project).
 - **Mutation checks:** 25 of 25 mutations were killed, after two fixture blind spots were fixed
   (see `docs/renovation/R8_RESULTS.md`). The e2e also kills the "hash ignores the pose"
   mutation.
