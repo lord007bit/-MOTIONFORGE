@@ -176,6 +176,28 @@ describe('the export dialog (R7 UX track)', () => {
     expect(props.onEnqueue).toHaveBeenLastCalledWith(expect.objectContaining({ packaging: 'zip', saveToDisk: true }));
   });
 
+  it('separate files offer "save to a folder" only where the browser has a folder picker, and say so otherwise (R7.6)', () => {
+    const { props, view } = panel({ canStreamToFolder: false });
+    choose('Format', 'sequence');
+    choose('Packaging', 'files');
+    expect(screen.getByTestId('export-files-memory-note').textContent).toContain('kept in memory, up to 128 MiB, until you save them');
+    expect(screen.queryByLabelText(/Save to a folder as they are written/)).toBeNull();
+    fireEvent.click(exportButton());
+    expect(props.onEnqueue).not.toHaveBeenLastCalledWith(expect.objectContaining({ saveToDisk: true }));
+    act(() => { view.rerender(<ExportPanel {...props} canStreamToFolder />); });
+    fireEvent.click(screen.getByLabelText(/Save to a folder as they are written/));
+    fireEvent.click(exportButton());
+    expect(props.onEnqueue).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'sequence', packaging: 'files', saveToDisk: true }));
+    // A choice made while a picker was offered does not outlive the picker.
+    act(() => { view.rerender(<ExportPanel {...props} canStreamToFolder={false} />); });
+    fireEvent.click(exportButton());
+    expect(props.onEnqueue).toHaveBeenLastCalledWith(expect.not.objectContaining({ saveToDisk: true }));
+    act(() => { view.rerender(<ExportPanel {...props} canStreamToFolder />); });
+    // The ZIP checkbox is its own: a folder picker does not make a ZIP stream.
+    choose('Packaging', 'zip');
+    expect(screen.queryByLabelText(/Save to disk as it is written/)).toBeNull();
+  });
+
   it('presets: built-ins apply, blocked ones say why, and the current settings save to the project', () => {
     const onSavePreset = vi.fn();
     const onDeletePreset = vi.fn();
@@ -255,5 +277,38 @@ describe('text buttons are sized for their text (BUG-55)', () => {
       expect(button.className, name).toContain('mf-button');
       expect(button.className, name).not.toMatch(/layerToggle/);
     }
+  });
+});
+
+describe('opening a finished file (R7 UX track: download/open actions)', () => {
+  const done = (id: string, artifacts: { fileName: string; mimeType: string }[], kind = 'still') => ({
+    id, settings: { kind, compositionId: 'main', startFrame: 0, frameCount: artifacts.length, format: 'png', scale: 1 }, state: 'succeeded',
+    progress: { completed: 1, total: 1, fraction: 1 }, createdAt: 0, startedAt: 0, finishedAt: 1, failure: null,
+    artifacts: artifacts.map((a) => ({ ...a, byteLength: 10, digest: 'x' })), provenance: null, skippedLayers: [], elapsedMs: 1,
+  }) as unknown as ExportJob;
+
+  it('offers Open for one image or video the browser can show, and opens that job', () => {
+    const onOpen = vi.fn();
+    panel({
+      onOpen,
+      jobs: [
+        done('job-still', [{ fileName: 'still-main-0012.png', mimeType: 'image/png' }]),
+        done('job-video', [{ fileName: 'video-main.mp4', mimeType: 'video/mp4' }], 'video'),
+        done('job-zip', [{ fileName: 'sequence-main-0000-0009.zip', mimeType: 'application/zip' }], 'sequence'),
+        done('job-files', [{ fileName: 'a.png', mimeType: 'image/png' }, { fileName: 'b.png', mimeType: 'image/png' }], 'sequence'),
+      ],
+    });
+    const opens = screen.getAllByRole('button', { name: /^Open / });
+    expect(opens.map((b) => b.getAttribute('aria-label'))).toEqual(['Open still-main-0012.png', 'Open video-main.mp4']);
+    fireEvent.click(opens[1]!);
+    expect(onOpen).toHaveBeenCalledWith('job-video');
+  });
+
+  it('a file written to disk, or a panel without an open handler, offers no Open', () => {
+    const job = done('job-still', [{ fileName: 'still-main-0000.png', mimeType: 'image/png' }]);
+    const { view, props } = panel({ jobs: [job], savedTo: new Map([['job-still', 'renders/']]), onOpen: vi.fn() });
+    expect(screen.queryByRole('button', { name: /^Open / })).toBeNull();
+    act(() => { view.rerender(<ExportPanel {...props} savedTo={new Map()} onOpen={undefined} />); });
+    expect(screen.queryByRole('button', { name: /^Open / })).toBeNull();
   });
 });

@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { startExport, waitForExportDialog } from './export-dialog.js';
+import { chooseExport, startExport, waitForExportDialog } from './export-dialog.js';
 import { decodePng } from './png-decode.js';
 import { readZip, zipSourceFromBytes } from '../../packages/engine/export/src/zip.js';
 import { demuxMp4 } from '../../packages/engine/export/src/mp4-read.js';
@@ -309,6 +309,71 @@ test.describe('R7 export through the application', () => {
     }, mp4.bytes.toString('base64'));
     expect(played.width).toBe(320);
     expect(Math.abs(played.duration - 1)).toBeLessThanOrEqual(1 / 30 + 0.001);
+  });
+
+  test('separate PNG files go straight into a picked folder, nothing kept to save; Open shows a still and a video in a new tab [R7.6, R7 UX]', async ({ page }) => {
+    test.setTimeout(300_000);
+    /**
+     * The folder picker cannot be driven by a test, so it is replaced by one that returns a real
+     * directory in the origin-private file system: `getFileHandle`, `createWritable` and the
+     * read-back through `getFile()` are the browser's own.
+     */
+    await page.addInitScript(() => {
+      (window as unknown as { showDirectoryPicker: unknown }).showDirectoryPicker = async (options: { mode: string }) => {
+        (window as unknown as { __mfFolderMode: string }).__mfFolderMode = options.mode;
+        return (await navigator.storage.getDirectory()).getDirectoryHandle('renders', { create: true });
+      };
+    });
+    await createProject(page);
+    await compositionSettings(page, 'Composition 1', { width: 320, height: 180, frames: 12 });
+    await addFromMenu(page, 'Rectangle');
+    await page.getByRole('button', { name: 'Export media' }).click();
+    const compId = (await readDoc(page)).compositions[0]!.id;
+
+    await chooseExport(page, { format: 'sequence', packaging: 'files', range: { from: 2, to: 11 } });
+    await page.getByLabel(/Save to a folder as they are written/).check();
+    await startExport(page, { format: 'sequence', packaging: 'files', range: { from: 2, to: 11 } });
+    const rows = queue(page).locator('[data-testid^="export-job-"]');
+    await expect(rows.last()).toHaveAttribute('data-testid', /export-job-(succeeded|failed)/, { timeout: 180_000 });
+    await expect(rows.last(), await rows.last().innerText()).toHaveAttribute('data-testid', 'export-job-succeeded', { timeout: 1 });
+    await expect(rows.last().getByTestId('export-saved-to')).toHaveText('Saved to “renders/”');
+    await expect(rows.last().getByRole('button', { name: /^Save/ })).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __mfFolderMode: string }).__mfFolderMode)).toBe('readwrite');
+
+    const written = await page.evaluate(async () => {
+      const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('renders');
+      const out: { name: string; size: number; width: number; height: number }[] = [];
+      for await (const [name, handle] of dir as unknown as AsyncIterable<[string, FileSystemFileHandle]>) {
+        const file = await handle.getFile();
+        const bitmap = await createImageBitmap(file);
+        out.push({ name, size: file.size, width: bitmap.width, height: bitmap.height });
+      }
+      return out.sort((a, b) => a.name.localeCompare(b.name));
+    });
+    expect(written.map((f) => f.name)).toEqual(Array.from({ length: 10 }, (_, i) => `sequence-${compId}-${String(i + 2).padStart(4, '0')}.png`));
+    for (const f of written) expect([f.width, f.height, f.size > 100]).toEqual([320, 180, true]);
+
+    // Open: a still, shown by the browser in a new tab, from the exported bytes.
+    await startExport(page, { format: 'still', stillFrame: 3 });
+    await expect(rows.last()).toHaveAttribute('data-testid', 'export-job-succeeded', { timeout: 120_000 });
+    const stillTab = page.context().waitForEvent('page');
+    await rows.last().getByRole('button', { name: `Open still-${compId}-0003.png`, exact: true }).click();
+    const tab = await stillTab;
+    await tab.waitForLoadState();
+    expect(tab.url()).toMatch(/^blob:/);
+    expect(await tab.evaluate(() => { const img = document.querySelector('img'); return img ? [img.naturalWidth, img.naturalHeight] : null; })).toEqual([320, 180]);
+    await tab.close();
+
+    // And a video, which the tab plays from the same kind of URL.
+    await startExport(page, { format: 'video', container: 'mp4', audio: 'none', range: 'composition' });
+    await expect(rows.last()).toHaveAttribute('data-testid', 'export-job-succeeded', { timeout: 180_000 });
+    const videoTab = page.context().waitForEvent('page');
+    await rows.last().getByRole('button', { name: /^Open .*\.mp4$/ }).click();
+    const vtab = await videoTab;
+    await vtab.waitForLoadState();
+    expect(vtab.url()).toMatch(/^blob:/);
+    await expect.poll(() => vtab.evaluate(() => { const v = document.querySelector('video'); return v ? [v.videoWidth, v.videoHeight] : null; }), { timeout: 30_000 }).toEqual([320, 180]);
+    await vtab.close();
   });
 
   test('a 300-frame 1080p PNG sequence as one ZIP: unzip opens it, every entry\'s CRC holds, in memory and streamed to a picked file [R7.4, R7.6]', async ({ page }) => {

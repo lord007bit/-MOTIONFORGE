@@ -285,6 +285,7 @@ async function runSequence(
   const stem = `sequence-${settings.compositionId}`;
   let completed = 0;
   let encoded = 0;
+  let unreadableNoted = false;
 
   for (let index = 0; index < source.frameCount; index += 1) {
     if (context.signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
@@ -322,12 +323,44 @@ async function runSequence(
       return fail('verification-failed', `frame ${String(index)} did not survive verification: ${result.verification.reason}`, index);
     }
 
+    const fileDigest = digest(result.bytes);
     context.addArtifact({
       fileName: result.fileName,
       mimeType: result.mimeType,
       byteLength: result.bytes.byteLength,
-      digest: digest(result.bytes),
+      digest: fileDigest,
     });
+
+    /**
+     * Written straight to the folder the user picked, when there is one (R7.6): the file is on disk
+     * before the next frame renders and nothing is kept in the tab. A folder that refuses a file
+     * fails the job rather than quietly falling back to memory, because the user asked for disk.
+     */
+    let stream: ExportFileStream | null;
+    try { stream = (await context.openStream?.({ fileName: result.fileName, mimeType: result.mimeType })) ?? null; }
+    catch (cause) { return fail('io-failed', `opening ${result.fileName} for writing failed: ${cause instanceof Error ? cause.message : String(cause)}`, index); }
+    if (stream) {
+      try {
+        await stream.write(result.bytes);
+        await stream.close();
+      } catch (cause) {
+        await stream.abort(cause instanceof Error ? cause.message : String(cause)).catch(() => undefined);
+        return fail('io-failed', `writing ${result.fileName} to ${stream.destination} failed: ${cause instanceof Error ? cause.message : String(cause)}`, index);
+      }
+      if (stream.readBack) {
+        const back = await stream.readBack();
+        const bytes = new Uint8Array(await back.slice(0, back.size).arrayBuffer());
+        if (bytes.byteLength !== result.bytes.byteLength || digest(bytes) !== fileDigest) {
+          return fail('verification-failed', `${result.fileName} reads back from ${stream.destination} as ${String(bytes.byteLength)} bytes that differ from the ${String(result.bytes.byteLength)} written`, index);
+        }
+      } else if (!unreadableNoted) {
+        unreadableNoted = true;
+        context.noteSkipped('__export__', `the files were written to ${stream.destination}, which this browser cannot read back, so each was verified before writing but not re-read`, 1);
+      }
+      encoded += 1;
+      continue;
+    }
+
     /**
      * Delivered one frame at a time, as it is encoded.
      *

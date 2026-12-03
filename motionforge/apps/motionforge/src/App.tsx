@@ -1854,6 +1854,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                     if (r) history.run(r.label, r.doc);
                   }}
                   canStreamToDisk={exporter.canStreamToDisk}
+                  canStreamToFolder={exporter.canStreamToFolder}
+                  onOpen={exporter.open}
                   savedTo={exporter.savedTo}
                   onEnqueue={(request) => { void exporter.enqueue(request); }}
                   onCancel={exporter.cancel}

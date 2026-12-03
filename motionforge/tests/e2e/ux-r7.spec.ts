@@ -143,6 +143,18 @@ async function r7States(page: Page) {
       },
     },
     {
+      name: 'export-files',
+      enter: async () => {
+        await openExport(page);
+        await page.getByRole('combobox', { name: 'Format', exact: true }).selectOption('sequence');
+        await page.getByRole('combobox', { name: 'Packaging', exact: true }).selectOption('files');
+        // Chromium has a folder picker, so the "save to a folder" choice is on screen.
+        const folder = page.getByLabel(/Save to a folder as they are written/);
+        await folder.scrollIntoViewIfNeeded();
+        await expect(folder).toBeVisible();
+      },
+    },
+    {
       name: 'audio-per-composition',
       enter: async () => {
         await closeDrawer(page);
@@ -213,7 +225,7 @@ test('every text button in the export panel holds its text and is at least 24 px
         if (b.h < 24) problems.push(`${String(width)} px ${state.name}: "${b.text}" is ${b.h.toFixed(1)} px tall`);
         if (b.right > b.panelRight + 1) problems.push(`${String(width)} px ${state.name}: "${b.text}" ends past the panel edge`);
       }
-      expect(measured.map((b) => b.text)).toEqual(expect.arrayContaining(['Start export', 'Save as preset', 'Clear finished', 'Save']));
+      expect(measured.map((b) => b.text)).toEqual(expect.arrayContaining(['Start export', 'Save as preset', 'Clear finished', 'Save', 'Open']));
     }
   }
   expect(problems).toEqual([]);

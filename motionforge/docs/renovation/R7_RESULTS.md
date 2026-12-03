@@ -23,7 +23,7 @@ No hardware-GPU numbers are claimed. No branded-Chrome job exists (D7); see the 
 | R7.3 | **MP4 export** (`mp4.ts`, `codec-config.ts`, `mp4-read.ts`): progressive, moov-first; H.264, then AV1, then VP9 by capability (C3); AAC when it encodes, else Opus in MP4 (D3). Opus gets an edit list for its pre-skip. Every MP4 is demuxed and decoded back before it is offered (`verifyVideo`: container, codecs, size, frame count, uniform timestamps, duration, first/middle/last frames). |
 | R7.4 | **ZIP sequences** (`zip.ts`): in-house STORE writer with CRC-32 (C4); real sizes and CRCs in the local headers; ZIP64 only past 4 GiB − 1 or 65 534 entries. "Save to disk as it is written" streams through the File System Access save picker; elsewhere the archive is built in memory under the 128 MiB cap, and passing it stops the job with a sentence naming the cap and the frame reached. Every archive is re-read (from memory, or from the file through `getFile()`) and its names, sizes and CRCs checked. |
 | R7.5 | **Range and presets** (`export-form.ts`, `exportPresetCommands.ts`, schema v10 `exportPresets`): whole composition, work area or a custom range; a still exports a chosen frame (the playhead by default). Built-in presets "Web 1080p", "Social square (1080 × 1080)" and "PNG sequence master"; project presets are saved and deleted through undo history. A preset that cannot run here is listed under "Presets not available here" with the reason. |
-| R7.6 | **Sequence memory** (M-12): streamed ZIP frames go to the picked file as each is encoded; nothing is retained. Measured below. **BUG-52** (found by the 300-frame 1080p acceptance test) fixed. |
+| R7.6 | **Sequence memory** (M-12): streamed ZIP frames go to the picked file as each is encoded; nothing is retained. Measured below. **BUG-52** (found by the 300-frame 1080p acceptance test) fixed. *Completion (after sign-off review):* separate-file sequences were still held in memory until Save; they now go into a picked folder, one file per frame, each written, closed and read back (size and digest) before the next, and nothing is kept for the session. |
 | R7.7 | **Per-composition audio** (GAP-10), schema **v10**: `AudioClip.compositionId` is required; the v9 → v10 migration assigns every clip to the first composition. The Audio panel lists and edits the active composition's clips, says how many live in other compositions, and imports into the active one. A composition plays and exports its own clips plus those of the visible compositions it places, recursively, converted through both frame rates and cut to the placement's in/out (`composition-audio.ts`); export re-bases to the range start. |
 
 ### Export capability table (completion checkpoint)
@@ -146,12 +146,12 @@ peaked 5.6 MiB over its baseline (105.7 → 111.3 MiB, no forced GC before the b
 
 | Layer | Added or changed in R7 |
 |---|---|
-| Unit | `export-still-name` (3, BUG-53), `export-mp4` (21: boxes, `avcC`/`vpcC`/`av1C`/`dOps`/`esds`, timing, edit list, refusals, demux of browser files), `export-zip` (12), `export-zip-sequence` (10: cap message, disk-full message, streamed read-back, ZIP64 with a test threshold), `export-capabilities` (10: stubbed encoders, supported and unsupported), `export-form` (13), `export-sink` (5), `export-panel` (14, 9 new: the R7 dialog and queue, BUG-54, BUG-55), `composition-audio` (13, incl. the v9 fixture mix and the Audio panel), `export-canvas-reuse` (3, BUG-52) |
-| e2e | `r7-export` (J6 extended; work-area MP4; 300-frame 1080p ZIP in memory and streamed), journeys J2 ZIP, J3 MP4, J5 MP4, J2 still at frame 5; `ux-r7`; every export spec moved to the new dialog through `export-dialog.ts` |
+| Unit | `export-folder-sequence` (6, R7 completion: one file per frame into the folder and nothing retained; read-back mismatch, write failure with abort, refused open, an unreadable folder noted once; no folder keeps the in-memory path), `export-still-name` (3, BUG-53), `export-mp4` (21: boxes, `avcC`/`vpcC`/`av1C`/`dOps`/`esds`, timing, edit list, refusals, demux of browser files), `export-zip` (12), `export-zip-sequence` (10: cap message, disk-full message, streamed read-back, ZIP64 with a test threshold), `export-capabilities` (10: stubbed encoders, supported and unsupported), `export-form` (13), `export-sink` (8, 3 for the folder route), `export-panel` (17, 12 new: the R7 dialog and queue, BUG-54, BUG-55, the folder choice, *Open*), `composition-audio` (13, incl. the v9 fixture mix and the Audio panel), `export-canvas-reuse` (3, BUG-52) |
+| e2e | `r7-export` (J6 extended; work-area MP4; 300-frame 1080p ZIP in memory and streamed; separate PNGs into a picked folder, then *Open* on a still and an MP4), journeys J2 ZIP, J3 MP4, J5 MP4, J2 still at frame 5; `ux-r7`; every export spec moved to the new dialog through `export-dialog.ts` |
 | GPU | `export.spec.ts`: the capability assertions follow the matrix (MP4 offered exactly when an MP4 video codec encodes; never AAC in WebM or VP8 in MP4) |
 | Harness | `perf-browser/export-memory.spec.ts` (opt-in, `MF_PERF_EXPORT_MEMORY=1`) |
 
-**Mutations** (each find matches exactly once; `/tmp/mut/r7*.json`, `bug52.json`):
+**Mutations** (each find matches exactly once; `/tmp/mut/r7*.json`, `bug52.json`; the completion's in `motionforge/tmp/mut/r7-folder-open.json`, ignored by Git):
 
 | Area | Killed |
 |---|---|
@@ -165,6 +165,7 @@ peaked 5.6 MiB over its baseline (105.7 → 111.3 MiB, no forced GC before the b
 | BUG-55 text buttons | 6/6 |
 | BUG-56 artifact store ownership | 4/4 |
 | BUG-57 Audio field target size | 2/2 |
+| R7 completion: folder sequences (runner, sink, panel gate, app wiring) and *Open* | 12/12 (one survivor at first, "the folder checkbox ignores the capability", killed by a new case: a choice made while a picker was offered does not outlive it) |
 
 ## Verification
 
@@ -174,12 +175,13 @@ Local (Chromium 147, SwiftShader), on the final tree:
 |---|---|
 | `tsc -p tsconfig.check.json` | clean |
 | `lint:layers` | no violations (319 modules) |
-| `vitest run` | **2317 passed**, 160 files (2279 at the R7 checkpoint `48bc7f0`) |
+| `vitest run` | **2329 passed**, 161 files at the R7 completion (2317 at the close-out, 2279 at the checkpoint `48bc7f0`) |
 | `pnpm run build` | OK |
 | Scorecards (stage 3, stage 1–2), `check-links`, model and HDRI fixture checks | pass |
 | Full e2e (`playwright test`) | **254 passed**, 27 skipped (capture tools and opt-in specs), 4 failed: `gpu-unavailable`, `persistence` :217 and :268, `remediation-recording`, the same local-only failures as R6 (they pass in CI) |
 | GPU `export` + `export-tiled` | 14/14; `R7 CAPS|h264=true aac=false` |
-| `e2e/ux-r7` with capture | 5/5 |
+| `e2e/ux-r7` with capture | 5/5 (again at the completion, with the separate-files state) |
+| `e2e/r7-export` folder and *Open* test | passes (20 s) |
 | `perf-browser/export-memory` (opt-in) | passes, numbers above |
 
 CI: the browser job runs on `[ci browser]`. The first CI run of this close-out (46930427283) passed
@@ -195,8 +197,9 @@ queue item states and errors, download/open actions.
 - **Export dialog** (Export media):
   - *Composition* (the edited one is marked "(editing)") with its size, length and rate;
   - *Preset*; *Format* (still, image sequence, video); *Container*, *Video codec*, *Audio* for
-    video; *Packaging* (separate files or one ZIP) and "Save to disk as it is written" for
-    sequences; *Export frames* (whole composition, work area, custom with *First frame* / *Last
+    video; *Packaging* (separate files or one ZIP) and "Save to disk as it is written" for a ZIP
+    or "Save to a folder as they are written" for separate files (each only where the browser
+    has that picker; otherwise a note says the files are kept in memory, up to 128 MiB); *Export frames* (whole composition, work area, custom with *First frame* / *Last
     frame*); *Still frame* with a *Playhead* button; *Export size*;
   - a summary line saying exactly what will be made ("MP4 video, H.264 with Opus audio, frames
     0–59 (60), 320 × 180."), which also carries the reason when *Start export* is disabled;
@@ -205,8 +208,10 @@ queue item states and errors, download/open actions.
 - **Queue:** each job says what it is ("Video — H.264 (MP4) + Opus audio", "Image sequence (PNG) —
   ZIP", "Still (PNG) — frame 12"), its state (queued, exporting with progress, done with time and
   size, failed with the sentence, cancelled), and its action: *Save*, *Save N files*, or "Saved to
-  “name”" for a ZIP written to disk. A cancelled or unpicked save says "Export not started: no
-  file was chosen."
+  “name”" for a ZIP written to disk, "Saved to “folder/”" for files written to a folder. A
+  cancelled or unpicked save says "Export not started: no file was chosen." (or "…no folder was
+  chosen."). A finished still or video kept in memory also has *Open*, which shows it in a new
+  tab (the browser's own image or video viewer); a blocked pop-up is reported in the notice.
 - **Layout at panel width:** the capability table has fixed, padded columns ("Video", "No
   audio", "AAC", "Opus"); *Start export* has its own row; the preset name and *Save as preset* share
   the next one; every text button is the shared small `Button` (BUG-55).
@@ -218,29 +223,32 @@ queue item states and errors, download/open actions.
 arrow keys, type frame 12, *Start export* with Enter, *Save* with Space; the file is
 `…-0012.png`.
 
-**axe** (WCAG 2 A/AA, 2.1 AA, 2.2 AA): **0 violations** in the export dialog, the export queue and
-the per-composition Audio panel, dark and light (`docs/evidence/renovation/r7-ux/axe-r7.json`, local fonts; CI's fonts exposed BUG-57; axe also
+**axe** (WCAG 2 A/AA, 2.1 AA, 2.2 AA): **0 violations** in the export dialog, the export queue, the
+separate-files state with the folder choice, and the per-composition Audio panel, dark and light (`docs/evidence/renovation/r7-ux/axe-r7.json`, local fonts; CI's fonts exposed BUG-57; axe also
 marks 2 items per state for manual review, recorded there as a count only). The
 first scan found BUG-54.
 
 **Layout** (`e2e/ux-r7`, BUG-55): every text button in the export panel holds its text, is at least
 24 px tall and ends inside the panel, at 1440 and 900 px.
 
-**Screenshots:** export dialog, export queue and per-composition audio at 1440, 1024 and 900 px,
-dark and light, in `docs/evidence/renovation/r7-ux/` (18 images). Below 1024 px both side panels
+**Screenshots:** export dialog, export queue, separate files with the folder choice and
+per-composition audio at 1440, 1024 and 900 px, dark and light, in
+`docs/evidence/renovation/r7-ux/` (24 images, recaptured for the completion). Below 1024 px both side panels
 are drawers; the capture opens the one each state needs.
 
 ## Known gaps and limits (not R7 defects)
 
 - **AAC** is written only where the browser encodes it; none of the browsers tested here does.
   Covered by stubs. **H.264 on branded Chrome** is unverified (no such job, D7).
-- **The in-memory ZIP cap** (128 MiB) bounds long sequences in browsers without a save picker
-  (Firefox, Safari). The limit message names the way out.
+- **The in-memory cap** (128 MiB) bounds long sequences, ZIP or separate files, in browsers
+  without a save or folder picker (Firefox, Safari). The limit message names the way out.
+- **A folder this browser cannot read back** (a picker that returns write-only handles) gets each
+  file verified before writing but not re-read; the job says so once.
 - **No B-frames, fragmented MP4 or HEVC** (ADR-0025); an encoder that produced reordered frames
   would be refused with a sentence.
 - **MP4/WebM files are still held in memory** until verified and saved (as WebM was before R7).
   Video output is far smaller than PNG sequences (a 60-frame 320 × 180 MP4 is ~35 kB), so only
-  ZIP sequences stream.
+  sequences stream.
 - **R8 items unchanged:** glTF animation (R8.8), same-session 3D scrub comparison (R8.4), KTX2
   and the Draco notice in the release checklist (R8.7).
 
@@ -250,3 +258,5 @@ are drawers; the capture opens the one each state needs.
 |---|---|
 | `48bc7f0` | R7 WIP: MP4 muxer and reader, capability matrix, ZIP writer, schema v10 per-composition audio |
 | R7 close-out (PR #6) | Export dialog and queue, presets, ranges, sink, BUG-52, e2e and UX evidence, ADR-0025, this file |
+| `69e9b0c` | BUG-57 |
+| R7 completion (PR #6) | Separate-file sequences stream to a picked folder; *Open* for a finished still or video |

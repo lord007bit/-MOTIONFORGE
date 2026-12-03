@@ -64,3 +64,42 @@ export async function openHandleStream(handle: SaveFileHandle): Promise<ExportFi
       : {}),
   };
 }
+
+/**
+ * A folder for a sequence exported as separate files (R7.6). The folder is picked when the user
+ * clicks Start export (user activation) and each frame's file is created in it as the frame is
+ * finished, so nothing is held in the tab. Where `showDirectoryPicker` does not exist the files are
+ * kept in memory, under the retention budget, until the user saves them.
+ */
+export interface FolderHandle {
+  readonly name: string;
+  getFileHandle(name: string, options?: { create?: boolean }): Promise<SaveFileHandle>;
+}
+
+export type FolderPicker = (options: { mode: 'readwrite' }) => Promise<FolderHandle>;
+
+/** The browser's folder picker, when this page may use it. */
+export function browserFolderPicker(): FolderPicker | null {
+  const w = (typeof window === 'undefined' ? undefined : window) as (Window & { showDirectoryPicker?: FolderPicker }) | undefined;
+  return typeof w?.showDirectoryPicker === 'function' ? w.showDirectoryPicker.bind(w) : null;
+}
+
+export type FolderPickOutcome = { readonly kind: 'picked'; readonly folder: FolderHandle } | { readonly kind: 'cancelled' } | { readonly kind: 'unavailable'; readonly reason: string };
+
+/** Ask for a folder to write a sequence into. Call synchronously from the click handler. */
+export async function pickFolderTarget(picker: FolderPicker | null): Promise<FolderPickOutcome> {
+  if (!picker) return { kind: 'unavailable', reason: 'this browser has no folder picker, so the files are kept in memory until you save them' };
+  try {
+    return { kind: 'picked', folder: await picker({ mode: 'readwrite' }) };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return { kind: 'cancelled' };
+    return { kind: 'unavailable', reason: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** An `ExportFileStream` for one file created in `folder` (replacing a file of the same name). */
+export async function openFolderFileStream(folder: FolderHandle, fileName: string): Promise<ExportFileStream> {
+  const handle = await folder.getFileHandle(fileName, { create: true });
+  const stream = await openHandleStream(handle);
+  return { ...stream, destination: `“${folder.name}”` };
+}

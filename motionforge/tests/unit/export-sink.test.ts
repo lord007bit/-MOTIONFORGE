@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { ZipWriter, readZip, zipSourceFromBlob } from '@mf/export';
-import { openHandleStream, pickZipTarget, type SaveFileHandle } from '../../apps/motionforge/src/app/export-sink.js';
+import { browserFolderPicker, openFolderFileStream, openHandleStream, pickFolderTarget, pickZipTarget, type FolderHandle, type SaveFileHandle } from '../../apps/motionforge/src/app/export-sink.js';
 
 function fakeHandle(name = 'master.zip', readable = true) {
   const chunks: Uint8Array[] = [];
@@ -68,5 +68,51 @@ describe('openHandleStream', () => {
   it('a file that cannot be read back offers no readBack, so the runner says it was not re-read', async () => {
     const stream = await openHandleStream(fakeHandle('x.zip', false).handle);
     expect(stream.readBack).toBeUndefined();
+  });
+});
+
+describe('a folder for a separate-file sequence (R7.6)', () => {
+  function fakeFolder(name = 'renders') {
+    const written = new Map<string, Uint8Array[]>();
+    const folder: FolderHandle = {
+      name,
+      getFileHandle: async (fileName: string, options?: { create?: boolean }) => {
+        if (!options?.create) throw new DOMException('not found', 'NotFoundError');
+        const handle = fakeHandle(fileName);
+        written.set(fileName, handle.chunks);
+        return handle.handle;
+      },
+    };
+    return { folder, written };
+  }
+
+  it('asks for a writable folder, and tells a cancelled picker from a missing one', async () => {
+    const { folder } = fakeFolder();
+    const picker = vi.fn(async () => folder);
+    expect(await pickFolderTarget(picker)).toEqual({ kind: 'picked', folder });
+    expect(picker).toHaveBeenCalledWith({ mode: 'readwrite' });
+    expect(await pickFolderTarget(async () => { throw new DOMException('The user aborted a request.', 'AbortError'); })).toEqual({ kind: 'cancelled' });
+    expect(await pickFolderTarget(null)).toEqual({ kind: 'unavailable', reason: 'this browser has no folder picker, so the files are kept in memory until you save them' });
+  });
+
+  it('creates each file in the folder, writes it, and reads it back from there', async () => {
+    const { folder, written } = fakeFolder();
+    const stream = await openFolderFileStream(folder, 'sequence-main-0007.png');
+    expect(stream.destination).toBe('“renders”');
+    await stream.write(new Uint8Array([1, 2, 3]));
+    await stream.close();
+    expect(written.get('sequence-main-0007.png')).toEqual([new Uint8Array([1, 2, 3])]);
+    const back = await stream.readBack!();
+    expect(new Uint8Array(await back.slice(0, back.size).arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  it('only a browser with showDirectoryPicker offers the folder route', () => {
+    expect(browserFolderPicker()).toBeNull(); // no window at all
+    vi.stubGlobal('window', {});
+    try {
+      expect(browserFolderPicker()).toBeNull();
+      vi.stubGlobal('window', { showDirectoryPicker: vi.fn() });
+      expect(browserFolderPicker()).not.toBeNull();
+    } finally { vi.unstubAllGlobals(); }
   });
 });

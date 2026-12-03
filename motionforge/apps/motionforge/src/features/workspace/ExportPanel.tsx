@@ -70,6 +70,10 @@ export interface ExportPanelProps {
   readonly onDeletePreset?: (id: string) => void;
   /** Whether a ZIP can be written to a picked file as it is made (the save picker exists). */
   readonly canStreamToDisk?: boolean;
+  /** Whether separate sequence files can be written into a picked folder as they are made (R7.6). */
+  readonly canStreamToFolder?: boolean;
+  /** Open a finished single image or video in a new browser tab. Absent: no Open action. */
+  readonly onOpen?: (jobId: string) => void;
   /** Job id → the file it was written to, for jobs that streamed to disk. */
   readonly savedTo?: ReadonlyMap<string, string>;
   readonly onCancel: (jobId: string) => void;
@@ -165,6 +169,9 @@ export interface ExportCompositionOption {
   readonly hasAudio?: boolean;
 }
 
+
+/** What a browser tab can show on its own: an image or a video. A ZIP cannot be opened, only saved. */
+const OPENABLE = /^(image\/(png|jpeg)|video\/(webm|mp4))$/;
 export function ExportPanel(props: ExportPanelProps): React.ReactElement {
   const {
     capabilities,
@@ -253,7 +260,12 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
       ...(form.kind === 'video'
         ? { container: form.container, videoCodec: form.videoCodec, ...(form.audio === 'none' ? {} : { audioCodec: form.audio }) }
         : {}),
-      ...(form.kind === 'sequence' ? { packaging: form.packaging, ...(form.packaging === 'zip' && form.toDisk && props.canStreamToDisk ? { saveToDisk: true } : {}) } : {}),
+      ...(form.kind === 'sequence'
+        ? {
+            packaging: form.packaging,
+            ...(form.toDisk && (form.packaging === 'zip' ? props.canStreamToDisk : props.canStreamToFolder) ? { saveToDisk: true } : {}),
+          }
+        : {}),
     });
   };
 
@@ -390,7 +402,16 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
                     This browser cannot write a file as it is made, so the ZIP is built in memory, up to 128 MiB. A longer or larger sequence stops with a message; export a shorter range or a smaller size.
                   </p>
                 )
-              ) : null}
+              ) : props.canStreamToFolder ? (
+                <label className={styles.rowMeta} style={rowStyle}>
+                  <input type="checkbox" checked={form.toDisk} onChange={(e) => { update({ toDisk: e.currentTarget.checked }); }} />
+                  <span>Save to a folder as they are written (asks which; nothing kept in memory)</span>
+                </label>
+              ) : (
+                <p className={styles.rowMeta} data-testid="export-files-memory-note">
+                  This browser cannot write files into a folder, so the frames are kept in memory, up to 128 MiB, until you save them. Choose a ZIP or a shorter range for longer sequences.
+                </p>
+              )}
             </>
           ) : null}
 
@@ -562,7 +583,7 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
           ) : null}
 
           <p className={styles.rowMeta} style={{ marginTop: 'var(--mf-space-3)' }}>
-            Finished files are kept in memory, up to 128 MiB across jobs, until you clear them; a ZIP saved to disk as it is written is not. Save files before clearing finished jobs to free that budget. An export runs while this tab is open. Closing the tab stops it — browsers do not allow a page to
+            Finished files are kept in memory, up to 128 MiB across jobs, until you clear them; a ZIP or a folder of files saved to disk as it is written is not. Save files before clearing finished jobs to free that budget. An export runs while this tab is open. Closing the tab stops it — browsers do not allow a page to
             keep working after it is closed, and this panel will not pretend otherwise. Exports already
             finished are kept in the list below.
           </p>
@@ -671,9 +692,23 @@ export function ExportPanel(props: ExportPanelProps): React.ReactElement {
                   {savedTo.has(job.id) ? (
                     <span className={styles.rowMeta} data-testid="export-saved-to">Saved to “{savedTo.get(job.id)}”</span>
                   ) : job.artifacts.length > 0 ? (
-                    <Button className={styles.textButton} size="sm" onClick={() => onDownload(job.id, job.artifacts[0]!.fileName)}>
-                      {job.artifacts.length === 1 ? 'Save' : `Save ${String(job.artifacts.length)} files`}
-                    </Button>
+                    <>
+                      {props.onOpen && job.state === 'succeeded' && job.artifacts.length === 1 && OPENABLE.test(job.artifacts[0]!.mimeType) ? (
+                        <Button
+                          className={styles.textButton}
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Open ${job.artifacts[0]!.fileName}`}
+                          title="Open in a new tab"
+                          onClick={() => props.onOpen?.(job.id)}
+                        >
+                          Open
+                        </Button>
+                      ) : null}
+                      <Button className={styles.textButton} size="sm" onClick={() => onDownload(job.id, job.artifacts[0]!.fileName)}>
+                        {job.artifacts.length === 1 ? 'Save' : `Save ${String(job.artifacts.length)} files`}
+                      </Button>
+                    </>
                   ) : null}
                   {job.state === 'queued' || job.state === 'running' ? (
                     <Button className={styles.textButton} size="sm" variant="ghost" onClick={() => onCancel(job.id)}>

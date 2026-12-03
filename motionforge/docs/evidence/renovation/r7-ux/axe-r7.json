@@ -13,6 +13,12 @@
   },
   {
     "theme": "dark",
+    "state": "export-files",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "dark",
     "state": "audio-per-composition",
     "violations": [],
     "incomplete": 2
@@ -26,6 +32,12 @@
   {
     "theme": "light",
     "state": "export-queue",
+    "violations": [],
+    "incomplete": 2
+  },
+  {
+    "theme": "light",
+    "state": "export-files",
     "violations": [],
     "incomplete": 2
   },

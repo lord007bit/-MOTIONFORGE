@@ -93,6 +93,13 @@ stage needs fragmented MP4, B-frames, or MOV/MKV output.
   sequence. Elsewhere, the archive is built in memory under the existing 128 MiB export cap; past
   it the job stops with a sentence naming the cap and how many frames were done, and suggests the
   disk option, a shorter range or a smaller size.
+- **Separate files (R7.6, added at R7 completion).** Where the folder picker
+  (`showDirectoryPicker`) exists, a sequence of separate files can go to a folder the user picks
+  before the render starts: each frame is written, closed and read back (size and digest) before
+  the next is rendered, and nothing is kept for the session, so the streamed budget below applies
+  to it as well. A folder that cannot be read back is noted once; a failed open or write stops the
+  job with the file and the reason. Without the picker, the files stay in memory under the same
+  128 MiB cap until saved.
 - **Verification.** Before a ZIP is offered, the runner re-reads it (from memory, or from the file
   through `readBack`) and checks every entry's name, size and CRC.
 - **Memory budget (R7.6, M-12)**, checked by `tests/perf-browser/export-memory.spec.ts` on a

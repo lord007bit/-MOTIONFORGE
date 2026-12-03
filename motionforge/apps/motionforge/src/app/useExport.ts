@@ -59,7 +59,7 @@ import { compositionAudio, rebaseAudio } from './composition-audio.js';
 import type { ImagePixelSource, Scene3DEnvironmentSource, Scene3DModelSource } from '@mf/eval';
 import type { RendererClient } from '../renderer/RendererClient.js';
 import { createAppFrameSource, type ExportRuntimeOptions } from './export-runtime.js';
-import { browserSavePicker, openHandleStream, pickZipTarget, type SaveFileHandle, type SavePicker } from './export-sink.js';
+import { browserFolderPicker, browserSavePicker, openFolderFileStream, openHandleStream, pickFolderTarget, pickZipTarget, type FolderHandle, type FolderPicker, type SaveFileHandle, type SavePicker } from './export-sink.js';
 
 /** The request shape the panel emits: an intent, not a full settings object. */
 export interface ExportRequest {
@@ -102,6 +102,10 @@ export interface ExportController {
   readonly savedTo: ReadonlyMap<string, string>;
   /** Whether "save to disk as it is written" can be offered (the save picker exists). */
   readonly canStreamToDisk: boolean;
+  /** Whether "save to a folder as they are written" can be offered (the folder picker exists, R7.6). */
+  readonly canStreamToFolder: boolean;
+  /** Open a finished single image or video in a new tab (R7 UX track). */
+  readonly open: (jobId: string) => void;
   readonly cancel: (jobId: string) => void;
   readonly download: (jobId: string, fileName: string) => void;
   readonly clearFinished: () => void;
@@ -185,6 +189,8 @@ export interface UseExportOptions {
   readonly render3d?: ExportRuntimeOptions['render3d'];
   /** The save picker; the browser's by default. Tests inject a fake. */
   readonly savePicker?: SavePicker | null;
+  /** The folder picker; the browser's by default. Tests inject a fake. */
+  readonly folderPicker?: FolderPicker | null;
 }
 
 export function useExport(options: UseExportOptions): ExportController {
@@ -194,6 +200,13 @@ export function useExport(options: UseExportOptions): ExportController {
   savePickerRef.current = savePicker;
   /** Picked files, per job, until the job opens its stream (R7.4). */
   const handlesRef = useRef(new Map<string, SaveFileHandle>());
+  const folderPicker = options.folderPicker === undefined ? browserFolderPicker() : options.folderPicker;
+  const folderPickerRef = useRef(folderPicker);
+  folderPickerRef.current = folderPicker;
+  /** Picked folders, per job, for the whole job: every frame of a separate-file sequence opens a file in it (R7.6). */
+  const foldersRef = useRef(new Map<string, FolderHandle>());
+  /** Object URLs of files opened in a tab, per job; revoked when the job is cleared, not before, so a video tab can still seek. */
+  const openedRef = useRef(new Map<string, string>());
   const [savedTo, setSavedTo] = useState<ReadonlyMap<string, string>>(new Map());
 
   const [capabilities, setCapabilities] = useState<EncodingCapabilities | null>(null);
@@ -346,7 +359,13 @@ export function useExport(options: UseExportOptions): ExportController {
        * A ZIP the user chose to save to disk streams into the picked file; anything else returns
        * `null` and is built in memory under the cap.
        */
-      openStream: async (jobId) => {
+      openStream: async (jobId, file) => {
+        const folder = foldersRef.current.get(jobId);
+        if (folder) {
+          const stream = await openFolderFileStream(folder, file.fileName);
+          setSavedTo((prev) => (prev.has(jobId) ? prev : new Map(prev).set(jobId, `${folder.name}/`)));
+          return stream;
+        }
         const handle = handlesRef.current.get(jobId);
         if (!handle) return null;
         handlesRef.current.delete(jobId);
@@ -474,12 +493,21 @@ export function useExport(options: UseExportOptions): ExportController {
         }
         if (outcome.kind === 'picked') handlesRef.current.set(id, outcome.handle);
         else onNotice?.('warning', `Saving as it is written is not available (${outcome.reason}).`);
+      } else if (request.kind === 'sequence' && !zip && request.saveToDisk) {
+        const outcome = await pickFolderTarget(folderPickerRef.current);
+        if (outcome.kind === 'cancelled') {
+          onNotice?.('info', 'Export not started: no folder was chosen.');
+          return;
+        }
+        if (outcome.kind === 'picked') foldersRef.current.set(id, outcome.folder);
+        else onNotice?.('warning', `Saving into a folder is not available (${outcome.reason}).`);
       }
 
       const job = createExportJob(id, settings, Date.now());
       const label = request.kind === 'video' ? 'Video' : request.kind === 'still' ? 'Still' : 'Sequence';
       void queue.enqueue(job).then((finished) => {
         handlesRef.current.delete(id);
+        foldersRef.current.delete(id);
         if (finished.state === 'succeeded') {
           onNotice?.('success', `${label} export finished.`);
         } else if (finished.state === 'failed') {
@@ -544,6 +572,29 @@ export function useExport(options: UseExportOptions): ExportController {
     [onNotice, savedTo],
   );
 
+  /**
+   * Open a finished image or video in a new tab (R7 UX track: download/open actions). The tab shows
+   * the exported file itself, from memory. The URL lives until the job is cleared, because a video
+   * tab keeps reading it while it plays and seeks.
+   */
+  const open = useCallback(
+    (jobId: string) => {
+      const held = bytesRef.current.get(jobId);
+      if (!held || held.files.length !== 1) {
+        onNotice?.('warning', 'That export is no longer in memory, so it cannot be opened. Export again to see it.');
+        return;
+      }
+      let url = openedRef.current.get(jobId);
+      if (!url) {
+        const file = held.files[0]!;
+        url = URL.createObjectURL(new Blob([file.bytes as unknown as BlobPart], { type: file.mimeType }));
+        openedRef.current.set(jobId, url);
+      }
+      if (!window.open(url, '_blank')) onNotice?.('warning', 'The browser blocked the new tab. Allow pop-ups for this page, or use Save.');
+    },
+    [onNotice],
+  );
+
   const clearFinished = useCallback(() => {
     const queue = queueRef.current;
     if (!queue) return;
@@ -551,6 +602,8 @@ export function useExport(options: UseExportOptions): ExportController {
     for (const job of finished) {
       queue.remove(job.id);
       bytesRef.current.delete(job.id);
+      const url = openedRef.current.get(job.id);
+      if (url) { URL.revokeObjectURL(url); openedRef.current.delete(job.id); }
     }
     const store = storageRef.current;
     if (store) {
@@ -567,12 +620,14 @@ export function useExport(options: UseExportOptions): ExportController {
       enqueue,
       savedTo,
       canStreamToDisk: savePicker !== null,
+      canStreamToFolder: folderPicker !== null,
+      open,
       cancel,
       download,
       clearFinished,
       restoreNotice,
       dismissRestoreNotice: () => { setRestoreNotice(null); },
     }),
-    [capabilities, capabilitiesError, snapshot, enqueue, savedTo, savePicker, cancel, download, clearFinished, restoreNotice],
+    [capabilities, capabilitiesError, snapshot, enqueue, savedTo, savePicker, folderPicker, cancel, download, open, clearFinished, restoreNotice],
   );
 }
