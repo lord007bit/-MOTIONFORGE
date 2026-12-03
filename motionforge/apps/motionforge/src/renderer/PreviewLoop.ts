@@ -13,7 +13,7 @@
  * produces the same frame content as a fast one.
  */
 import type { ProjectDocument } from '@mf/doc';
-import { evaluateFrame, type GraphFrameRenderer, type ImagePixel, type ImagePixelSource, type Scene3DModelSource, type Scene3DEnvironmentSource } from '@mf/eval';
+import { evaluateFrame, type GraphFrameRenderer, type ImagePixel, type ImagePixelSource, type Scene3DModelSource, type Scene3DEnvironmentSource, type SkippedLayer } from '@mf/eval';
 import type { Scene3DNode, Scene3DRender } from '@mf/ir';
 import { compileFrame, type PassDiagnostic, type RenderPlan } from '@mf/render';
 import { createGraphFrameCache, createGraphFrameRenderer } from './graph-pixels.js';
@@ -56,7 +56,7 @@ export interface PreviewSnapshot {
    * floor, and compiled a plan with no 3D pass in it. A composition containing a 3D layer previewed
    * as a blank composition — no error, no warning, `GPU preview` in the caption.
    */
-  readonly skippedLayers: readonly { readonly layerId: string; readonly reason: string }[];
+  readonly skippedLayers: readonly SkippedLayer[];
 }
 
 export interface PreviewLoopOptions {
@@ -79,7 +79,7 @@ export interface PreviewLoopOptions {
    */
   readonly render3d?: (nodes: readonly Scene3DNode[]) => Promise<{
     readonly renders: ReadonlyMap<string, Scene3DRender>;
-    readonly skipped: readonly { readonly layerId: string; readonly reason: string }[];
+    readonly skipped: readonly SkippedLayer[];
   }>;
   /**
    * Renderer events. The loop must forward these itself: without an
@@ -131,6 +131,11 @@ export interface PreviewLoop {
   refreshStats(): void;
   dispose(): Promise<void>;
   snapshot(): PreviewSnapshot;
+}
+
+/** Same entries in the same order (layer, reason and whether it is a note). */
+function sameSkips(a: readonly SkippedLayer[], b: readonly SkippedLayer[]): boolean {
+  return a.length === b.length && a.every((s, i) => s.layerId === b[i]!.layerId && s.reason === b[i]!.reason && s.drawn === b[i]!.drawn);
 }
 
 export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
@@ -369,7 +374,7 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
        */
       const finish = (
         evaluated: Exclude<ReturnType<typeof evaluateFrame>, { ok: false }>,
-        skipped: readonly { readonly layerId: string; readonly reason: string }[] = evaluated.skipped,
+        skipped: readonly SkippedLayer[] = evaluated.skipped,
       ): void => {
         /**
          * BUG-47: publish in request order. A 3D frame finishes asynchronously, so two requests can
@@ -404,6 +409,10 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
         // Nothing changed: do not submit. This is the "avoid unnecessary
         // rendering" requirement, expressed as a signature comparison rather
         // than a timer.
+        //
+        // BUG-59: the picture is the same, but the notes may not be — a missing font drawn in
+        // the face it replaced, say. They are published without a redraw.
+        if (!sameSkips(skipped, snapshot.skippedLayers)) publish({ skippedLayers: skipped });
         return;
       }
 
@@ -475,11 +484,11 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
            * (no adapter, allocation failure, a scene the renderer rejected); the runtime knows why
            * but not which other layers were affected. Neither list alone is the truth.
            */
-          const reasons = new Map<string, string>();
-          for (const skip of second.skipped) reasons.set(skip.layerId, skip.reason);
-          for (const skip of outcome.skipped) reasons.set(skip.layerId, skip.reason);
-          const merged = [...reasons].map(([layerId, reason]) => ({ layerId, reason }));
-          finish(second, merged);
+          // Whole entries, so a note about a drawn layer stays a note (`drawn`, BUG-58).
+          const reasons = new Map<string, SkippedLayer>();
+          for (const skip of second.skipped) reasons.set(skip.layerId, skip);
+          for (const skip of outcome.skipped) reasons.set(skip.layerId, { layerId: skip.layerId, reason: skip.reason });
+          finish(second, [...reasons.values()]);
         })
         .catch((cause: unknown) => {
           if (snapshot.status === 'unavailable' || snapshot.status === 'disposed') return;
@@ -489,10 +498,10 @@ export function createPreviewLoop(options: PreviewLoopOptions): PreviewLoop {
            * without them, and the reason is on screen.
            */
           const detail = cause instanceof Error ? cause.message : String(cause);
-          const reasons = new Map<string, string>();
-          for (const skip of first.skipped) reasons.set(skip.layerId, skip.reason);
-          for (const node of scene3dNodes) reasons.set(node.id, `the 3D render failed: ${detail}`);
-          finish(first, [...reasons].map(([layerId, reason]) => ({ layerId, reason })));
+          const reasons = new Map<string, SkippedLayer>();
+          for (const skip of first.skipped) reasons.set(skip.layerId, skip);
+          for (const node of scene3dNodes) reasons.set(node.id, { layerId: node.id, reason: `the 3D render failed: ${detail}` });
+          finish(first, [...reasons.values()]);
         });
 
     },

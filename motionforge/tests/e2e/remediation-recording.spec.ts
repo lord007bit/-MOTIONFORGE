@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { evidencePath } from '../support/evidence-path.js';
+import { observeFor } from '../support/conditions.js';
 
 /**
  * Stage 2 remediation 2E — the remediation interaction recording.
@@ -66,12 +67,12 @@ test('remediation walkthrough: open, select, sync, toggle, navigate, re-render',
     await addSolidLayer(page);
   }
   await expect(page.locator('[data-render-status="ready"]')).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(700);
+  await observeFor(page, 700, 'recording pace: hold the state long enough for a viewer to read it');
 
   // 2 — select in the viewport; all three surfaces must agree
   const p0 = await at(page, 130, 130);
   await page.mouse.move(p0.x, p0.y);
-  await page.waitForTimeout(250);
+  await observeFor(page, 250, 'recording pace: hold the state long enough for a viewer to read it');
   await page.mouse.click(p0.x, p0.y);
 
   await expect(page.locator('[data-testid="selection-overlay"]')).toHaveCount(1);
@@ -90,7 +91,7 @@ test('remediation walkthrough: open, select, sync, toggle, navigate, re-render',
   // Transform values are editable inputs now, so they are read as control values
   // rather than as text — `toContainText` cannot see inside an <input>.
   await expect(page.getByRole('spinbutton', { name: 'X', exact: true })).toHaveValue('80');
-  await page.waitForTimeout(600);
+  await observeFor(page, 600, 'recording pace: hold the state long enough for a viewer to read it');
 
   // 3 — select a different layer from the Layers panel; the viewport follows
   await page.locator('section[aria-labelledby="layers-panel-title"]').getByRole('row', { name: /Solid 3/ }).click();
@@ -101,7 +102,7 @@ test('remediation walkthrough: open, select, sync, toggle, navigate, re-render',
     .getAttribute('points');
   // Solid 3 sits at composition [208,208]-[308,308].
   expect(selectionPoly).toContain('208,208');
-  await page.waitForTimeout(600);
+  await observeFor(page, 600, 'recording pace: hold the state long enough for a viewer to read it');
 
   // 4 — toggle visibility off, and watch the render drop the layer
   await page.locator('section[aria-labelledby="layers-panel-title"]').getByRole('row', { name: /Solid 3/ }).click();
@@ -109,18 +110,18 @@ test('remediation walkthrough: open, select, sync, toggle, navigate, re-render',
   await expect(page.getByRole('button', { name: 'Show Solid 3' })).toHaveAttribute('aria-pressed', 'false');
   // The hidden layer leaves the evaluated IR, so its overlay goes with it.
   await expect(page.locator('[data-testid="selection-overlay"]')).toHaveCount(0);
-  await page.waitForTimeout(700);
+  await observeFor(page, 700, 'recording pace: hold the state long enough for a viewer to read it');
 
   // 5 — bring it back with undo, which is also the undo proof
   await page.keyboard.press('Control+z');
   await expect(page.getByRole('button', { name: 'Hide Solid 3' })).toHaveAttribute('aria-pressed', 'true');
-  await page.waitForTimeout(700);
+  await observeFor(page, 700, 'recording pace: hold the state long enough for a viewer to read it');
 
   // 6 — navigate the viewport: hover, then zoom to change the rendered surface
   const hoverPt = await at(page, 160, 160);
   await page.mouse.move(hoverPt.x, hoverPt.y);
   await expect(page.locator('[data-testid="hover-outline"]')).toHaveCount(1);
-  await page.waitForTimeout(400);
+  await observeFor(page, 400, 'recording pace: hold the state long enough for a viewer to read it');
 
   const beforeZoom = await page.evaluate(() => document.querySelector('canvas')?.width ?? 0);
   await page.getByRole('toolbar', { name: 'Viewport controls' }).getByRole('button', { name: /Zoom in/i }).click();
@@ -146,7 +147,7 @@ test('remediation walkthrough: open, select, sync, toggle, navigate, re-render',
   expect(bw! % cw!).toBe(0);
 
   await page.mouse.move(hoverPt.x, hoverPt.y);
-  await page.waitForTimeout(1200);
+  await observeFor(page, 1200, 'recording pace: hold the state long enough for a viewer to read it');
 
   // Hold the final frame so the recording ends on a legible state.
   await page.screenshot({ path: evidencePath('docs/evidence/recording-final.png') });

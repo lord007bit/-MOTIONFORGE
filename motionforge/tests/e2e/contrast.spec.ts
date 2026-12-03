@@ -28,6 +28,7 @@
  * skipped — it is not used in this product, and including it would only invite lowering the bar.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { settled } from '../support/conditions.js';
 
 const GPU_ARGS = [
   '--enable-unsafe-webgpu',
@@ -182,11 +183,13 @@ test.describe('rendered text contrast', () => {
        button's label. Selecting by the row's own text is stable against that. */
     await page.getByRole('grid', { name: 'Composition layers' }).getByText('Title', { exact: true }).click();
     /** Let the panels, the timeline and their labels settle before measuring. */
-    await page.waitForTimeout(3000);
+    await expect(page.getByTestId('inspector-selection')).toContainText('Title');
+    await settled(page);
 
     for (const theme of ['dark', 'light'] as const) {
       await setTheme(page, theme);
-      await page.waitForTimeout(600);
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await settled(page);
 
       const { checked, failures } = await measureContrast(page);
 
@@ -218,7 +221,8 @@ test.describe('rendered text contrast', () => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Create a project' }).first().click();
     await expect(page.getByRole('main')).toBeVisible();
-    await page.waitForTimeout(2000);
+    await expect(page.getByRole('slider', { name: 'Playhead position' })).toBeVisible();
+    await settled(page);
 
     /**
      * A targeted regression test.

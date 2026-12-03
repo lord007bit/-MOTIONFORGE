@@ -16,6 +16,8 @@
 export interface SkipEntry {
   readonly layerId: string;
   readonly reason: string;
+  /** A note about a layer that is drawn (BUG-58), not an omission. */
+  readonly drawn?: true;
 }
 
 /** Layer id the export pipeline uses for notes about the whole job rather than one layer. */
@@ -44,14 +46,36 @@ export function skipSummary(
 ): string | null {
   const shown = reportableSkips(skips);
   if (shown.length === 0) return null;
-  const head = shown.length === 1 ? '1 layer is not drawn' : `${String(shown.length)} layers are not drawn`;
-  const lines = shown.slice(0, limit).map((s) => skipLine(s, nameOf));
-  const more = shown.length > limit ? `; and ${String(shown.length - limit)} more` : '';
-  return `${head} — ${lines.join('; ')}${more}`;
+  const part = (entries: readonly SkipEntry[], head: string): string | null => {
+    if (entries.length === 0) return null;
+    const lines = entries.slice(0, limit).map((s) => skipLine(s, nameOf));
+    const more = entries.length > limit ? `; and ${String(entries.length - limit)} more` : '';
+    return `${head} — ${lines.join('; ')}${more}`;
+  };
+  // Omissions first: a layer that drew nothing matters more than a note about one that drew.
+  const omitted = shown.filter((s) => s.drawn !== true);
+  const notes = shown.filter((s) => s.drawn === true);
+  return [
+    part(omitted, omitted.length === 1 ? '1 layer is not drawn' : `${String(omitted.length)} layers are not drawn`),
+    part(notes, notes.length === 1 ? '1 note' : `${String(notes.length)} notes`),
+  ].filter((p) => p !== null).join('. ');
 }
 
 /** The reason the given layer was not drawn in the current preview frame, if it was not. */
 export function skipReasonFor(skips: readonly SkipEntry[], layerId: string | null | undefined): string | null {
   if (!layerId) return null;
   return reportableSkips(skips).find((s) => s.layerId === layerId)?.reason ?? null;
+}
+
+/**
+ * The inspector's sentence for the selected layer: "Not drawn on this frame: …" for an omission,
+ * "On this frame: …" for a note about a layer that is drawn (BUG-58). An omission wins when the
+ * layer has both.
+ */
+export function skipNoticeFor(skips: readonly SkipEntry[], layerId: string | null | undefined): string | null {
+  if (!layerId) return null;
+  const mine = reportableSkips(skips).filter((s) => s.layerId === layerId);
+  const omitted = mine.find((s) => s.drawn !== true);
+  if (omitted) return `Not drawn on this frame: ${omitted.reason}`;
+  return mine.length > 0 ? `On this frame: ${mine.map((s) => s.reason).join(' ')}` : null;
 }

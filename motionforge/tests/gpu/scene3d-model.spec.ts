@@ -19,13 +19,18 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { ModelSceneResult } from '../../apps/motionforge/gpu-fixtures/scene3d-model';
 
-async function run(page: import('@playwright/test').Page, withStudio = false): Promise<Map<string, ModelSceneResult>> {
+async function run(page: import('@playwright/test').Page, withStudio = false, withExr = false, withCompressed = false): Promise<Map<string, ModelSceneResult>> {
   await page.goto('/gpu-fixtures/scene3d-model.html');
   await page.waitForFunction(() => Boolean(window.__scene3dModel));
   const crate = readFileSync('tests/fixtures/models/textured-crate.glb').toString('base64');
-  // R6.7: the single CC0 environment fixture (tools/make-hdri-fixture.mjs).
+  // R6.7: the single CC0 environment fixture (tools/make-hdri-fixture.mjs); F2: its OpenEXR copy.
   const studio = withStudio ? readFileSync('tests/fixtures/environments/studio-small-03-256.hdr').toString('base64') : undefined;
-  const results = await page.evaluate(([b64, hdr]) => window.__scene3dModel!.run(b64!, hdr), [crate, studio] as const);
+  const exr = withExr ? readFileSync('tests/fixtures/environments/studio-small-03-256.exr').toString('base64') : undefined;
+  // F4: the same crate, Draco- and meshopt-compressed (tests/fixtures/models/README.md).
+  const compressed = withCompressed
+    ? { draco: readFileSync('tests/fixtures/models/textured-crate-draco.glb').toString('base64'), meshopt: readFileSync('tests/fixtures/models/textured-crate-meshopt.glb').toString('base64') }
+    : undefined;
+  const results = await page.evaluate(([b64, hdr, x, c]) => window.__scene3dModel!.run(b64!, hdr, x, c), [crate, studio, exr, compressed] as const);
   expect(results.filter((r) => !r.ok).map((r) => `${r.name}: ${r.detail}`)).toEqual([]);
   return new Map(results.map((r) => [r.name, r]));
 }
@@ -149,5 +154,100 @@ test.describe('R6.5: imported model and texture goldens', () => {
     expect(share(textured, 'green')).toBeGreaterThan(0.3);
     expect(share(textured, 'magenta')).toBeGreaterThan(0.3);
     expect(share(plain, 'green') + share(plain, 'magenta')).toBe(0);
+  });
+
+  /**
+   * F3 tone mapping (R6's "bright maps clip" limit). Measured on SwiftShader; see the console line.
+   * Without a curve the studio map clips most of a white sphere to flat white; every curve keeps
+   * almost all of it below white, and two stops of exposure darken it.
+   */
+  test('F3: a tone-mapping curve rolls off the studio map instead of clipping a white sphere to flat white', async ({ page }) => {
+    const results = await run(page, true);
+    const none = results.get('tm-none')!;
+    const curves = (['aces', 'agx', 'neutral', 'reinhard'] as const).map((o) => results.get(`tm-${o}`)!);
+    const darker = results.get('tm-aces-minus2')!;
+    const detail = JSON.stringify(Object.fromEntries([none, ...curves, darker].map((r) => [r.name, { clipped: +r.clipped.toFixed(3), meanLum: +r.meanLum.toFixed(3), centre: r.centre }])));
+    console.log('TONE-MAPPING', detail);
+    expect(none.coverage, detail).toBeGreaterThan(0.05);
+    expect(none.clipped, detail).toBeGreaterThan(0.5);
+    for (const curve of curves) {
+      expect(curve.skipped, detail).toEqual([]);
+      expect(curve.coverage, detail).toBeCloseTo(none.coverage, 3);
+      expect(curve.clipped, `${curve.name} ${detail}`).toBeLessThan(0.1);
+      expect(curve.meanLum, `${curve.name} ${detail}`).toBeGreaterThan(0.2);
+    }
+    expect(darker.meanLum, detail).toBeLessThan(results.get('tm-aces')!.meanLum * 0.8);
+  });
+
+  test('F3: the solid background colour is not tone mapped; the environment backdrop is', async ({ page }) => {
+    const results = await run(page, true);
+    const exact = results.get('emissive-exact')!;
+    const mapped = results.get('tm-background-exact')!;
+    const envNone = results.get('tm-env-background-none')!;
+    const envAces = results.get('tm-env-background-aces')!;
+    const detail = JSON.stringify({ exact: [exact.centre, exact.corner], mapped: [mapped.centre, mapped.corner], envNone: envNone.corner, envAces: envAces.corner });
+    const near = (a: readonly number[], b: readonly number[]) => a.every((v, i) => Math.abs(v - b[i]!) <= 2);
+    expect(near(mapped.corner, [124, 124, 124, 255]), detail).toBe(true);
+    expect(near(mapped.centre, exact.centre), `the box is tone mapped: ${detail}`).toBe(false);
+    // Through Reinhard, exactly: c / (1 + c), encoded to sRGB once (not twice).
+    const reinhard = results.get('tm-reinhard-exact')!;
+    expect(near(reinhard.centre, [188, 113, 0, 255]), `Reinhard ${String(reinhard.centre)}`).toBe(true);
+    expect(envAces.corner[3], detail).toBe(255);
+    expect(near(envAces.corner, envNone.corner), `the backdrop is tone mapped: ${detail}`).toBe(false);
+  });
+
+  test('F2: the OpenEXR copy of the studio map lights the metallic crate like the .hdr', async ({ page }) => {
+    const results = await run(page, true, true);
+    const hdr = results.get('model-placed-metal-env')!;
+    const exr = results.get('model-placed-metal-env-exr')!;
+    const detail = JSON.stringify({ hdr: hdr.centre, exr: exr.centre, hdrBlue: hdr.counts.blue, exrBlue: exr.counts.blue });
+    expect(exr.skipped, detail).toEqual([]);
+    expect(exr.centre.every((v, i) => Math.abs(v - hdr.centre[i]!) <= 3), detail).toBe(true);
+    expect(Math.abs(exr.counts.blue - hdr.counts.blue), detail).toBeLessThan(hdr.counts.blue * 0.02 + 5);
+  });
+
+  test('F4: the Draco and meshopt crates draw like the uncompressed one, through the app’s parser', async ({ page }) => {
+    const results = await run(page, false, false, true);
+    const plain = results.get('model-crate')!;
+    for (const name of ['model-crate-draco', 'model-crate-meshopt']) {
+      const r = results.get(name)!;
+      const detail = JSON.stringify({ name, coverage: [plain.coverage, r.coverage], orange: [share(plain, 'orange'), share(r, 'orange')], blue: [share(plain, 'blue'), share(r, 'blue')], red: [share(plain, 'red'), share(r, 'red')] });
+      expect(r.skipped, detail).toEqual([]);
+      expect(Math.abs(r.coverage - plain.coverage), detail).toBeLessThan(plain.coverage * 0.03);
+      // A texture at the wrong scale (BUG-51) turns the checker into a blur of one colour.
+      for (const key of ['orange', 'blue', 'red'] as const) expect(Math.abs(share(r, key) - share(plain, key)), `${key} ${detail}`).toBeLessThan(0.03);
+    }
+  });
+});
+
+/**
+ * R8.8 goldens: `animated-rig.glb` playing clip "Bend" on a real WebGPU device, through the
+ * shipping runtime. Recorded on SwiftShader (the values below). The tolerance is 0.005 of the
+ * frame: adjacent recorded frames differ by at least 0.014 (arm x) and 0.029 (flag y), so a pose
+ * from the wrong frame cannot pass. Frame 0 → 30 swings the arm's top half left and lifts the flag.
+ */
+test.describe('R8.8: glTF animation goldens', () => {
+  test('the arm bends and the flag rises at frames 0, 15 and 30; poses are independent of render order; no clip draws the rest pose', async ({ page }) => {
+    await page.goto('/gpu-fixtures/scene3d-model.html');
+    await page.waitForFunction(() => Boolean(window.__scene3dModel));
+    const rig = readFileSync('tests/fixtures/models/animated-rig.glb').toString('base64');
+    const list = await page.evaluate((b64) => window.__scene3dModel!.runAnimated(b64), rig);
+    expect(list.filter((r) => !r.ok).map((r) => `${r.name}: ${r.detail}`)).toEqual([]);
+    const r = new Map(list.map((x) => [x.name, x]));
+    const detail = JSON.stringify(list.map(({ name, armX, flagY, arm, flag, hash }) => ({ name, armX: armX.toFixed(4), flagY: flagY.toFixed(4), arm: arm.toFixed(4), flag: flag.toFixed(4), hash })));
+    for (const x of list) expect(x.skipped, `${x.name} ${detail}`).toEqual([]);
+    // Golden centroids (SwiftShader, 2026-12-03).
+    const golden = { 'bend-0': [0.4672, 0.5975], 'bend-15': [0.4394, 0.5667], 'bend-30': [0.4253, 0.5375] } as const;
+    for (const [name, [armX, flagY]] of Object.entries(golden)) {
+      expect(Math.abs(r.get(name)!.armX - armX), `${name} arm ${detail}`).toBeLessThan(0.005);
+      expect(Math.abs(r.get(name)!.flagY - flagY), `${name} flag ${detail}`).toBeLessThan(0.005);
+    }
+    // Pure function of the frame: the same frame from either side is the same picture, and the
+    // loop's frame 60 (2 s) is frame 0.
+    expect(r.get('bend-30-again')!.hash, detail).toBe(r.get('bend-30')!.hash);
+    expect(r.get('bend-60')!.hash, detail).toBe(r.get('bend-0')!.hash);
+    // A pre-R8.8 object (no clip) is the stored shape, which is Bend's first key.
+    expect(r.get('no-clip')!.hash, detail).toBe(r.get('bend-0')!.hash);
+    expect(r.get('bend-15')!.hash, detail).not.toBe(r.get('bend-0')!.hash);
   });
 });

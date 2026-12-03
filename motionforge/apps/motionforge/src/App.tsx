@@ -1,4 +1,4 @@
-import { skipReasonFor, type SkipEntry } from './features/workspace/skip-presentation.js';
+import { skipNoticeFor, type SkipEntry } from './features/workspace/skip-presentation.js';
 import { ProjectConflictNotice } from './features/workspace/ProjectConflictNotice.js';
 import { DepthPlacementPanel } from './features/workspace/DepthPlacementPanel.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -39,6 +39,8 @@ import { setLayerMatte } from './commands/matteCommands.js';
 import { graphParamValueAt, hasGraphParamKeyAt, isGraphParamAnimated, setGraphParamKey, toggleGraphParamAnimation } from './commands/graphParamCommands.js';
 import { useCoordination, useCoordinationStore, useDispatch } from './app/coordination/store.js';
 import { createAudioPlayback } from './platform/audio-playback.js';
+import { compositionAudio, ownClips } from './app/composition-audio.js';
+import * as exportPresetCommands from './commands/exportPresetCommands.js';
 import { activeLayerId, selectedLayerIds as selectedLayerIdsSelector } from './app/coordination/selectors.js';
 import { propertiesOf, type AnimatableProperty } from '@mf/anim';
 import { TimelineEditor } from './features/timeline/TimelineEditor.js';
@@ -78,6 +80,11 @@ export interface AppProps {
   readonly boot: BootContext;
   readonly theme: ThemeName;
   readonly onThemeChange: (theme: ThemeName) => void;
+}
+
+/** "1 clip", "3 clips": the Audio section's count. */
+function audioClipCount(n: number): string {
+  return `${String(n)} clip${n === 1 ? '' : 's'}`;
 }
 
 export function App({ boot, theme, onThemeChange }: AppProps) {
@@ -767,7 +774,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
   useEffect(() => {
     const adapter = playbackRef.current;
     if (!adapter) return;
-    const audioClips = document?.audio?.clips ?? [];
+    // R7.7: the composition being edited plays its own clips and its precomps', as export mixes them.
+    const audioClips = document && composition ? compositionAudio(document, composition.id as string) : [];
     const fps = composition
       ? composition.settings.fpsNumerator / composition.settings.fpsDenominator
       : 0;
@@ -784,6 +792,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         startFrame: clip.startFrame,
         gain: clip.gain,
         muted: clip.muted,
+        ...(clip.fromFrame === undefined ? {} : { fromFrame: clip.fromFrame }),
+        ...(clip.toFrame === undefined ? {} : { toFrame: clip.toFrame }),
       })),
       sources: store.audioSources(),
       fps,
@@ -842,6 +852,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       id: nextClipId(withAsset, assetId),
       assetId,
       name: asset.name,
+      // R7.7: placed in the composition being edited, which is the one whose timeline the user sees.
+      compositionId: (composition?.id as string | undefined) ?? (withAsset.compositions[0]!.id as string),
       startFrame: 0,
       gain: 1,
       muted: false,
@@ -947,6 +959,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
       id: nextClipId(withAsset, assetId),
       assetId,
       name: asset.name,
+      // R7.7: placed in the composition being edited, which is the one whose timeline the user sees.
+      compositionId: (composition?.id as string | undefined) ?? (withAsset.compositions[0]!.id as string),
       startFrame: 0,
       gain: 1,
       muted: false,
@@ -1353,7 +1367,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
           onBeginScrub={beginPropertyScrub}
           onEndScrub={endPropertyScrub}
           layerGraph={selectedGraph ? { id: selectedGraph.id, name: selectedGraph.name, nodes: selectedGraph.nodes.length } : null}
-          skipReason={skipReasonFor(previewSkips, selectedLayerId)}
+          skipReason={skipNoticeFor(previewSkips, selectedLayerId)}
           onCreateGraph={() => { runCommand('graph.createForLayer'); }}
           onDetachGraph={() => { runCommand('graph.detachFromLayer'); }}
           chrome="bare"
@@ -1535,11 +1549,13 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     out.push({
       id: 'audio',
       title: 'Audio',
-      meta: document?.audio ? `${String(document.audio.clips.length)} clip${document.audio.clips.length === 1 ? '' : 's'}` : undefined,
+      // The count is the edited composition's own clips (R7.7), the list the panel shows below it.
+      meta: document?.audio && composition ? audioClipCount(ownClips(document, composition.id as string).length) : undefined,
       defaultOpen: false,
       content: (
         <AudioPanel
           document={document}
+          compositionId={(composition?.id as string | undefined) ?? null}
           layer={selectedLayer}
           frame={playheadFrame}
           grids={store.audioGrids}
@@ -1607,6 +1623,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         content: (
           <AudioPanel
             document={document}
+            compositionId={(composition?.id as string | undefined) ?? null}
             layer={selectedLayer}
             frame={playheadFrame}
             grids={store.audioGrids}
@@ -1819,9 +1836,28 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                     fpsNumerator: c.settings.fpsNumerator,
                     fpsDenominator: c.settings.fpsDenominator,
                     ...(c.workArea ? { workArea: c.workArea } : {}),
+                    hasAudio: document ? compositionAudio(document, c.id as string).length > 0 : false,
                   }))}
                   activeCompositionId={(composition?.id as string | undefined) ?? null}
-                  onEnqueue={(request) => { exporter.enqueue(request); }}
+                  playhead={playheadFrame}
+                  presets={document?.exportPresets ?? []}
+                  onSavePreset={(preset) => {
+                    const current = boot.session.current();
+                    if (!current) return;
+                    const r = exportPresetCommands.savePreset(current, preset);
+                    if ('refused' in r) store.notify('warning', r.refused);
+                    else { history.run(r.label, r.doc); store.notify('success', `Saved export preset “${preset.name.trim()}” in this project.`); }
+                  }}
+                  onDeletePreset={(id) => {
+                    const current = boot.session.current();
+                    const r = current ? exportPresetCommands.deletePreset(current, id) : null;
+                    if (r) history.run(r.label, r.doc);
+                  }}
+                  canStreamToDisk={exporter.canStreamToDisk}
+                  canStreamToFolder={exporter.canStreamToFolder}
+                  onOpen={exporter.open}
+                  savedTo={exporter.savedTo}
+                  onEnqueue={(request) => { void exporter.enqueue(request); }}
                   onCancel={exporter.cancel}
                   onDownload={exporter.download}
                   onClearFinished={exporter.clearFinished}

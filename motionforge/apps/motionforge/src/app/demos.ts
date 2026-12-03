@@ -342,6 +342,7 @@ export function buildDemo(id: DemoId): BuiltDemo {
     id: nextClipId(doc, assetId),
     assetId,
     name: `${definition.signal}.wav`,
+    compositionId: comp.id as string,
     startFrame: 0,
     gain: 1,
     muted: false,

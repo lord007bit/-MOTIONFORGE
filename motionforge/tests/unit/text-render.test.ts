@@ -201,6 +201,31 @@ describe('text rendering', () => {
     expect(evaluated.skipped.some((s) => /not installed/i.test(s.reason))).toBe(true);
   });
 
+  /**
+   * R8.3 (S-4/M-8): a missing font no longer blanks the layer. The text is drawn in the bundled
+   * Noto Sans (OFL-1.1) — deterministically, so the preview and every export agree — and the note
+   * still names the missing font, says why, and says what was drawn instead.
+   */
+  it('draws a missing font in the bundled Noto Sans, pixel for pixel, and says so [R8.3]', () => {
+    const reason = 'The font "Missing" is not installed; import the file or choose another font.';
+    const missing = textProject({ fontId: 'missing-font' });
+    const evaluated = evaluateFrame(missing, 0, { textUnavailable: new Map([['missing-font', reason]]) });
+    if (!evaluated.ok) throw new Error(evaluated.detail);
+    expect(evaluated.skipped).toEqual([{ layerId: missing.compositions[0]!.layers[0]!.id, reason: `${reason} It is drawn in Noto Sans until the font is available.`, drawn: true }]);
+    const drawn = renderComposition(evaluated.frame);
+    const reference = render(textProject({ fontId: 'noto-sans' }));
+    expect(ink(drawn)).toBeGreaterThan(1000);
+    expect(Buffer.from(drawn.data).equals(Buffer.from(reference.data))).toBe(true);
+  });
+
+  it('a font id nothing knows is drawn in Noto Sans too, and named [R8.3]', () => {
+    const doc = textProject({ fontId: 'font-from-another-machine' });
+    const evaluated = evaluateFrame(doc, 0);
+    if (!evaluated.ok) throw new Error(evaluated.detail);
+    expect(evaluated.skipped.map((s) => s.reason)).toEqual(['The font “font-from-another-machine” is not available. It is drawn in Noto Sans until the font is available.']);
+    expect(Buffer.from(renderComposition(evaluated.frame).data).equals(Buffer.from(render(textProject({ fontId: 'noto-sans' })).data))).toBe(true);
+  });
+
   it('is deterministic: the same frame renders identical pixels twice', () => {
     const doc = textProject({ text: 'Determinism', kinetic: { preset: 'rise', stagger: 2, duration: 10 } });
     const a = render(doc, 6);

@@ -29,7 +29,14 @@
  */
 import type { FrameSource, RenderedFrame } from './frame-source.js';
 import type { VideoEncoderAdapter, AudioEncoderAdapter } from './encoders.js';
-import { WebmMuxer } from './webm.js';
+/**
+ * What `exportVideo` needs from a muxer: something that has been receiving chunks through the
+ * encoders' sinks and can produce the file. `WebmMuxer` and `Mp4Muxer` (R7.3) both fit.
+ */
+export interface VideoMuxer {
+  finish(): Uint8Array;
+  readonly chunkCounts: { readonly video: number; readonly audio: number };
+}
 
 /** Frames allowed in flight inside the encoder before the producer waits. */
 const MAX_ENCODER_QUEUE = 4;
@@ -45,7 +52,7 @@ export interface VideoExportAudio {
 export interface VideoExportRequest {
   readonly source: FrameSource;
   readonly videoEncoder: VideoEncoderAdapter;
-  readonly muxer: WebmMuxer;
+  readonly muxer: VideoMuxer;
   readonly audio?: VideoExportAudio | null;
   readonly signal?: AbortSignal;
   /** Completed units are reported as an absolute count, never as a delta. */

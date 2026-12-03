@@ -8,3 +8,4 @@ export * from './serialize.js';
 export * from './sim-schema.js';
 export * from './audio-schema.js';
 export * from './scene3d-schema.js';
+export * from './export-preset-schema.js';

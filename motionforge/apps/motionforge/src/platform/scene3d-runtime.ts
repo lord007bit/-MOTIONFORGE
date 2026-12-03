@@ -50,6 +50,8 @@ export interface ThreeBridge {
     init?(): Promise<void>;
     dispose(): void;
     info?: { render: { calls: number; drawCalls: number; triangles?: number }; reset?: () => void };
+    /** Tone-mapped render into a target (F3); see `Scene3DRendererLike.renderToneMapped`. */
+    renderToneMapped?(scene: unknown, camera: unknown, target: unknown, mapping: { readonly operator: 'aces' | 'agx' | 'neutral' | 'reinhard'; readonly exposure: number }): void;
   };
   /** Attach an MF-owned texture to a render target three will draw into. */
   attachTarget(texture: GPUTexture, width: number, height: number, depth: boolean): unknown;
@@ -455,6 +457,8 @@ export function hashSceneNode(node: Scene3DNode): string {
        * paused preview would keep the empty frame drawn before the model finished parsing (R6.5).
        */
       o.primitive === 'model' ? [o.model?.assetId ?? null, o.model ? o.model.meshes.length : -1] : null,
+      // The clip and its time (R8.8): the pose is a function of these and the model, so they sign it.
+      o.animation ? [o.animation.clip, o.animation.time] : null,
       o.geometry,
       { ...o.material, baseColorTexture: texture(o.material.baseColorTexture), normalTexture: texture(o.material.normalTexture), roughnessTexture: texture(o.material.roughnessTexture) },
       o.position,
@@ -479,6 +483,8 @@ export function hashSceneNode(node: Scene3DNode): string {
     environment: node.environment
       ? [node.environment.assetId, node.environment.intensity, node.environment.background, node.environment.map !== null]
       : null,
+    /** F3: the curve and exposure change every lit pixel. Absent and `none` are the same picture. */
+    toneMapping: node.toneMapping && node.toneMapping.operator !== 'none' ? [node.toneMapping.operator, node.toneMapping.exposure] : null,
     depthPlane: node.depthPlane,
     width: node.width,
     height: node.height,

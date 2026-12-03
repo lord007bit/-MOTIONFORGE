@@ -17,8 +17,9 @@
  * The rule implemented here is deliberately conservative:
  *
  * - A face that declares `installable` is embedded.
- * - A face that declares `restricted` is **listed but not embedded** — the reader then says
- *   which font is missing by name instead of silently substituting.
+ * - A face that declares `restricted` is **listed but not embedded**. The reader then names the
+ *   missing font and draws the text in the bundled Noto Sans until it is available (R8.3): the
+ *   substitution is never silent, the layer's note and the Text panel both say which font.
  * - A face of **unknown** embedding is embedded, because a user-chosen font file that they
  *   can see named in the UI is theirs to package; `unknown` here means "nothing told us it
  *   was forbidden". The bundled Noto faces declare `installable` (OFL) and system fonts

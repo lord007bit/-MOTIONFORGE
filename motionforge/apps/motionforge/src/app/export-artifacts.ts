@@ -10,7 +10,14 @@ export function createExportArtifactStore(limit = EXPORT_RETENTION_BYTES) {
     get: (id: string) => jobs.get(id),
     append(id: string, file: EncodedFile): void {
       if (file.bytes.byteLength > limit - total) throw new Error('Export retention budget exceeded. Save and clear finished jobs, then export again.');
-      const copy = { ...file, bytes: file.bytes.slice() };
+      /**
+       * A file that owns its whole buffer is taken over: `deliverFile` hands ownership to the sink,
+       * and every runner delivers a buffer it made for that file. Copying it (as before BUG-56)
+       * doubled the memory of every finished export. A view into a larger buffer is still copied,
+       * so the store never pins the larger allocation behind a small file.
+       */
+      const ownsBuffer = file.bytes.byteOffset === 0 && file.bytes.byteLength === file.bytes.buffer.byteLength;
+      const copy = { ...file, bytes: ownsBuffer ? file.bytes : file.bytes.slice() };
       const held = jobs.get(id);
       if (held) held.files.push(copy);
       else jobs.set(id, { ...copy, files: [copy] });

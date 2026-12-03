@@ -264,6 +264,8 @@
 }
 
 .vp3d__field input[type='text'],
+.vp3d__field input[type='number'],
+.vp3d__field select,
 .vp3d__field input:not([type]) {
   min-height: 24px;
   padding: 2px 6px;

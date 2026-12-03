@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Writes the glTF fixtures used by the R6.5 tests (`tests/fixtures/models/`).
+ * Writes the glTF fixtures used by the R6.5 and R8.8 tests (`tests/fixtures/models/`).
  *
  * Built here, byte by byte, rather than downloaded: the files are tiny, their every vertex is
  * known to the tests that assert on them, and there is no licence question — they are generated
@@ -141,6 +141,22 @@ class BinaryBuilder {
     this.accessors.push({ bufferView: this.view(bytes, 34963), componentType: 5123, count: values.length, type: 'SCALAR' });
     return this.accessors.length - 1;
   }
+  /** Any accessor (R8.8): float or unsigned-byte components, optional target and bounds. */
+  accessor(values, type, { componentType = 5126, target, bounds = false } = {}) {
+    const size = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[type];
+    const bytes = componentType === 5121 ? Buffer.from(Uint8Array.from(values)) : Buffer.from(new Float32Array(values).buffer);
+    const accessor = { bufferView: this.view(bytes, target), componentType, count: values.length / size, type };
+    if (bounds) {
+      const min = Array(size).fill(Infinity), max = Array(size).fill(-Infinity);
+      for (let i = 0; i < values.length; i += 1) {
+        min[i % size] = Math.min(min[i % size], values[i]);
+        max[i % size] = Math.max(max[i % size], values[i]);
+      }
+      Object.assign(accessor, { min, max });
+    }
+    this.accessors.push(accessor);
+    return this.accessors.length - 1;
+  }
   bytes() { this.align(); return Buffer.concat(this.parts); }
 }
 
@@ -223,7 +239,112 @@ function greenTriangle() {
   return Buffer.from(`${JSON.stringify(json, null, 2)}\n`, 'utf8');
 }
 
+/**
+ * `animated-rig.glb` (R8.8): everything glTF animation can do, small enough to check by hand.
+ *
+ * - **Arm**: a 0.4 m square column, 2 m tall, with rings of 4 vertices at y = 0, 0.5, 1, 1.5, 2,
+ *   skinned to two joints: *Rig* at the origin and its child *Elbow* at y = 1. Rings at y ≤ 0.5
+ *   follow Rig, rings at y ≥ 1.5 follow Elbow, and the ring at y = 1 is weighted half and half.
+ *   No normals (the renderer computes them). 36 triangles, orange.
+ * - **Flag**: a 0.6 m blue square facing +Z at (1.2, 0.5, 0), with normals and one morph target
+ *   that moves its top edge 0.4 m up and 0.3 m towards the viewer. 2 triangles.
+ * - Clip **Bend** (2 s): Elbow rotates about Z from 0° to 90° at 1 s and back at 2 s (LINEAR,
+ *   so spherical interpolation), and Flag slides up from y = 0.5 to 1.1 (LINEAR translation of a
+ *   node that is not skinned).
+ * - Clip **Wave** (1 s): Flag's morph weight eases from 0 to 1 (CUBICSPLINE, zero tangents, so
+ *   0.15625 at 0.25 s and 0.5 at 0.5 s), and Rig jumps up 0.25 m at 0.5 s (STEP).
+ */
+function animatedRig() {
+  const b = new BinaryBuilder();
+  const ringsY = [0, 0.5, 1, 1.5, 2];
+  const corners = [[-0.2, -0.2], [0.2, -0.2], [0.2, 0.2], [-0.2, 0.2]];
+  const positions = [];
+  const joints = [];
+  const weights = [];
+  for (const y of ringsY) {
+    for (const [x, z] of corners) {
+      positions.push(x, y, z);
+      // Only the joints a vertex uses are listed (a zero weight names joint 0, as glTF asks).
+      if (y < 1) { joints.push(0, 0, 0, 0); weights.push(1, 0, 0, 0); }
+      else if (y > 1) { joints.push(1, 0, 0, 0); weights.push(1, 0, 0, 0); }
+      else { joints.push(0, 1, 0, 0); weights.push(0.5, 0.5, 0, 0); }
+    }
+  }
+  const indices = [];
+  for (let ring = 0; ring < ringsY.length - 1; ring += 1) {
+    for (let side = 0; side < 4; side += 1) {
+      const a = ring * 4 + side, b2 = ring * 4 + ((side + 1) % 4), c = a + 4, d = b2 + 4;
+      indices.push(a, b2, d, a, d, c);
+    }
+  }
+  indices.push(0, 2, 1, 0, 3, 2); // bottom cap
+  const top = (ringsY.length - 1) * 4;
+  indices.push(top, top + 1, top + 2, top, top + 2, top + 3); // top cap
+  const armPrim = {
+    attributes: {
+      POSITION: b.floats(positions, 'VEC3', true),
+      JOINTS_0: b.accessor(joints, 'VEC4', { componentType: 5121, target: 34962 }),
+      WEIGHTS_0: b.accessor(weights, 'VEC4', { target: 34962 }),
+    },
+    indices: b.indices(indices),
+    material: 0,
+  };
+  const flagPositions = [-0.3, -0.3, 0, 0.3, -0.3, 0, 0.3, 0.3, 0, -0.3, 0.3, 0];
+  const flagPrim = {
+    attributes: { POSITION: b.floats(flagPositions, 'VEC3', true), NORMAL: b.floats([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 'VEC3') },
+    indices: b.indices([0, 1, 2, 0, 2, 3]),
+    targets: [{ POSITION: b.accessor([0, 0, 0, 0, 0, 0, 0, 0.4, 0.3, 0, 0.4, 0.3], 'VEC3', { target: 34962, bounds: true }) }],
+    material: 1,
+  };
+  const inverseBind = b.accessor([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1, 0, 1], 'MAT4');
+  const s45 = Math.SQRT1_2;
+  const bendTimes = b.accessor([0, 1, 2], 'SCALAR', { bounds: true });
+  const bendRotation = b.accessor([0, 0, 0, 1, 0, 0, s45, s45, 0, 0, 0, 1], 'VEC4');
+  const slideTimes = b.accessor([0, 2], 'SCALAR', { bounds: true });
+  const slide = b.accessor([1.2, 0.5, 0, 1.2, 1.1, 0], 'VEC3');
+  const waveTimes = b.accessor([0, 1], 'SCALAR', { bounds: true });
+  const waveWeights = b.accessor([0, 0, 0, 0, 1, 0], 'SCALAR'); // (in, value, out) per key
+  const hopTimes = b.accessor([0, 0.5], 'SCALAR', { bounds: true });
+  const hop = b.accessor([0, 0, 0, 0, 0.25, 0], 'VEC3');
+  const json = {
+    asset: ASSET,
+    scene: 0,
+    scenes: [{ nodes: [0, 2, 3] }],
+    nodes: [
+      { name: 'Rig', children: [1] },
+      { name: 'Elbow', translation: [0, 1, 0] },
+      { name: 'Arm', mesh: 0, skin: 0 },
+      { name: 'Flag', mesh: 1, translation: [1.2, 0.5, 0] },
+    ],
+    meshes: [{ name: 'ArmMesh', primitives: [armPrim] }, { name: 'FlagMesh', primitives: [flagPrim], weights: [0] }],
+    skins: [{ name: 'ArmSkin', joints: [0, 1], inverseBindMatrices: inverseBind, skeleton: 0 }],
+    animations: [
+      {
+        name: 'Bend',
+        samplers: [{ input: bendTimes, output: bendRotation, interpolation: 'LINEAR' }, { input: slideTimes, output: slide, interpolation: 'LINEAR' }],
+        channels: [{ sampler: 0, target: { node: 1, path: 'rotation' } }, { sampler: 1, target: { node: 3, path: 'translation' } }],
+      },
+      {
+        name: 'Wave',
+        samplers: [{ input: waveTimes, output: waveWeights, interpolation: 'CUBICSPLINE' }, { input: hopTimes, output: hop, interpolation: 'STEP' }],
+        channels: [{ sampler: 0, target: { node: 3, path: 'weights' } }, { sampler: 1, target: { node: 0, path: 'translation' } }],
+      },
+    ],
+    materials: [
+      { name: 'Arm', pbrMetallicRoughness: { baseColorFactor: [0.9, 0.35, 0.05, 1], metallicFactor: 0, roughnessFactor: 0.7 } },
+      { name: 'Flag', pbrMetallicRoughness: { baseColorFactor: [0.1, 0.3, 0.9, 1], metallicFactor: 0, roughnessFactor: 0.7 }, doubleSided: true },
+    ],
+    accessors: b.accessors,
+    bufferViews: b.views,
+    buffers: [{ byteLength: 0 }],
+  };
+  const bin = b.bytes();
+  json.buffers[0].byteLength = bin.length;
+  return glb(json, bin);
+}
+
 const FILES = {
+  'animated-rig.glb': animatedRig(),
   'textured-crate.glb': texturedCrate(),
   'green-triangle.gltf': greenTriangle(),
 };

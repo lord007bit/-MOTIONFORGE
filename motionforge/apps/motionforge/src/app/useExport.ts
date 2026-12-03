@@ -41,7 +41,10 @@ import {
   saveQueue,
   loadQueue,
   QUEUE_STORAGE_KEY,
+  zipArchiveName,
   type EncodingCapabilities,
+  type ExportAudioCodec,
+  type ExportContainer,
   type ExportJob,
   type ExportKind,
   type ExportSettings,
@@ -52,15 +55,27 @@ import {
 import type { ProjectDocument } from '@mf/doc';
 import { primaryComposition } from '@mf/doc';
 import { mixdown, type MixdownSource } from './audio-mixdown.js';
+import { compositionAudio, rebaseAudio } from './composition-audio.js';
 import type { ImagePixelSource, Scene3DEnvironmentSource, Scene3DModelSource } from '@mf/eval';
 import type { RendererClient } from '../renderer/RendererClient.js';
 import { createAppFrameSource, type ExportRuntimeOptions } from './export-runtime.js';
+import { browserFolderPicker, browserSavePicker, openFolderFileStream, openHandleStream, pickFolderTarget, pickZipTarget, type FolderHandle, type FolderPicker, type SaveFileHandle, type SavePicker } from './export-sink.js';
 
 /** The request shape the panel emits: an intent, not a full settings object. */
 export interface ExportRequest {
   readonly kind: ExportKind;
   readonly videoCodec?: ExportVideoCodec;
   readonly withAudio: boolean;
+  /**
+   * Video (R7.3): the container, WebM when absent (every request before R7), and the audio codec
+   * when `withAudio` — Opus when absent, which is what WebM carries.
+   */
+  readonly container?: ExportContainer;
+  readonly audioCodec?: ExportAudioCodec;
+  /** Sequence (R7.4): one ZIP, or one file per frame (absent). */
+  readonly packaging?: 'files' | 'zip';
+  /** ZIP only: ask for a file and write the archive to it as it is made (R7.4/R7.6). */
+  readonly saveToDisk?: boolean;
   readonly scale: number;
   /**
    * The composition to export (R3.7). Omitted means the project's first composition, which is
@@ -71,7 +86,9 @@ export interface ExportRequest {
    * Which frames (R4.5): the whole composition (default) or its work area. A composition without a
    * work area exports whole either way.
    */
-  readonly range?: 'composition' | 'workArea';
+  readonly range?: 'composition' | 'workArea' | { readonly startFrame: number; readonly frameCount: number };
+  /** Still only (R7.5): the frame to export. Absent = the first frame of `range`. */
+  readonly stillFrame?: number;
 }
 
 export interface ExportController {
@@ -79,7 +96,16 @@ export interface ExportController {
   readonly capabilitiesError: string | null;
   readonly jobs: readonly ExportJob[];
   readonly activeJobId: string | null;
-  readonly enqueue: (request: ExportRequest) => void;
+  /** Resolves once the job is queued (after the save picker, when one was asked for). */
+  readonly enqueue: (request: ExportRequest) => Promise<void>;
+  /** Job id → where its file was written, for jobs that streamed to disk. */
+  readonly savedTo: ReadonlyMap<string, string>;
+  /** Whether "save to disk as it is written" can be offered (the save picker exists). */
+  readonly canStreamToDisk: boolean;
+  /** Whether "save to a folder as they are written" can be offered (the folder picker exists, R7.6). */
+  readonly canStreamToFolder: boolean;
+  /** Open a finished single image or video in a new tab (R7 UX track). */
+  readonly open: (jobId: string) => void;
   readonly cancel: (jobId: string) => void;
   readonly download: (jobId: string, fileName: string) => void;
   readonly clearFinished: () => void;
@@ -161,10 +187,27 @@ export interface UseExportOptions {
    * when present the layers are rendered and the file contains them.
    */
   readonly render3d?: ExportRuntimeOptions['render3d'];
+  /** The save picker; the browser's by default. Tests inject a fake. */
+  readonly savePicker?: SavePicker | null;
+  /** The folder picker; the browser's by default. Tests inject a fake. */
+  readonly folderPicker?: FolderPicker | null;
 }
 
 export function useExport(options: UseExportOptions): ExportController {
   const { project, renderer, imagePixels, models, environments, textUnavailable, onNotice, audioSources, render3d } = options;
+  const savePicker = options.savePicker === undefined ? browserSavePicker() : options.savePicker;
+  const savePickerRef = useRef(savePicker);
+  savePickerRef.current = savePicker;
+  /** Picked files, per job, until the job opens its stream (R7.4). */
+  const handlesRef = useRef(new Map<string, SaveFileHandle>());
+  const folderPicker = options.folderPicker === undefined ? browserFolderPicker() : options.folderPicker;
+  const folderPickerRef = useRef(folderPicker);
+  folderPickerRef.current = folderPicker;
+  /** Picked folders, per job, for the whole job: every frame of a separate-file sequence opens a file in it (R7.6). */
+  const foldersRef = useRef(new Map<string, FolderHandle>());
+  /** Object URLs of files opened in a tab, per job; revoked when the job is cleared, not before, so a video tab can still seek. */
+  const openedRef = useRef(new Map<string, string>());
+  const [savedTo, setSavedTo] = useState<ReadonlyMap<string, string>>(new Map());
 
   const [capabilities, setCapabilities] = useState<EncodingCapabilities | null>(null);
   const [capabilitiesError, setCapabilitiesError] = useState<string | null>(null);
@@ -258,12 +301,18 @@ export function useExport(options: UseExportOptions): ExportController {
       resolveAudio: async (settings, source) => {
         const { project: current, audioSources: readSources } = liveRef.current;
         if (!current) throw new Error('no project is open, so there is no audio to mix');
-        const clips = (current.audio?.clips ?? []).map((clip) => ({
-          assetId: clip.assetId,
-          // The bed starts at the export's first frame (R4.5: a work area need not start at 0).
-          startFrame: clip.startFrame - settings.startFrame,
-          gain: clip.gain,
-          muted: clip.muted,
+        /**
+         * R7.7: only the exported composition's clips and its precomps' (at their placements), in
+         * its frames. The bed starts at the export's first frame (R4.5: a work area need not start
+         * at 0), so everything is re-based to it.
+         */
+        const clips = rebaseAudio(compositionAudio(current, settings.compositionId), settings.startFrame).map((p) => ({
+          assetId: p.assetId,
+          startFrame: p.startFrame,
+          gain: p.gain,
+          muted: p.muted,
+          ...(p.fromFrame === undefined ? {} : { fromFrame: p.fromFrame }),
+          ...(p.toFrame === undefined ? {} : { toFrame: p.toFrame }),
         }));
         if (clips.length === 0) return null;
         const sources = readSources?.() ?? new Map<string, MixdownSource>();
@@ -306,6 +355,24 @@ export function useExport(options: UseExportOptions): ExportController {
        * stated in the queue and in the download handler.
        */
       onFile: (jobId, file) => { bytesRef.current.append(jobId, file); },
+      /**
+       * A ZIP the user chose to save to disk streams into the picked file; anything else returns
+       * `null` and is built in memory under the cap.
+       */
+      openStream: async (jobId, file) => {
+        const folder = foldersRef.current.get(jobId);
+        if (folder) {
+          const stream = await openFolderFileStream(folder, file.fileName);
+          setSavedTo((prev) => (prev.has(jobId) ? prev : new Map(prev).set(jobId, `${folder.name}/`)));
+          return stream;
+        }
+        const handle = handlesRef.current.get(jobId);
+        if (!handle) return null;
+        handlesRef.current.delete(jobId);
+        const stream = await openHandleStream(handle);
+        setSavedTo((prev) => new Map(prev).set(jobId, handle.name));
+        return stream;
+      },
       onChange: (next) => {
         setSnapshot(next);
         /**
@@ -360,7 +427,7 @@ export function useExport(options: UseExportOptions): ExportController {
 
   // ---- enqueue ---------------------------------------------------------------------------------
   const enqueue = useCallback(
-    (request: ExportRequest) => {
+    async (request: ExportRequest): Promise<void> => {
       const { project: current } = liveRef.current;
       const queue = queueRef.current;
       if (!current || !queue) return;
@@ -374,17 +441,33 @@ export function useExport(options: UseExportOptions): ExportController {
         return;
       }
 
+      const duration = composition.settings.durationFrames;
+      let frames: { startFrame: number; frameCount: number } =
+        request.range === 'workArea'
+          ? workAreaExportRange(composition)
+          : typeof request.range === 'object'
+            ? { startFrame: request.range.startFrame, frameCount: request.range.frameCount }
+            : { startFrame: 0, frameCount: duration };
+      if (request.kind === 'still') frames = { startFrame: request.stillFrame ?? frames.startFrame, frameCount: 1 };
+      const { startFrame, frameCount } = frames;
+      /** Checked here as well as in the panel: a range outside the composition renders frames that do not exist. */
+      if (!Number.isInteger(startFrame) || !Number.isInteger(frameCount) || startFrame < 0 || frameCount < 1 || startFrame + frameCount > duration) {
+        onNotice?.('error', `Frames ${String(startFrame)}–${String(startFrame + frameCount - 1)} are not all inside “${composition.name}” (0–${String(duration - 1)}).`);
+        return;
+      }
+
+      const container: ExportContainer = request.container ?? 'webm';
+      const zip = request.kind === 'sequence' && request.packaging === 'zip';
       const settings: ExportSettings = {
         kind: request.kind,
-        format: request.kind === 'video' ? 'webm' : 'png',
+        format: request.kind === 'video' ? container : 'png',
         compositionId: composition.id as string,
         scale: request.scale,
-        ...(request.range === 'workArea'
-          ? workAreaExportRange(composition)
-          : { startFrame: 0, frameCount: composition.settings.durationFrames }),
-        ...(request.kind === 'video' && request.videoCodec ? { videoCodec: request.videoCodec as 'vp8' | 'vp9' | 'av1' } : {}),
+        startFrame,
+        frameCount,
+        ...(request.kind === 'video' && request.videoCodec ? { videoCodec: request.videoCodec } : {}),
         /**
-         * `'opus'` when the operator asked for a soundtrack, `null` when they did not.
+         * The audio codec when the operator asked for a soundtrack, `null` when they did not.
          *
          * `null` is a *choice*, not a missing value: the runner distinguishes "video only" from
          * "audio requested but unavailable" by this field. Offering a "+ audio" button and then
@@ -393,13 +476,40 @@ export function useExport(options: UseExportOptions): ExportController {
          * turns out to have no clips, `resolveAudio` returns `null` and the job **fails** with a
          * sentence saying so.
          */
-        ...(request.kind === 'video' ? { audioCodec: request.withAudio ? ('opus' as const) : null } : {}),
+        ...(request.kind === 'video' ? { audioCodec: request.withAudio ? (request.audioCodec ?? 'opus') : null } : {}),
+        ...(zip ? { packaging: 'zip' as const } : {}),
       };
 
-      const job = createExportJob(`job-${String(Date.now())}-${String(Math.random()).slice(2, 8)}`, settings, Date.now());
+      const id = `job-${String(Date.now())}-${String(Math.random()).slice(2, 8)}`;
+      /**
+       * The picker is asked first, before anything awaits, so the click's user activation still
+       * holds. Cancelling the picker cancels the export; a browser without one builds in memory.
+       */
+      if (zip && request.saveToDisk) {
+        const outcome = await pickZipTarget(savePickerRef.current, zipArchiveName(settings.compositionId, startFrame, frameCount));
+        if (outcome.kind === 'cancelled') {
+          onNotice?.('info', 'Export not started: no file was chosen.');
+          return;
+        }
+        if (outcome.kind === 'picked') handlesRef.current.set(id, outcome.handle);
+        else onNotice?.('warning', `Saving as it is written is not available (${outcome.reason}).`);
+      } else if (request.kind === 'sequence' && !zip && request.saveToDisk) {
+        const outcome = await pickFolderTarget(folderPickerRef.current);
+        if (outcome.kind === 'cancelled') {
+          onNotice?.('info', 'Export not started: no folder was chosen.');
+          return;
+        }
+        if (outcome.kind === 'picked') foldersRef.current.set(id, outcome.folder);
+        else onNotice?.('warning', `Saving into a folder is not available (${outcome.reason}).`);
+      }
+
+      const job = createExportJob(id, settings, Date.now());
+      const label = request.kind === 'video' ? 'Video' : request.kind === 'still' ? 'Still' : 'Sequence';
       void queue.enqueue(job).then((finished) => {
+        handlesRef.current.delete(id);
+        foldersRef.current.delete(id);
         if (finished.state === 'succeeded') {
-          onNotice?.('success', `${request.kind === 'video' ? 'Video' : request.kind === 'still' ? 'Still' : 'Sequence'} export finished.`);
+          onNotice?.('success', `${label} export finished.`);
         } else if (finished.state === 'failed') {
           onNotice?.('error', `Export failed: ${finished.failure?.message ?? 'unknown reason'}`);
         }
@@ -422,6 +532,11 @@ export function useExport(options: UseExportOptions): ExportController {
   const download = useCallback(
     (jobId: string, fileName: string) => {
       const held = bytesRef.current.get(jobId);
+      const onDisk = savedTo.get(jobId);
+      if (!held && onDisk) {
+        onNotice?.('info', `That export was written straight to “${onDisk}” as it was made; there is nothing more to save.`);
+        return;
+      }
       if (!held) {
         onNotice?.(
           'warning',
@@ -430,12 +545,9 @@ export function useExport(options: UseExportOptions): ExportController {
         return;
       }
       /**
-       * A sequence is saved as N downloads, staggered.
-       *
-       * There is no ZIP writer in this build, and adding one to hide the fact that an image
-       * sequence is a directory's worth of files would be a feature with its own correctness
-       * burden. Staggering matters: a browser that receives twenty `click()` calls in one task
-       * drops most of them, so each save is its own task.
+       * A sequence exported as separate files is saved as N downloads, staggered (choose ZIP
+       * packaging for one file, R7.4). Staggering matters: a browser that receives twenty
+       * `click()` calls in one task drops most of them, so each save is its own task.
        */
       held.files.forEach((file, index) => {
         const target = held.files.length === 1 ? fileName : file.fileName;
@@ -457,6 +569,29 @@ export function useExport(options: UseExportOptions): ExportController {
         }, index * 120);
       });
     },
+    [onNotice, savedTo],
+  );
+
+  /**
+   * Open a finished image or video in a new tab (R7 UX track: download/open actions). The tab shows
+   * the exported file itself, from memory. The URL lives until the job is cleared, because a video
+   * tab keeps reading it while it plays and seeks.
+   */
+  const open = useCallback(
+    (jobId: string) => {
+      const held = bytesRef.current.get(jobId);
+      if (!held || held.files.length !== 1) {
+        onNotice?.('warning', 'That export is no longer in memory, so it cannot be opened. Export again to see it.');
+        return;
+      }
+      let url = openedRef.current.get(jobId);
+      if (!url) {
+        const file = held.files[0]!;
+        url = URL.createObjectURL(new Blob([file.bytes as unknown as BlobPart], { type: file.mimeType }));
+        openedRef.current.set(jobId, url);
+      }
+      if (!window.open(url, '_blank')) onNotice?.('warning', 'The browser blocked the new tab. Allow pop-ups for this page, or use Save.');
+    },
     [onNotice],
   );
 
@@ -467,6 +602,8 @@ export function useExport(options: UseExportOptions): ExportController {
     for (const job of finished) {
       queue.remove(job.id);
       bytesRef.current.delete(job.id);
+      const url = openedRef.current.get(job.id);
+      if (url) { URL.revokeObjectURL(url); openedRef.current.delete(job.id); }
     }
     const store = storageRef.current;
     if (store) {
@@ -481,12 +618,16 @@ export function useExport(options: UseExportOptions): ExportController {
       jobs: snapshot.jobs,
       activeJobId: snapshot.activeId,
       enqueue,
+      savedTo,
+      canStreamToDisk: savePicker !== null,
+      canStreamToFolder: folderPicker !== null,
+      open,
       cancel,
       download,
       clearFinished,
       restoreNotice,
       dismissRestoreNotice: () => { setRestoreNotice(null); },
     }),
-    [capabilities, capabilitiesError, snapshot, enqueue, cancel, download, clearFinished, restoreNotice],
+    [capabilities, capabilitiesError, snapshot, enqueue, savedTo, savePicker, folderPicker, cancel, download, open, clearFinished, restoreNotice],
   );
 }

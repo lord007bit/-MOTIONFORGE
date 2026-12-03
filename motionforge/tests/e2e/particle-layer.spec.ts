@@ -7,6 +7,7 @@
  * local mirror and never reaches the document would pass a visual check and fail here.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { historyKey } from '../support/conditions.js';
 
 const GPU_ARGS = [
   '--enable-unsafe-webgpu',
@@ -75,9 +76,7 @@ async function particleOf(page: Page): Promise<ParticleLayer['particle']> {
 }
 
 async function undo(page: Page): Promise<void> {
-  await page.locator('body').click({ position: { x: 5, y: 5 } });
-  await page.keyboard.press('Control+z');
-  await page.waitForTimeout(150);
+  await historyKey(page, 'Control+z');
 }
 
 /** Boot, create a project, and add a particle layer through the add menu. */
@@ -219,7 +218,7 @@ test.describe('Stage 8 — particle authoring', () => {
 
   test('the viewport draws particles, and drawing grows as the playhead advances', async ({ page }) => {
     await setUpParticleLayer(page);
-    await page.waitForTimeout(600);
+    await expect(page.locator('canvas[data-render-status]')).toHaveAttribute('data-render-status', 'ready', { timeout: 20_000 });
 
     /** Count lit pixels on the canvas the renderer actually draws into. */
     const litPixels = async (): Promise<number> =>

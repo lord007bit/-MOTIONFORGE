@@ -281,14 +281,55 @@ with the keyboard; the viewport toggle and the scene panel live in the inspector
 
 ## Known gaps and limits (not R6 defects)
 
-- **No tone mapping.** A bright map clips highlights at intensity 1: the studio fixture peaks near
-  3,450, and a white box under it renders flat white. Intensity is the exposure control. A tone
-  mapper is a new decision (ADR-0023).
-- **Models are static.** No animations, skinning, morph targets, Draco, meshopt or KTX2. The import
-  names what it left out (plan R6.5: postponed).
-- **Environment maps:** Radiance `.hdr` only (no OpenEXR), equirectangular 2:1, no rotation, and one
-  per 3D layer.
+After sign-off the owner asked for each of the first four limits below to be either completed or
+moved to a named stage. Their outcomes are in **R6 follow-ups** below and in ADR-0024.
+
+- ~~**No tone mapping.**~~ **Done (F3).** A bright map clipped highlights at intensity 1: the studio
+  fixture peaks near 3,450, and 78 % of a white sphere under it rendered flat white.
+- **Models are static.** ~~No Draco or meshopt~~ (**done, F4**). Animations, skinning and morph
+  targets → **R8.8**. KTX2/Basis textures stay refused, with advice; listed for R8.7.
+- **Environment maps:** ~~Radiance `.hdr` only~~ (**OpenEXR done, F2**). Still equirectangular 2:1,
+  no rotation, one per 3D layer.
+- **3D scrub** was compared against the previous day's R5 run → the same-session comparison is
+  part of **R8.4**.
 - **Section headings in the scene panel** (Environment, Lights, Cameras) sit flush left of the
   inset rows. This styling predates R6, and is left for the R8 polish pass.
 - **The viewport toggle** is in the inspector. At narrow widths that is behind the rail's "Show
   inspector" button: reachable, one step further away.
+
+## R6 follow-ups (after sign-off; ADR-0024)
+
+| ID | What | Tests (failing first) | Mutations |
+|---|---|---|---|
+| F2 | **OpenEXR environment maps.** three's `EXRLoader`, behind our own header check (`exr.ts`). Refused with a sentence: deep data, version ≠ 2, no colour channels, truncated header, over the caps. Reported: multi-part (first part used), non-finite values (set to 0). Same limits, aspect check and reduction as `.hdr`; same asset kind, `image/x-exr`; no schema change. Media rows say “HDR environment · OpenEXR · W×H”. | `unit/scene3d-environment-exr` (8 reference-library files + the studio `.exr`, which matches the `.hdr` within 2 × 10⁻³); GPU `scene3d-model` “F2” (the EXR lights the metal crate like the `.hdr`, centre within 3 levels); e2e J4 R6.7 journey (imports `studio.exr`) | 7/7 |
+| F3 | **Tone mapping**, schema **v9**. `Scene3D.toneMapping { operator: none/aces/agx/neutral/reinhard, exposure: ±10 EV }`; Environment section has *Tone mapping* and *Exposure*. Materials and the environment backdrop are mapped; the solid background colour is not. Rendered through three's `DirectRenderPipeline` into the app's own target, encoded once. | `unit/scene3d-tone-mapping` (schema, command, evaluator, hash, render port); `unit/schema-fixtures` (new v8 fixture captured at `38986f4`, lossless v8→v9); GPU `scene3d-model` “F3” (below); e2e J4 R6.7 journey (ACES changes the preview, −2 EV darkens it, the exported still matches the tone-mapped preview) | 9/9 |
+| F4 | **Draco and meshopt** model compression. meshopt: three's decoder. Draco: three's bundled Google decoder, run on the calling thread (`draco.ts`), its two files fetched on first use only. KTX2/Basis still refused, with texture-specific advice. **BUG-51**: `KHR_texture_transform` baked into UVs. | `unit/scene3d-gltf-compressed` (Draco and meshopt crates have the uncompressed crate's textured surface; `.gltf` + fallback buffer; spec transform example; warnings); GPU `scene3d-model` “F4” (both crates draw with the plain crate's colour shares within 3 points); e2e J4 “[F4]” (import through Media, production build) | 9/9 |
+
+**F3 measured** (SwiftShader, white sphere with roughness 0.35, lit only by the studio map at intensity 1;
+logged as `TONE-MAPPING`):
+
+| Curve | Pixels clipped to white | Mean linear luminance | Centre |
+|---|---|---|---|
+| none | 77.8 % | 0.937 | 255, 255, 255 |
+| ACES | 0.3 % | 0.813 | 237, 239, 241 |
+| AgX | 0 % | 0.663 | 216, 220, 222 |
+| Neutral | 0 % | 0.820 | 231, 243, 250 |
+| Reinhard | 0 % | 0.580 | 204, 208, 211 |
+| ACES −2 EV | 0 % | 0.436 | 182, 188, 192 |
+
+Exact check: Reinhard maps the emissive (1, 0.2, 0) to linear (0.5, 0.167, 0), which is
+(188, 113, 0) encoded once. That is the measured value. Without the bridge's linear output setting,
+the image is encoded twice and reads (248, 200, 99): that mutant is caught.
+
+**Mutations** (`/tmp/mut/f{2,3,4}.json`; each find matches exactly once):
+- **F2:** no row flip, non-finite values kept, deep data accepted, channel check removed,
+  panorama rule skipped, multi-part note dropped, fixture without the 256/255 scale.
+- **F3:** render port ignores the curve, evaluator emits `none`, hash ignores exposure, *None*
+  keeps the field, no clamp, v8→v9 migration not version-only, linear exposure, double sRGB
+  encode, plain render. The double-encode mutant survived at first: the solid background is not
+  mapped, so the first GPU tests could not see it. The exact Reinhard case was added to catch it.
+- **F4:** transform ignored, rotation sign flipped, v not flipped, a second-UV-set transform
+  applied, `.gltf` meshopt views not renumbered, no Draco guard, Draco index not read, no meshopt
+  decoder, fallback buffer refused. A tenth mutant, collapsing a meshopt fallback buffer, survived.
+  It turned out to be equivalent: three never reads the fallback. The code it guarded was removed,
+  not kept untested.

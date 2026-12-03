@@ -309,6 +309,8 @@ export interface Scene3DObjectIr {
    * renders nothing and the layer reports why). Absent on primitives.
    */
   readonly model?: Scene3DModelIr | null;
+  /** The model's clip and time at this frame (R8.8). Absent when no clip is chosen. */
+  readonly animation?: Scene3DAnimationIr;
   /** Material values, after animation of the animatable subset. */
   readonly material: Scene3DMaterialIr;
   readonly position: readonly [number, number, number];
@@ -348,6 +350,83 @@ export interface Scene3DModelIr {
   readonly boundsMin: readonly [number, number, number];
   readonly boundsMax: readonly [number, number, number];
   readonly triangles: number;
+  /**
+   * What the model needs to move (R8.8): its node hierarchy, skins, morph targets and animation
+   * clips. Absent when the file has no animation; a model drawn without a chosen clip ignores it
+   * and draws `meshes` exactly as before R8.8.
+   */
+  readonly rig?: Scene3DModelRigIr;
+}
+
+/**
+ * A model's rig (R8.8), in glTF terms and plain arrays. Node indices are into `nodes`, which lists
+ * every node of the default scene, parents before children.
+ */
+export interface Scene3DModelRigIr {
+  readonly nodes: readonly Scene3DRigNodeIr[];
+  /** Per entry of `Scene3DModelIr.meshes`: the node that places it, its skin and morph targets. */
+  readonly meshes: readonly Scene3DRigMeshIr[];
+  readonly skins: readonly Scene3DSkinIr[];
+  readonly clips: readonly Scene3DClipIr[];
+}
+
+export interface Scene3DRigNodeIr {
+  readonly name: string;
+  /** Index of the parent node, or -1 for a root. Always lower than this node's index. */
+  readonly parent: number;
+  /** Rest pose: translation, rotation (unit quaternion x, y, z, w) and scale. */
+  readonly translation: readonly [number, number, number];
+  readonly rotation: readonly [number, number, number, number];
+  readonly scale: readonly [number, number, number];
+}
+
+export interface Scene3DRigMeshIr {
+  readonly node: number;
+  /** Index into `skins`, or -1 for a mesh that is not skinned. */
+  readonly skin: number;
+  /** Four joint slots per vertex (indices into the skin's `joints`); present iff skinned. */
+  readonly joints: Uint16Array | null;
+  /** Four weights per vertex, summing to 1; present iff skinned. */
+  readonly weights: Float32Array | null;
+  /** Morph targets: per target, xyz offsets per vertex (and normal offsets, when the file has them). */
+  readonly morphPositions: readonly Float32Array[];
+  readonly morphNormals: readonly Float32Array[] | null;
+  /** The weights used when no clip animates them (the mesh's default weights). */
+  readonly morphWeights: readonly number[];
+}
+
+export interface Scene3DSkinIr {
+  /** Node index per joint. */
+  readonly joints: readonly number[];
+  /** Column-major 4×4 per joint. */
+  readonly inverseBindMatrices: Float32Array;
+}
+
+export interface Scene3DClipIr {
+  readonly name: string;
+  /** Seconds: the last key time of any channel. */
+  readonly duration: number;
+  readonly channels: readonly Scene3DChannelIr[];
+}
+
+/**
+ * One animated property of one node. `values` follows glTF: per key, one value for STEP and
+ * LINEAR, three for CUBICSPLINE (in-tangent, value, out-tangent); a value is 3 numbers for
+ * translation and scale, 4 for rotation, and one per morph target for weights.
+ */
+export interface Scene3DChannelIr {
+  readonly node: number;
+  readonly path: 'translation' | 'rotation' | 'scale' | 'weights';
+  readonly interpolation: 'STEP' | 'LINEAR' | 'CUBICSPLINE';
+  readonly times: Float32Array;
+  readonly values: Float32Array;
+}
+
+/** A model object's animation as evaluated at one frame (R8.8): which clip, at what time. */
+export interface Scene3DAnimationIr {
+  readonly clip: number;
+  /** Seconds into the clip, already wrapped or clamped. */
+  readonly time: number;
 }
 
 /**
@@ -464,6 +543,11 @@ export interface Scene3DNode {
    * and the evaluator says so).
    */
   readonly environment?: Scene3DEnvironmentNodeIr | null;
+  /**
+   * Tone mapping (R6 follow-up F3), or absent/`null` for none (clip at 1). `exposure` is in stops.
+   * Applied by the renderer to what the scene draws, not to the solid background colour.
+   */
+  readonly toneMapping?: { readonly operator: 'none' | 'aces' | 'agx' | 'neutral' | 'reinhard'; readonly exposure: number } | null;
   /**
    * Pixel size of the target this scene is rendered into.
    *

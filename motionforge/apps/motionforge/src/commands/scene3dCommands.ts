@@ -38,7 +38,12 @@ import {
   type Scene3DTargetKind,
   type SceneObjectTransform,
   type SceneEnvironment,
+  type SceneToneMapping,
   ENVIRONMENT_INTENSITY_MAX,
+  TONE_MAPPING_EXPOSURE_RANGE,
+  TONE_MAPPING_OPERATORS,
+  MODEL_ANIMATION_LIMITS,
+  type ModelAnimation,
 } from '@mf/doc';
 
 /** Apply `fn` to the layer with `layerId`, wherever it lives. */
@@ -168,6 +173,39 @@ export function updateSceneObject(
       next.parentId === current.parentId
     ) {
       return scene;
+    }
+    return { ...scene, objects: scene.objects.map((o, i) => (i === index ? next : o)) };
+  });
+}
+
+/**
+ * Choose the clip a model object plays, or `null` to draw it at rest (R8.8). Values are clamped to
+ * what the document accepts — a non-integer clip index is not a clip, so it is refused (no change).
+ * Primitives do not play clips; asking is a no-op, as is setting what is already set.
+ */
+export function setModelAnimation(doc: ProjectDocument, layerId: string, objectId: string, animation: ModelAnimation | null): ProjectDocument {
+  return mapScene(doc, layerId, (scene) => {
+    const index = scene.objects.findIndex((o) => o.id === objectId);
+    const current = scene.objects[index];
+    if (!current || current.primitive !== 'model') return scene;
+    let next: SceneObject;
+    if (animation === null) {
+      if (!current.animation) return scene;
+      const { animation: _dropped, ...rest } = current;
+      next = rest;
+    } else {
+      const { maxClip, maxSpeed, maxOffsetFrames } = MODEL_ANIMATION_LIMITS;
+      if (!Number.isInteger(animation.clip) || animation.clip < 0 || animation.clip > maxClip) return scene;
+      const clamp = (value: number, limit: number, fallback: number) => (Number.isFinite(value) ? Math.min(limit, Math.max(-limit, value)) : fallback);
+      const value: ModelAnimation = {
+        clip: animation.clip,
+        speed: clamp(animation.speed, maxSpeed, 1),
+        offsetFrames: clamp(animation.offsetFrames, maxOffsetFrames, 0),
+        loop: animation.loop,
+      };
+      const was = current.animation;
+      if (was && was.clip === value.clip && was.speed === value.speed && was.offsetFrames === value.offsetFrames && was.loop === value.loop) return scene;
+      next = { ...current, animation: value };
     }
     return { ...scene, objects: scene.objects.map((o, i) => (i === index ? next : o)) };
   });
@@ -564,5 +602,31 @@ export function updateSceneEnvironment(
       ? scene.environment.intensity
       : Math.min(ENVIRONMENT_INTENSITY_MAX, Math.max(0, patch.intensity));
     return { ...scene, environment: { ...scene.environment, ...patch, intensity } };
+  });
+}
+
+/**
+ * Set a scene's tone mapping (F3): its curve, its exposure (stops), or both. Choosing `none`
+ * removes the field, so a scene that never used tone mapping and one that turned it off serialise
+ * the same. An unknown operator or a non-finite exposure is ignored; exposure is clamped.
+ */
+export function updateSceneToneMapping(
+  doc: ProjectDocument,
+  layerId: string,
+  patch: Partial<SceneToneMapping>,
+): ProjectDocument {
+  return mapScene(doc, layerId, (scene) => {
+    const current = scene.toneMapping ?? { operator: 'none' as const, exposure: 0 };
+    const operator = patch.operator !== undefined && TONE_MAPPING_OPERATORS.includes(patch.operator) ? patch.operator : current.operator;
+    const exposure = patch.exposure !== undefined && Number.isFinite(patch.exposure)
+      ? Math.min(TONE_MAPPING_EXPOSURE_RANGE, Math.max(-TONE_MAPPING_EXPOSURE_RANGE, patch.exposure))
+      : current.exposure;
+    if (operator === 'none') {
+      if (!('toneMapping' in scene)) return scene;
+      const { toneMapping: _dropped, ...rest } = scene;
+      return rest;
+    }
+    if (scene.toneMapping && scene.toneMapping.operator === operator && scene.toneMapping.exposure === exposure) return scene;
+    return { ...scene, toneMapping: { operator, exposure } };
   });
 }

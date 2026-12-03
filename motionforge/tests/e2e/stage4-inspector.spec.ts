@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { historyKey } from '../support/conditions.js';
 
 /**
  * Stage 4 inspector: effects, masks, blend and shape geometry.
@@ -58,9 +59,7 @@ async function readLayer(page: Page): Promise<DocLayer> {
  * a focused slider that would consume the key itself.
  */
 async function undo(page: Page): Promise<void> {
-  await page.locator('body').click({ position: { x: 5, y: 5 } });
-  await page.keyboard.press('Control+z');
-  await page.waitForTimeout(120);
+  await historyKey(page, 'Control+z');
 }
 
 /** Create a project, add a shape layer, and select it. */

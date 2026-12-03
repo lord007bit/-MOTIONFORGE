@@ -13,11 +13,17 @@ import type { FrameSource, RenderedFrame, RgbaImage } from './frame-source.js';
 import type { ImageEncoder } from './still.js';
 import { exportStill, sequenceFileName } from './still.js';
 import { WebmMuxer } from './webm.js';
+import { Mp4Muxer } from './mp4.js';
+import { demuxMp4 } from './mp4-read.js';
 import { createVideoEncoder, createAudioEncoder, type VideoEncoderAdapter } from './encoders.js';
-import { exportVideo } from './video.js';
+import { exportVideo, type VideoMuxer } from './video.js';
 import { verifyVideo } from './verify.js';
-import { videoCodecString } from './capabilities.js';
-import { digest } from './verify.js';
+import { CONTAINER_CODECS, audioCodecString, codecLabel, resolveVideoCodecString, videoCodecString, type ExportContainer } from './capabilities.js';
+import { createDigest, digest } from './verify.js';
+import { ZipWriter, readZip, zipSourceFromBlob, zipSourceFromBytes } from './zip.js';
+import type { ExportFileStream } from './render-queue.js';
+
+const EMPTY_CHUNK = new Uint8Array(0);
 
 export interface RunnerServices {
   /** Build a frame source for the job. Supplied by the app, which owns document loading. */
@@ -30,7 +36,7 @@ export interface RunnerServices {
    * Decoder for the video verification step. A factory because a decoder cannot be reused across
    * codecs and is stateful within one.
    */
-  readonly createVideoDecoder?: (config: { codec: string; width: number; height: number }) => {
+  readonly createVideoDecoder?: (config: { codec: string; width: number; height: number; description?: Uint8Array | null }) => {
     decodeFrame: (chunk: { data: Uint8Array; isKey: boolean }, index: number) => Promise<RgbaImage | null>;
     /**
      * Drain frames the decoder is holding. **Required**, not optional: without it the final sampled
@@ -54,7 +60,17 @@ export interface RunnerServices {
     source: FrameSource,
     signal: AbortSignal,
   ) => Promise<{ samples: Float32Array; sampleRate: number; channels: number } | null>;
+  /**
+   * The most a ZIP built in memory may grow to, in bytes (R7.4). Default 128 MiB — the app's
+   * retention budget. A job with a streaming destination (`RunContext.openStream`) is not limited.
+   */
+  readonly memoryLimitBytes?: number;
 }
+
+/** The in-memory budget for a ZIP when no streaming destination exists: the app's 128 MiB. */
+export const DEFAULT_IN_MEMORY_LIMIT_BYTES = 128 * 1024 * 1024;
+
+class InMemoryLimitError extends Error {}
 
 /**
  * Race a promise against a deadline.
@@ -166,8 +182,11 @@ export function createJobRunner(services: RunnerServices): (job: ExportJob, cont
 }
 
 function descriptionOf(settings: ExportSettings): string {
+  if (settings.kind === 'sequence' && settings.packaging === 'zip') return `zip:${settings.format}`;
   if (settings.kind === 'video') {
-    return `${settings.videoCodec ?? 'vp9'}${settings.audioCodec ? `+${settings.audioCodec}` : ' (video only)'}`;
+    const container = settings.format === 'mp4' ? 'mp4' : 'webm';
+    // WebM keeps the description it always had; MP4 says so, since VP9 and AV1 can be either.
+    return `${container === 'mp4' ? 'mp4:' : ''}${settings.videoCodec ?? (container === 'mp4' ? 'h264' : 'vp9')}${settings.audioCodec ? `+${settings.audioCodec}` : ' (video only)'}`;
   }
   return settings.format;
 }
@@ -218,7 +237,11 @@ async function runStill(
   reportFrameOmissions(frame, context, frame.skipped.length || 1);
   context.reportProgress(1);
 
-  const stem = sequenceFileName(`still-${settings.compositionId}-${String(frame.compositionFrame).padStart(4, '0')}`, 0, 1);
+  /**
+   * Named for the one frame it shows (BUG-53). This used to go through `sequenceFileName(…, 0, 1)`,
+   * which appended a sequence index after the frame: `still-<id>-0012-0000.png`.
+   */
+  const stem = `still-${settings.compositionId}-${String(frame.compositionFrame).padStart(4, '0')}`;
   const result = await exportStill(
     {
       image: frame.image,
@@ -258,9 +281,11 @@ async function runSequence(
   services: RunnerServices,
   context: RunContext,
 ): Promise<JobOutcome> {
+  if (settings.packaging === 'zip') return runZipSequence(settings, source, services, context);
   const stem = `sequence-${settings.compositionId}`;
   let completed = 0;
   let encoded = 0;
+  let unreadableNoted = false;
 
   for (let index = 0; index < source.frameCount; index += 1) {
     if (context.signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
@@ -298,12 +323,44 @@ async function runSequence(
       return fail('verification-failed', `frame ${String(index)} did not survive verification: ${result.verification.reason}`, index);
     }
 
+    const fileDigest = digest(result.bytes);
     context.addArtifact({
       fileName: result.fileName,
       mimeType: result.mimeType,
       byteLength: result.bytes.byteLength,
-      digest: digest(result.bytes),
+      digest: fileDigest,
     });
+
+    /**
+     * Written straight to the folder the user picked, when there is one (R7.6): the file is on disk
+     * before the next frame renders and nothing is kept in the tab. A folder that refuses a file
+     * fails the job rather than quietly falling back to memory, because the user asked for disk.
+     */
+    let stream: ExportFileStream | null;
+    try { stream = (await context.openStream?.({ fileName: result.fileName, mimeType: result.mimeType })) ?? null; }
+    catch (cause) { return fail('io-failed', `opening ${result.fileName} for writing failed: ${cause instanceof Error ? cause.message : String(cause)}`, index); }
+    if (stream) {
+      try {
+        await stream.write(result.bytes);
+        await stream.close();
+      } catch (cause) {
+        await stream.abort(cause instanceof Error ? cause.message : String(cause)).catch(() => undefined);
+        return fail('io-failed', `writing ${result.fileName} to ${stream.destination} failed: ${cause instanceof Error ? cause.message : String(cause)}`, index);
+      }
+      if (stream.readBack) {
+        const back = await stream.readBack();
+        const bytes = new Uint8Array(await back.slice(0, back.size).arrayBuffer());
+        if (bytes.byteLength !== result.bytes.byteLength || digest(bytes) !== fileDigest) {
+          return fail('verification-failed', `${result.fileName} reads back from ${stream.destination} as ${String(bytes.byteLength)} bytes that differ from the ${String(result.bytes.byteLength)} written`, index);
+        }
+      } else if (!unreadableNoted) {
+        unreadableNoted = true;
+        context.noteSkipped('__export__', `the files were written to ${stream.destination}, which this browser cannot read back, so each was verified before writing but not re-read`, 1);
+      }
+      encoded += 1;
+      continue;
+    }
+
     /**
      * Delivered one frame at a time, as it is encoded.
      *
@@ -321,6 +378,139 @@ async function runSequence(
   return { ok: true };
 }
 
+/** The archive's name: composition and the first and last composition frames it holds. */
+export function zipArchiveName(compositionId: string, startFrame: number, frameCount: number): string {
+  const last = startFrame + Math.max(1, frameCount) - 1;
+  const width = Math.max(4, String(last).length);
+  return `sequence-${compositionId}-${String(startFrame).padStart(width, '0')}-${String(last).padStart(width, '0')}.zip`;
+}
+
+/**
+ * A sequence as one STORE ZIP (R7.4), written as it is rendered (R7.6).
+ *
+ * Each frame is rendered, encoded, verified as an image, and handed to the ZIP writer, which passes
+ * the bytes straight to the destination: a streaming file when the host supplies one, otherwise an
+ * in-memory list capped at `memoryLimitBytes` — and exceeding the cap fails the job with a sentence
+ * that says what to do, rather than letting the tab run out of memory.
+ *
+ * After the directory is written the archive is read back — from memory, or from the destination in
+ * slices — and every entry's name, local header and CRC-32 is checked against what was written.
+ */
+async function runZipSequence(
+  settings: ExportSettings,
+  source: FrameSource,
+  services: RunnerServices,
+  context: RunContext,
+): Promise<JobOutcome> {
+  const stem = `sequence-${settings.compositionId}`;
+  const fileName = zipArchiveName(settings.compositionId, settings.startFrame, source.frameCount);
+  const mimeType = 'application/zip';
+  const limit = services.memoryLimitBytes ?? DEFAULT_IN_MEMORY_LIMIT_BYTES;
+  const stream: ExportFileStream | null = (await context.openStream?.({ fileName, mimeType })) ?? null;
+  const chunks: Uint8Array[] = [];
+  const running = createDigest();
+  let held = 0;
+  let framesWritten = 0;
+  const names: string[] = [];
+
+  const writer = new ZipWriter({
+    modified: new Date(),
+    sink: async (chunk) => {
+      running.update(chunk);
+      if (stream) {
+        try { await stream.write(chunk); }
+        catch (cause) { throw new FileDeliveryError(`writing the ZIP to ${stream.destination} failed: ${cause instanceof Error ? cause.message : String(cause)}`); }
+        return;
+      }
+      held += chunk.length;
+      if (held > limit) {
+        throw new InMemoryLimitError(
+          `the ZIP passed the ${String(Math.round(limit / (1024 * 1024)))} MiB this tab can hold in memory after ${String(framesWritten)} of ${String(source.frameCount)} frames. ` +
+            'Choose “Save to disk” where this browser offers it, or export a shorter range or a smaller size.',
+        );
+      }
+      chunks.push(chunk);
+    },
+  });
+
+  let completed = 0;
+  try {
+    for (let index = 0; index < source.frameCount; index += 1) {
+      if (context.signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
+      const frame = await source.renderFrame(index, context.signal);
+      reportFrameOmissions(frame, context, 1);
+      completed += 1;
+      context.reportProgress(completed);
+      const result = await exportStill(
+        {
+          image: frame.image,
+          format: settings.format === 'jpeg' ? 'jpeg' : 'png',
+          quality: settings.quality ?? 0.92,
+          fileNameStem: sequenceFileName(stem, frame.compositionFrame, settings.startFrame + source.frameCount),
+        },
+        services.imageEncoder,
+        services.decodeImage,
+      );
+      if (result.verification.checked && !result.verification.ok) {
+        throw new Error(`verification failed: frame ${String(index)} did not survive verification: ${result.verification.reason}`);
+      }
+      await writer.addFile(result.fileName, result.bytes);
+      names.push(result.fileName);
+      framesWritten += 1;
+      completed += 1;
+      context.reportProgress(completed);
+    }
+    const total = await writer.finish();
+
+    let archive: Uint8Array | null = null;
+    let read;
+    if (stream) {
+      try { await stream.close(); }
+      catch (cause) { throw new FileDeliveryError(`finishing the ZIP in ${stream.destination} failed: ${cause instanceof Error ? cause.message : String(cause)}`); }
+      if (stream.readBack) {
+        read = await readZip(zipSourceFromBlob(await stream.readBack()));
+      } else {
+        read = null;
+        context.noteSkipped('__export__', `the archive was written to ${stream.destination}, which this browser cannot read back, so its entries were CRC-checked as they were written but not re-read`, 1);
+      }
+    } else {
+      archive = new Uint8Array(total);
+      let at = 0;
+      // Drop each chunk as soon as it is copied, so the collector can free the pieces while the
+      // joined archive fills, instead of holding both whole until the loop ends (R7.6).
+      for (let i = 0; i < chunks.length; i += 1) {
+        const chunk = chunks[i]!;
+        archive.set(chunk, at);
+        at += chunk.length;
+        chunks[i] = EMPTY_CHUNK;
+      }
+      chunks.length = 0;
+      read = await readZip(zipSourceFromBytes(archive));
+    }
+    if (read) {
+      if (!read.ok) return fail('verification-failed', `the ZIP did not read back: ${read.error ?? 'unknown error'}`);
+      if (read.entries.length !== source.frameCount) {
+        return fail('verification-failed', `the ZIP holds ${String(read.entries.length)} entries for a ${String(source.frameCount)}-frame sequence`);
+      }
+      const misnamed = read.entries.findIndex((entry, i) => entry.name !== names[i]);
+      if (misnamed >= 0) return fail('verification-failed', `ZIP entry ${String(misnamed + 1)} is "${read.entries[misnamed]!.name}", expected "${names[misnamed]!}"`);
+    }
+    context.reportProgress(completed + 1);
+
+    context.addArtifact({ fileName, mimeType, byteLength: total, digest: running.value() });
+    if (archive) context.deliverFile({ fileName, mimeType, bytes: archive });
+    return { ok: true };
+  } catch (error) {
+    chunks.length = 0;
+    if (stream) await stream.abort(error instanceof Error ? error.message : String(error)).catch(() => undefined);
+    if (error instanceof InMemoryLimitError || error instanceof FileDeliveryError) return fail('io-failed', error.message);
+    if (error instanceof Error && /^verification failed: /.test(error.message)) {
+      return fail('verification-failed', error.message.replace(/^verification failed: /, ''), framesWritten);
+    }
+    throw error;
+  }
+}
+
 async function runVideo(
   settings: ExportSettings,
   source: FrameSource,
@@ -329,18 +519,41 @@ async function runVideo(
   signal: AbortSignal,
   registerDecoder: (decoder: NonNullable<ReturnType<NonNullable<RunnerServices['createVideoDecoder']>>>) => void,
 ): Promise<JobOutcome> {
-  const codec = settings.videoCodec ?? 'vp9';
+  const container: ExportContainer = settings.format === 'mp4' ? 'mp4' : 'webm';
+  const codec = settings.videoCodec ?? (container === 'mp4' ? 'h264' : 'vp9');
+  const audioCodec = settings.audioCodec ?? null;
   const bitrate = settings.videoBitrate ?? 8_000_000;
+  const carries = CONTAINER_CODECS[container];
+  if (!carries.video.includes(codec)) {
+    return fail('unsupported-configuration', `${codecLabel(codec)} cannot be written to ${container.toUpperCase()} by this exporter.`);
+  }
+  if (audioCodec && !carries.audio.includes(audioCodec)) {
+    return fail('unsupported-configuration', `${codecLabel(audioCodec)} audio cannot be written to ${container.toUpperCase()} by this exporter.`);
+  }
+
+  /**
+   * MP4 asks for the codec string at the size and rate of this job (R7.3): H.264 encoders enforce
+   * the level, so a string that is right at 720p is refused at 1080p. WebM keeps the strings it
+   * always used.
+   */
+  let codecString = videoCodecString(codec);
+  if (container === 'mp4') {
+    const resolved = await resolveVideoCodecString({ codec, width: source.width, height: source.height, fps: source.fps, bitrate });
+    if (!resolved.supported || !resolved.codecString) {
+      return fail('unsupported-configuration', resolved.reason ?? `the browser cannot encode ${codecLabel(codec)} at ${String(source.width)}×${String(source.height)}`);
+    }
+    codecString = resolved.codecString;
+  }
 
   // ---- audio resolution, before any encoding ---------------------------------------------------
-  const audioBed = settings.audioCodec && services.resolveAudio ? await services.resolveAudio(settings, source, signal) : null;
+  const audioBed = audioCodec && services.resolveAudio ? await services.resolveAudio(settings, source, signal) : null;
   /**
    * `audioRequested` is true when the *settings* asked for audio, which is not the same as the
    * composition having an audio bed. If audio was requested and there is nothing to encode, the job
    * fails rather than quietly producing a video-only file: the operator asked for an audio-video
    * export and would otherwise receive a silent one labelled as having audio.
    */
-  const audioRequested = settings.audioCodec != null;
+  const audioRequested = audioCodec != null;
   if (audioRequested && !audioBed) {
     return fail(
       'unsupported-configuration',
@@ -348,31 +561,40 @@ async function runVideo(
     );
   }
 
-  const muxer = new WebmMuxer({
-    video: {
-      codec: codec,
-      width: source.width,
-      height: source.height,
-      frameDurationNs: Math.round(1_000_000_000 / source.fps),
-    },
-    audio: audioBed
-      ? {
-          codec: 'opus',
-          sampleRate: audioBed.sampleRate,
-          channels: audioBed.channels,
-          /**
-           * Filled in below, after the audio encoder has produced its metadata. The muxer reads this
-           * when it writes Tracks, which happens on the first chunk — and audio chunks are only
-           * produced after `encode()` has been called, by which point `description` is set.
-           */
-          codecPrivate: null,
-        }
-      : null,
-    durationMs: (source.frameCount / source.fps) * 1000,
-  });
+  const muxer: VideoMuxer & {
+    addVideoChunk: (chunk: { timestampUs: number; durationUs: number; data: Uint8Array; isKey: boolean; description?: Uint8Array | null }) => void;
+    addAudioChunk: (chunk: { timestampUs: number; durationUs: number; data: Uint8Array; isKey: boolean }) => void;
+    setAudioCodecPrivate: (value: Uint8Array | null) => void;
+  } = container === 'mp4'
+    ? new Mp4Muxer({
+        video: { codec: codec as 'h264' | 'vp9' | 'av1', codecString, width: source.width, height: source.height, fps: source.fps },
+        audio: audioBed && audioCodec ? { codec: audioCodec, sampleRate: audioBed.sampleRate, channels: audioBed.channels } : null,
+      })
+    : new WebmMuxer({
+        video: {
+          codec: codec as 'vp8' | 'vp9' | 'av1',
+          width: source.width,
+          height: source.height,
+          frameDurationNs: Math.round(1_000_000_000 / source.fps),
+        },
+        audio: audioBed
+          ? {
+              codec: 'opus',
+              sampleRate: audioBed.sampleRate,
+              channels: audioBed.channels,
+              /**
+               * Filled in below, after the audio encoder has produced its metadata. The muxer reads this
+               * when it writes Tracks, which happens on the first chunk — and audio chunks are only
+               * produced after `encode()` has been called, by which point `description` is set.
+               */
+              codecPrivate: null,
+            }
+          : null,
+        durationMs: (source.frameCount / source.fps) * 1000,
+      });
 
   const videoEncoder: VideoEncoderAdapter = await createVideoEncoder({
-    codec: videoCodecString(codec),
+    codec: codecString,
     width: source.width,
     height: source.height,
     bitrate,
@@ -388,9 +610,9 @@ async function runVideo(
   }
 
   let audioEncoder: Awaited<ReturnType<typeof createAudioEncoder>> | null = null;
-  if (audioBed && settings.audioCodec) {
+  if (audioBed && audioCodec) {
     audioEncoder = await createAudioEncoder({
-      codec: 'opus',
+      codec: audioCodecString(audioCodec),
       sampleRate: audioBed.sampleRate,
       channels: audioBed.channels,
       bitrate: settings.audioBitrate ?? 128_000,
@@ -412,7 +634,7 @@ async function runVideo(
        */
       return fail(
         'unsupported-configuration',
-        `audio encoding was requested but is unavailable in this browser (${audioEncoder.reason ?? 'unsupported'}). Export video-only, or use a browser with an Opus encoder.`,
+        `audio encoding was requested but is unavailable in this browser (${audioEncoder.reason ?? 'unsupported'}). Export video-only, or choose another audio codec.`,
       );
     }
   }
@@ -435,7 +657,19 @@ async function runVideo(
   // ---- verification ---------------------------------------------------------------------------
   let decoder: ReturnType<NonNullable<RunnerServices['createVideoDecoder']>> | null = null;
   if (services.createVideoDecoder) {
-    decoder = services.createVideoDecoder({ codec: videoCodecString(codec), width: source.width, height: source.height });
+    /**
+     * An MP4 is decoded with the codec string and configuration record **read back from the file**
+     * (R7.3), as a player would configure itself — so a wrong `avcC`, `vpcC` or `av1C` fails here
+     * rather than in the operator's player.
+     */
+    let decoderCodec = codecString;
+    let description: Uint8Array | null = null;
+    if (container === 'mp4') {
+      const track = demuxMp4(result.bytes).tracks.find((t) => t.type === 'video');
+      decoderCodec = track?.codecString ?? codecString;
+      description = track?.codecId === 'avc1' ? track.codecConfig : null;
+    }
+    decoder = services.createVideoDecoder({ codec: decoderCodec, width: source.width, height: source.height, description });
     registerDecoder(decoder);
   }
 
@@ -464,9 +698,10 @@ async function runVideo(
       fps: source.fps,
       width: source.width,
       height: source.height,
+      container,
       expectAudio: audioRequested,
-      videoCodecId: codecIdFor(codec),
-      ...(audioRequested ? { audioCodecId: 'A_OPUS' } : {}),
+      videoCodecId: codecIdFor(codec, container),
+      ...(audioRequested && audioCodec ? { audioCodecId: audioCodecIdFor(audioCodec, container) } : {}),
       sampleFrames,
     },
     decoder ? (chunk, index) => decoder!.decodeFrame(chunk, index) : undefined,
@@ -502,14 +737,15 @@ async function runVideo(
     );
   }
 
-  const videoFileName = `export-${settings.compositionId}-${String(source.frameCount)}f.webm`;
+  const videoFileName = `export-${settings.compositionId}-${String(source.frameCount)}f.${container}`;
+  const mimeType = container === 'mp4' ? 'video/mp4' : 'video/webm';
   context.addArtifact({
     fileName: videoFileName,
-    mimeType: 'video/webm',
+    mimeType,
     byteLength: result.bytes.byteLength,
     digest: digest(result.bytes),
   });
-  context.deliverFile({ fileName: videoFileName, mimeType: 'video/webm', bytes: result.bytes });
+  context.deliverFile({ fileName: videoFileName, mimeType, bytes: result.bytes });
 
   /**
    * The verification report is attached to the job as a pseudo-skipped entry when checks were
@@ -523,7 +759,9 @@ async function runVideo(
   return { ok: true };
 }
 
-function codecIdFor(codec: 'vp8' | 'vp9' | 'av1'): string {
+/** The codec id the container declares: a Matroska CodecID, or an MP4 sample-entry code. */
+function codecIdFor(codec: 'vp8' | 'vp9' | 'av1' | 'h264', container: ExportContainer): string {
+  if (container === 'mp4') return codec === 'h264' ? 'avc1' : codec === 'vp9' ? 'vp09' : 'av01';
   switch (codec) {
     case 'vp8':
       return 'V_VP8';
@@ -534,6 +772,11 @@ function codecIdFor(codec: 'vp8' | 'vp9' | 'av1'): string {
     default:
       return 'V_VP9';
   }
+}
+
+function audioCodecIdFor(codec: 'opus' | 'aac', container: ExportContainer): string {
+  if (container === 'mp4') return codec === 'aac' ? 'mp4a' : 'Opus';
+  return codec === 'aac' ? 'A_AAC' : 'A_OPUS';
 }
 
 function meanAbsError(a: RgbaImage, b: RgbaImage): number {

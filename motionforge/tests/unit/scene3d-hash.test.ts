@@ -58,3 +58,17 @@ describe('BUG-43: the scene hash', () => {
     expect(performance.now() - t0).toBeLessThan(50);
   });
 });
+
+describe('a model\'s clip and time are part of the picture (R8.8, BUG-60)', () => {
+  it('two times, two clips, or a clip against none, hash differently; the same pose hashes the same', () => {
+    const base = sceneNodeWithX(0);
+    const model = { assetId: 'asset-rig', meshes: [], boundsMin: [0, 0, 0], boundsMax: [1, 1, 1], triangles: 0 } as const;
+    const posed = (animation?: { clip: number; time: number }): Scene3DNode => ({
+      ...base,
+      objects: [{ ...base.objects[0]!, primitive: 'model', geometry: {}, model, ...(animation ? { animation } : {}) }],
+    });
+    const hashes = [posed(), posed({ clip: 0, time: 0.5 }), posed({ clip: 0, time: 1 }), posed({ clip: 1, time: 0.5 })].map(hashSceneNode);
+    expect(new Set(hashes).size).toBe(4);
+    expect(hashSceneNode(posed({ clip: 0, time: 0.5 }))).toBe(hashes[1]);
+  });
+});

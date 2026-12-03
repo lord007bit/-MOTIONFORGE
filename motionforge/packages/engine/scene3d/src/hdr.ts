@@ -1,5 +1,6 @@
 /**
- * HDR environment map import (R6.7): Radiance `.hdr` bytes in, plain `Scene3DEnvironmentIr` out.
+ * HDR environment map import (R6.7): Radiance `.hdr` or OpenEXR `.exr` bytes in (EXR since the R6
+ * follow-up F2, `exr.ts`), plain `Scene3DEnvironmentIr` out.
  *
  * Built only because the HDRI gate (plan §4.2) was met: placed with the app's default light, an
  * imported model's materials measured visibly under-lit — a dielectric at 0.37 of its albedo and
@@ -21,6 +22,7 @@
 import { FloatType } from 'three';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import type { Scene3DEnvironmentIr } from '@mf/ir';
+import { decodeExr, inspectExrHeader, isExr, type ExrHeader } from './exr.js';
 
 export const ENVIRONMENT_LIMITS: EnvironmentLimits = Object.freeze({
   /** File size. A 4K Radiance file is about 25 MB; anything far beyond is not an environment map. */
@@ -43,6 +45,10 @@ export interface EnvironmentLimits {
 export interface EnvironmentInspection {
   readonly width: number;
   readonly height: number;
+  /** Which decoder reads it. */
+  readonly format: 'hdr' | 'exr';
+  /** For an EXR: what the header said (parts, compression, layout). */
+  readonly exr?: ExrHeader;
 }
 
 export type EnvironmentCheck = { readonly ok: true; readonly inspection: EnvironmentInspection } | { readonly ok: false; readonly message: string };
@@ -57,12 +63,15 @@ export function inspectEnvironment(bytes: Uint8Array, limits: EnvironmentLimits 
   if (bytes.byteLength > limits.maxBytes) {
     return { ok: false, message: `The file is ${(bytes.byteLength / MB).toFixed(1)} MB; environment maps are limited to ${String(limits.maxBytes / MB)} MB.` };
   }
-  if (bytes.byteLength >= 4 && bytes[0] === 0x76 && bytes[1] === 0x2f && bytes[2] === 0x31 && bytes[3] === 0x01) {
-    return { ok: false, message: 'This is an OpenEXR file. MotionForge reads Radiance .hdr environment maps; export or convert it to .hdr.' };
+  if (isExr(bytes)) {
+    const header = inspectExrHeader(bytes);
+    if (typeof header === 'string') return { ok: false, message: header };
+    const size = checkPanorama(header.width, header.height, limits);
+    return size ?? { ok: true, inspection: { width: header.width, height: header.height, format: 'exr', exr: header } };
   }
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, Math.min(bytes.byteLength, 4096)));
   if (!head.startsWith('#?RADIANCE') && !head.startsWith('#?RGBE')) {
-    return { ok: false, message: 'This is not a Radiance .hdr environment map (it has no “#?RADIANCE” header).' };
+    return { ok: false, message: 'This is not an environment map: it is neither a Radiance .hdr file (no “#?RADIANCE” header) nor an OpenEXR file.' };
   }
   const end = head.search(/\n\s*\n/);
   if (end < 0) return { ok: false, message: 'The .hdr header never ends; the file is truncated or damaged.' };
@@ -79,13 +88,18 @@ export function inspectEnvironment(bytes: Uint8Array, limits: EnvironmentLimits 
   const height = Number(size[1]);
   const width = Number(size[2]);
   if (width <= 0 || height <= 0) return { ok: false, message: 'The .hdr image has no pixels.' };
+  return checkPanorama(width, height, limits) ?? { ok: true, inspection: { width, height, format: 'hdr' } };
+}
+
+/** The shape and size rules both formats share. `null` when the image passes. */
+function checkPanorama(width: number, height: number, limits: EnvironmentLimits): { ok: false; message: string } | null {
   if (width !== height * 2) {
     return { ok: false, message: `An environment map is an equirectangular panorama twice as wide as it is tall; this image is ${String(width)} × ${String(height)}.` };
   }
   if (width > limits.maxFileWidth) {
     return { ok: false, message: `The map is ${String(width)} × ${String(height)}; the largest accepted is ${String(limits.maxFileWidth)} × ${String(limits.maxFileWidth / 2)}. Download a smaller version.` };
   }
-  return { ok: true, inspection: { width, height } };
+  return null;
 }
 
 /** Decode an accepted file to linear-light RGBA floats, halved until it fits. */
@@ -93,6 +107,24 @@ export function parseEnvironment(bytes: Uint8Array, assetId: string, limits: Env
   const check = inspectEnvironment(bytes, limits);
   if (!check.ok) return check;
   let decoded: { width: number; height: number; data: Float32Array };
+  const notes: string[] = [];
+  if (check.inspection.format === 'exr') {
+    try {
+      decoded = decodeExr(bytes);
+    } catch (cause) {
+      const reason = String((cause as Error).message ?? cause).replace(/^THREE\.EXRLoader:\s*/, '');
+      return { ok: false, message: `The EXR pixel data could not be read (${reason}). The file is damaged.` };
+    }
+    if (decoded.width !== check.inspection.width || decoded.height !== check.inspection.height) {
+      return { ok: false, message: `The EXR pixel data could not be read (its pixels are ${String(decoded.width)} × ${String(decoded.height)}, its header says ${String(check.inspection.width)} × ${String(check.inspection.height)}). The file is damaged.` };
+    }
+    const parts = check.inspection.exr?.parts ?? 1;
+    if (parts > 1) {
+      const name = check.inspection.exr?.partName;
+      notes.push(`The file has ${String(parts)} images; the first${name ? ` (“${name}”)` : ''} is used.`);
+    }
+    return finish(decoded, assetId, limits, notes);
+  }
   try {
     const loader = new HDRLoader().setDataType(FloatType);
     const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -110,7 +142,22 @@ export function parseEnvironment(bytes: Uint8Array, assetId: string, limits: Env
     const got = Math.floor(decoded.data.length / 4);
     return { ok: false, message: `The .hdr pixel data could not be read (${String(got)} of ${String(check.inspection.width * check.inspection.height)} pixels present). The file is damaged.` };
   }
-  const notes: string[] = [];
+  return finish(decoded, assetId, limits, notes);
+}
+
+/** Halve to the kept width and wrap as IR. */
+function finish(image: { width: number; height: number; data: Float32Array }, assetId: string, limits: EnvironmentLimits, notes: string[]): EnvironmentParseResult {
+  let decoded = image;
+  /**
+   * Non-finite pixels (an EXR can store NaN and infinity; a half-float overflow is +∞) would turn
+   * the prefiltered lighting into NaN everywhere they are sampled — one bad texel blacks out a
+   * whole roughness level. They are replaced by 0 and reported.
+   */
+  let bad = 0;
+  for (let i = 0; i < decoded.data.length; i += 1) {
+    if (!Number.isFinite(decoded.data[i]!)) { decoded.data[i] = 0; bad += 1; }
+  }
+  if (bad > 0) notes.push(`${String(bad)} pixel value${bad === 1 ? ' was' : 's were'} not a finite number and ${bad === 1 ? 'was' : 'were'} set to 0.`);
   const original = `${String(decoded.width)} × ${String(decoded.height)}`;
   while (decoded.width > limits.maxKeptWidth) decoded = halve(decoded);
   if (original !== `${String(decoded.width)} × ${String(decoded.height)}`) {

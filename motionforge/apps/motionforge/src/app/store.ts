@@ -16,7 +16,7 @@ import type { ProjectSummary, SaveResult, SessionSnapshot, StoredAsset } from '@
 import type { BootContext } from './bootstrap.js';
 import { buildTestSignal, writeWav } from './test-signal.js';
 import { modelMimeType, parseModelAsset } from '../platform/models.js';
-import { parseEnvironmentAsset, ENVIRONMENT_MIME_TYPE } from '../platform/environments.js';
+import { parseEnvironmentAsset, environmentMimeType } from '../platform/environments.js';
 
 export interface Notice {
   readonly id: number;
@@ -75,7 +75,7 @@ export interface AppStore {
    * Resolves to the stored asset, or `null` after notifying why it was refused.
    */
   importModel(file: File): Promise<StoredAsset | null>;
-  /** Import a Radiance .hdr environment map (R6.7). */
+  /** Import a Radiance .hdr or OpenEXR .exr environment map (R6.7, F2). */
   importEnvironment(file: File): Promise<StoredAsset | null>;
   /**
    * Import an audio file and place it on the timeline in one action.
@@ -474,7 +474,7 @@ export function useAppStore(boot: BootContext): AppStore {
         {
           id,
           name: file.name,
-          mimeType: ENVIRONMENT_MIME_TYPE,
+          mimeType: environmentMimeType(bytes),
           bytes: bytes.byteLength,
           width: environment.width,
           height: environment.height,
@@ -488,7 +488,7 @@ export function useAppStore(boot: BootContext): AppStore {
       notify(
         parsed.notes.length > 0 ? 'info' : 'success',
         written.value.duplicate ? `“${file.name}” was already imported.` : `Imported “${file.name}”.`,
-        [`HDR environment, ${String(environment.width)}×${String(environment.height)}. Select a 3D layer and press Use to light it.`, ...parsed.notes].join(' '),
+        [`${environmentMimeType(bytes) === 'image/x-exr' ? 'OpenEXR' : 'HDR'} environment, ${String(environment.width)}×${String(environment.height)}. Select a 3D layer and press Use to light it.`, ...parsed.notes].join(' '),
       );
       await refreshAssets();
       return written.value.asset;
@@ -511,18 +511,12 @@ export function useAppStore(boot: BootContext): AppStore {
       return;
     }
     /**
-     * The first composition on purpose, not the active one (R3.5 review). Audio clips and bindings
-     * are project-level and placed in frames of the project's first composition; re-timing them to
-     * whichever composition is open would move every binding when the user switches tabs.
-     * Per-composition audio is outside R3 (see R3_RESULTS, limitations).
+     * Each clip is analysed on the timeline of **its own** composition (schema v10, R7.7): its
+     * `startFrame` is in that composition's frames, so the grid is too. Before v10 every clip was
+     * read in the first composition's frames, and the migration assigns old clips to exactly that
+     * composition, so their grids are unchanged.
      */
-    const composition = document.compositions[0];
-    if (!composition) {
-      setAudioGrids(new Map());
-      return;
-    }
-    const fps = composition.settings.fpsNumerator / composition.settings.fpsDenominator;
-    const frameCount = composition.settings.durationFrames;
+    const byComposition = new Map(document.compositions.map((c) => [c.id as string, c]));
 
     const grids = new Map<string, FeatureGrid>();
     const missing: string[] = [];
@@ -541,6 +535,10 @@ export function useAppStore(boot: BootContext): AppStore {
      */
     const seen = new Set<string>();
     for (const clip of document.audio.clips) {
+      const composition = byComposition.get(clip.compositionId) ?? document.compositions[0];
+      if (!composition) continue;
+      const fps = composition.settings.fpsNumerator / composition.settings.fpsDenominator;
+      const frameCount = composition.settings.durationFrames;
       const clipKey = gridKeyFor(clip.assetId, clip.analysis);
       if (seen.has(clipKey)) continue;
       seen.add(clipKey);

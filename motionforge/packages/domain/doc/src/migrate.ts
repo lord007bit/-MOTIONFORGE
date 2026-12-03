@@ -11,6 +11,8 @@ import type { DomainError } from '@mf/core';
 import { CURRENT_SCHEMA_VERSION, type ColorSpaceName } from './schema.js';
 import { legacySolid } from './solid.js';
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
 export interface Migration {
   readonly from: number;
   readonly to: number;
@@ -207,6 +209,52 @@ export const MIGRATIONS: readonly Migration[] = Object.freeze([
        * migrated document is identical apart from `schemaVersion`.
        */
       return { ...input, schemaVersion: 8 };
+    },
+  },
+  {
+    from: 8,
+    to: 9,
+    describe: 'Version only: v9 adds scene tone mapping (a curve and an exposure), absent from v8 projects (schema v9, R6 follow-up F3).',
+    migrate(input) {
+      /**
+       * A v8 scene has no `toneMapping`, and its absence means exactly what v8 drew: no curve.
+       * Nothing is written; `schema-fixtures.test.ts` asserts the migrated document is identical
+       * apart from `schemaVersion`.
+       */
+      return { ...input, schemaVersion: 9 };
+    },
+  },
+  {
+    from: 9,
+    to: 10,
+    describe: 'v10 gives every audio clip a composition: existing clips are assigned to the first composition, whose frames they were already placed in; export presets are new and absent (schema v10, R7.7/R7.5).',
+    migrate(input) {
+      /**
+       * Before v10 clips were project-level, but every consumer — playback, analysis grids and the
+       * export mixdown — read their `startFrame` in the frames of `compositions[0]` (R3.5). Assigning
+       * them to that composition therefore changes nothing that plays or exports from it: J6
+       * checks a pre-v10 project exports the same audio as before. Nothing else is written.
+       */
+      const audio = input['audio'];
+      if (!isRecord(audio) || !Array.isArray(audio['clips'])) return { ...input, schemaVersion: 10 };
+      const compositions = input['compositions'];
+      const first = Array.isArray(compositions) && isRecord(compositions[0]) ? compositions[0]['id'] : undefined;
+      if (typeof first !== 'string') return { ...input, schemaVersion: 10 };
+      const clips = audio['clips'].map((clip: unknown) => (isRecord(clip) && clip['compositionId'] === undefined ? { ...clip, compositionId: first } : clip));
+      return { ...input, audio: { ...audio, clips }, schemaVersion: 10 };
+    },
+  },
+  {
+    from: 10,
+    to: 11,
+    describe: 'Version only: v11 lets a model object play one of its model\'s animation clips, absent from v10 projects (schema v11, R8.8).',
+    migrate(input) {
+      /**
+       * A v10 model object has no `animation`, and its absence means exactly what v10 drew: the
+       * model at rest. Nothing is written; `schema-fixtures.test.ts` asserts the migrated document is
+       * identical apart from `schemaVersion`.
+       */
+      return { ...input, schemaVersion: 11 };
     },
   },
 ] satisfies readonly Migration[]);

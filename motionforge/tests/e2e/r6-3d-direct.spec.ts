@@ -12,6 +12,7 @@
  * the test clicks where the app draws a handle or a glyph, not at a hard-coded pixel.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { observeFor } from '../support/conditions.js';
 
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'];
 test.use({ launchOptions: { args: GPU_ARGS }, viewport: { width: 1440, height: 900 } });
@@ -207,24 +208,26 @@ test('a light is moved by dragging its gizmo, with snapping', async ({ page }) =
 
 test('R6.6: an idle viewport renders nothing; a change that affects the picture renders once it settles', async ({ page }) => {
   await openScene(page);
-  await page.waitForTimeout(500);
+  await settle(page);
   const idle = await renders(page);
   expect(idle).toBeGreaterThan(0);
 
   // Idle: nothing.
-  await page.waitForTimeout(3000);
+  await observeFor(page, 3000, 'an idle period: no render may happen in three seconds');
   expect(await renders(page)).toBe(idle);
 
   // Selection is overlay only.
   await hierarchy(page).getByRole('button', { name: /Box/ }).first().click();
-  await page.waitForTimeout(800);
+  await expect(hierarchy(page).getByRole('button', { name: /Box/ }).first()).toHaveAttribute('aria-pressed', 'true');
+  await observeFor(page, 800, 'an absence: selecting does not render the scene');
   expect(await renders(page)).toBe(idle);
 
   // A playhead move over an unanimated scene does not change the picture.
   const field = page.getByRole('spinbutton', { name: 'Current frame' });
   await field.fill('40');
   await field.blur();
-  await page.waitForTimeout(1500);
+  await expect(field).toHaveValue('40');
+  await observeFor(page, 1500, 'an absence: a playhead move over an unanimated scene does not render');
   expect(await renders(page)).toBe(idle);
 
   // An edit to the scene does, and an orbit does; each settles to a stable count.
@@ -236,11 +239,10 @@ test('R6.6: an idle viewport renders nothing; a change that affects the picture 
   await drag(page, [20, box.height - 20], [80, 0]);
   await expect.poll(() => renders(page)).toBeGreaterThan(afterEdit);
   await settle(page);
-  await page.waitForTimeout(1500);
   const settled = await renders(page);
   // Coalesced: an 8-step orbit drag costs far fewer renders than pointer events.
   expect(settled - afterEdit).toBeLessThanOrEqual(8);
-  await page.waitForTimeout(3000);
+  await observeFor(page, 3000, 'an idle period after the orbit: no further renders');
   expect(await renders(page)).toBe(settled);
 });
 

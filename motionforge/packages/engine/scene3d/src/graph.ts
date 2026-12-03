@@ -43,6 +43,8 @@ import {
   Scene,
   SpotLight,
   Vector3,
+  BufferAttribute,
+  BufferGeometry as ThreeBufferGeometry,
   type BufferGeometry,
   type Material,
 } from 'three';
@@ -50,6 +52,7 @@ import type { Scene3DCameraIr, Scene3DEnvironmentIr, Scene3DMaterialIr, Scene3DM
 import { ResourceCache, geometryKey, materialKey } from './cache.js';
 import { buildGeometry, buildModelGeometry, type GeometrySpec, type PrimitiveName } from './geometry.js';
 import { TextureCache, buildMaterial } from './materials.js';
+import { poseModel, type ModelPose } from './animation.js';
 
 const DEG_TO_RAD = Math.PI / 180;
 /** Environment maps kept uploaded per cache (R6.7). */
@@ -240,13 +243,21 @@ interface ObjectRecord {
    * primitive. `modelKey` is the asset id plus whether the model was available, so a model that
    * finishes loading replaces the empty group's contents.
    */
-  model?: { key: string; parts: ModelPart[] };
+  model?: { key: string; parts: ModelPart[]; poseKey: string };
 }
 
 interface ModelPart {
   readonly mesh: Mesh;
   readonly ir: Scene3DModelMeshIr;
   readonly geometryKey: string;
+  /** The model's stored geometry, shared through the cache by every object showing the model. */
+  readonly shared: BufferGeometry;
+  /**
+   * This object's deformed copy while a clip deforms the mesh (R8.8): skinned or morphed vertices
+   * differ per object and per frame, so they cannot live in the shared cache. Updated in place
+   * from frame to frame; disposed when the clip stops deforming the mesh or the object goes.
+   */
+  own: BufferGeometry | null;
   materialKey: string;
 }
 
@@ -256,10 +267,15 @@ function releaseRecord(record: ObjectRecord, cache: SceneCache): void {
   if (record.materialKey !== '') cache.material.release(record.materialKey);
   for (const part of record.model?.parts ?? []) {
     part.mesh.removeFromParent();
+    part.own?.dispose();
+    part.own = null;
     cache.geometry.release(part.geometryKey);
     cache.material.release(part.materialKey);
   }
-  if (record.model) record.model.parts = [];
+  if (record.model) {
+    record.model.parts = [];
+    record.model.poseKey = '';
+  }
 }
 
 /** Upload a material's maps, then retain it (BUG-44: the factory finds maps by asset id). */
@@ -285,7 +301,7 @@ function modelPartMaterial(part: Scene3DModelMeshIr, objectIr: Scene3DObjectIr):
 function updateModel(record: ObjectRecord, objectIr: Scene3DObjectIr, cache: SceneCache): void {
   const model = objectIr.model ?? null;
   const key = model ? `${model.assetId}|ok` : 'none';
-  const state = record.model ?? { key: '', parts: [] };
+  const state = record.model ?? { key: '', parts: [], poseKey: '' };
   record.model = state;
   if (state.key !== key) {
     releaseRecord(record, cache);
@@ -301,7 +317,7 @@ function updateModel(record: ObjectRecord, objectIr: Scene3DObjectIr, cache: Sce
       mesh.matrix.fromArray(meshIr.matrix);
       mesh.name = `${objectIr.id}#${String(index)}`;
       record.object.add(mesh);
-      state.parts.push({ mesh, ir: meshIr, geometryKey: gKey, materialKey: mKey });
+      state.parts.push({ mesh, ir: meshIr, geometryKey: gKey, shared: geometry, own: null, materialKey: mKey });
     }
   } else {
     for (const part of state.parts) {
@@ -316,6 +332,60 @@ function updateModel(record: ObjectRecord, objectIr: Scene3DObjectIr, cache: Sce
   for (const part of state.parts) {
     part.mesh.castShadow = objectIr.castShadow;
     part.mesh.receiveShadow = objectIr.receiveShadow;
+  }
+  // The clip's pose (R8.8), recomputed only when the clip or the time changes.
+  const animation = objectIr.animation;
+  const pose = model && animation ? poseModel(model, animation) : null;
+  const poseKey = pose && animation ? `${String(animation.clip)}@${String(animation.time)}` : '';
+  if (poseKey !== state.poseKey) {
+    applyPose(state.parts, pose);
+    state.poseKey = poseKey;
+  }
+}
+
+/**
+ * Put each part in its pose, or back in the model's stored form when `pose` is `null`: matrices
+ * for every part, deformed vertices for the skinned and morphed ones.
+ */
+function applyPose(parts: readonly ModelPart[], pose: ModelPose | null): void {
+  for (const [index, part] of parts.entries()) {
+    const posed = pose?.meshes[index] ?? null;
+    part.mesh.matrix.fromArray(posed ? posed.matrix : part.ir.matrix);
+    part.mesh.matrixWorldNeedsUpdate = true;
+    if (!posed?.positions) {
+      if (part.own) {
+        part.mesh.geometry = part.shared;
+        part.own.dispose();
+        part.own = null;
+      }
+      continue;
+    }
+    if (!part.own) {
+      const own = new ThreeBufferGeometry();
+      own.setAttribute('position', new BufferAttribute(new Float32Array(posed.positions.length), 3));
+      if (part.ir.uvs) own.setAttribute('uv', new BufferAttribute(part.ir.uvs, 2));
+      if (part.ir.indices) own.setIndex(new BufferAttribute(part.ir.indices, 1));
+      own.userData['mfPrimitive'] = 'model';
+      part.own = own;
+      part.mesh.geometry = own;
+    }
+    const own = part.own;
+    const position = own.getAttribute('position') as BufferAttribute;
+    (position.array as Float32Array).set(posed.positions);
+    position.needsUpdate = true;
+    if (posed.normals) {
+      const normal = own.getAttribute('normal') as BufferAttribute | undefined;
+      if (normal) {
+        (normal.array as Float32Array).set(posed.normals);
+        normal.needsUpdate = true;
+      } else {
+        own.setAttribute('normal', new BufferAttribute(Float32Array.from(posed.normals), 3));
+      }
+    } else {
+      // The file stores no normals: computed from the deformed surface, as the stored geometry's are.
+      own.computeVertexNormals();
+    }
+    own.computeBoundingSphere();
   }
 }
 
@@ -376,7 +446,7 @@ export function buildOrUpdate(ir: Scene3DNode, cache: SceneCache, previous: Rend
         object,
         geometryKey: '',
         materialKey: '',
-        ...(isModel ? { model: { key: '', parts: [] } } : {}),
+        ...(isModel ? { model: { key: '', parts: [], poseKey: '' } } : {}),
       };
       object.userData['mfRecord'] = record;
       records.set(objectIr.id, record);

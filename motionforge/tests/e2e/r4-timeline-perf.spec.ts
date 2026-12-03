@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { readZip, writeZip } from '../../packages/engine/project-store/src/zip.js';
 import { expect, test } from '@playwright/test';
+import { observeFor } from '../support/conditions.js';
 
 test.use({
   launchOptions: { args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'] },
@@ -129,7 +130,7 @@ for (const N of [1, 50, 200]) {
     const box = (await timeline.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let i = 0; i < 20; i += 1) await page.mouse.wheel(0, 120);
-    await page.waitForTimeout(500);
+    await observeFor(page, 500, 'collect the long tasks the scroll caused; the window is the measurement');
     const long = await page.evaluate(() => (window as unknown as { __long: number[] }).__long);
 
     const result = { layers: N, tracks: N * tracks.length, openMs, domNodes, stepMs: Math.round(stepMs), stepP90Ms: Math.round(inPage.p90), longTasks: long.length, longestTaskMs: Math.round(Math.max(0, ...long)) };

@@ -161,6 +161,18 @@ export function duplicateComposition(doc: ProjectDocument, compositionId: string
     if (!pasted || 'refused' in pasted) return null;
     next = pasted.doc;
   }
+  /** R7.7: the copy has the original's audio too — a duplicate that went silent would not be a copy. */
+  const sourceClips = (doc.audio?.clips ?? []).filter((c) => c.compositionId === compositionId);
+  if (sourceClips.length > 0) {
+    const taken = new Set((next.audio?.clips ?? []).map((c) => c.id));
+    const copies = sourceClips.map((clip) => {
+      let id = `${clip.id}-copy`;
+      for (let n = 2; taken.has(id); n += 1) id = `${clip.id}-copy-${String(n)}`;
+      taken.add(id);
+      return { ...clip, id, compositionId: copy.id as string };
+    });
+    next = { ...next, audio: { clips: [...(next.audio?.clips ?? []), ...copies], bindings: next.audio?.bindings ?? [] } };
+  }
   return { label: `Duplicate composition ${quoted(comp.name)}`, doc: next, compositionId: copy.id as string };
 }
 
@@ -184,10 +196,19 @@ export function deleteComposition(doc: ProjectDocument, compositionId: string): 
   const gone = new Set(comp.layers.map((l) => l.id as string));
   const at = doc.compositions.indexOf(comp);
   const compositions = doc.compositions.filter((c) => c !== comp);
+  /**
+   * R7.7: the composition's audio clips go with it (one undo entry brings them back). A binding is
+   * dropped when its layer went, or when no remaining clip carries its asset — the rule
+   * `removeAudioClip` follows, so the document stays valid.
+   */
+  const clips = (doc.audio?.clips ?? []).filter((c) => c.compositionId !== compositionId);
+  const heard = new Set(clips.map((c) => c.assetId));
+  const bindings = (doc.audio?.bindings ?? []).filter((b) => !gone.has(b.layerId) && heard.has(b.feature.audioAssetId));
+  const { audio: _audio, ...withoutAudio } = doc;
   const next: ProjectDocument = {
-    ...doc,
+    ...withoutAudio,
     compositions,
-    ...(doc.audio ? { audio: { ...doc.audio, bindings: doc.audio.bindings.filter((b) => !gone.has(b.layerId)) } } : {}),
+    ...(clips.length > 0 || bindings.length > 0 ? { audio: { clips, bindings } } : {}),
   };
   // Leave the editor on the neighbour the deleted tab sat next to.
   const neighbour = compositions[Math.min(at, compositions.length - 1)]!;

@@ -9,6 +9,7 @@
  * Each gesture is one undo entry.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { observeFor } from '../support/conditions.js';
 
 test.use({
   launchOptions: { args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'] },
@@ -100,7 +101,7 @@ test('playback stays inside the work area: plays from its start, stops on its en
   const seen = new Set<number>();
   for (let i = 0; i < 25; i += 1) {
     seen.add(await playheadAt(page));
-    await page.waitForTimeout(40);
+    await observeFor(page, 40, 'sample the playing playhead about once a frame for a second');
   }
   await expect(page.getByRole('button', { name: 'Pause', exact: true }), 'still playing after a second: it looped').toBeVisible();
   await page.getByRole('button', { name: 'Pause', exact: true }).click();

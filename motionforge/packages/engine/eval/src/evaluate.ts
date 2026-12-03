@@ -18,7 +18,7 @@ import { placeDepthLayers } from './depth-placement.js';
 import { isLayerActiveAt, type ColorSpaceName, type Composition, type DocumentTypedTrack, type EmitterSettings, type Layer, type ProjectDocument, type SimulationSettings } from '@mf/doc';
 import { buildSnapshot, simulateParticles } from '@mf/sim';
 import { animateCluster } from './kinetic.js';
-import { cachedGlyphOutline, layoutText, loadedFont } from '@mf/text';
+import { cachedGlyphOutline, defaultFontId, fontDescriptor, layoutText, loadedFont } from '@mf/text';
 import { animateLayer, sampleTypedKeys, typedTrackKey, effectTrackKey, indexTracks, narrowDocumentTracks, resolveTransform, sampleTrack, type Track } from '@mf/anim';
 import {
   COMPOSITION_LIMITS,
@@ -193,6 +193,14 @@ export interface EvaluateOptions {
   readonly bindingValues?: ReadonlyMap<string, number>;
 }
 
+/** One entry of `EvaluateOk.skipped`. */
+export interface SkippedLayer {
+  readonly layerId: string;
+  readonly reason: string;
+  /** The layer is drawn; the reason is a note about how (BUG-58). Absent: the layer drew nothing. */
+  readonly drawn?: true;
+}
+
 export interface EvaluateOk {
   readonly ok: true;
   readonly frame: EvaluatedFrame;
@@ -204,8 +212,12 @@ export interface EvaluateOk {
    * unsupported layer still evaluates, and the caller can show "this layer renders
    * nothing because …". Silently dropping it would be the dishonesty the brief
    * forbids; failing the whole frame would be worse for the author.
+   *
+   * `drawn: true` marks a **note** about a layer that is drawn — an environment map not loaded
+   * yet, a model's missing clip, a missing font drawn in Noto Sans — so no surface calls it an
+   * omission (BUG-58: the viewport caption said "1 layer is not drawn" for all of these).
    */
-  readonly skipped: readonly { readonly layerId: string; readonly reason: string }[];
+  readonly skipped: readonly SkippedLayer[];
 }
 
 export interface EvaluateFailure {
@@ -559,13 +571,24 @@ function buildTextNode(
     /** Font id → why it is not available, so a missing font is named rather than blank. */
     readonly textUnavailable?: ReadonlyMap<string, string>;
   },
-): { node: TextNode | null; reason: string } {
-  const content = layer.text;
-  if (!content) return { node: null, reason: 'This text layer has no content.' };
-  if (content.text.trim().length === 0) return { node: null, reason: 'This text layer is empty; type something to see it.' };
+): { node: TextNode | null; reason: string; note?: string } {
+  const stored = layer.text;
+  if (!stored) return { node: null, reason: 'This text layer has no content.' };
+  if (stored.text.trim().length === 0) return { node: null, reason: 'This text layer is empty; type something to see it.' };
 
-  const fontProblem = ctx.textUnavailable?.get(content.fontId);
-  if (fontProblem !== undefined) return { node: null, reason: fontProblem };
+  /**
+   * A missing font (R8.3, S-4/M-8) is drawn in the bundled Noto Sans rather than left blank, and
+   * the note still names it and says why. Missing means: the app reported it unavailable, or
+   * nothing knows the id at all (a project from a machine with other fonts). A face that is
+   * registered but still loading is not missing. The substitute is deterministic — always the
+   * same bundled face — so the preview and every export draw the same glyphs. When the fallback
+   * itself is not loaded either, the layer is omitted with the reason, as before.
+   */
+  const fontProblem = ctx.textUnavailable?.get(stored.fontId)
+    ?? (fontDescriptor(stored.fontId) === undefined && loadedFont(stored.fontId) === undefined ? `The font “${stored.fontId}” is not available.` : undefined);
+  if (fontProblem !== undefined && (stored.fontId === defaultFontId || loadedFont(defaultFontId) === undefined)) return { node: null, reason: fontProblem };
+  const note = fontProblem === undefined ? undefined : `${fontProblem} It is drawn in Noto Sans until the font is available.`;
+  const content = note === undefined ? stored : { ...stored, fontId: defaultFontId };
 
   /**
    * Layout in **pixels**, not ems.
@@ -592,6 +615,7 @@ function buildTextNode(
   if (layout.clusters.length === 0) {
     return { node: null, reason: 'The text shaped to no glyphs; check the font covers these characters.' };
   }
+  const noted = note === undefined ? {} : { note };
 
   const color = decodeColor(content.color, 'srgb-linear');
   const kinetic = content.kinetic;
@@ -671,6 +695,7 @@ function buildTextNode(
       bounds: textBounds(clusters),
     },
     reason: '',
+    ...noted,
   };
 }
 
@@ -781,7 +806,7 @@ interface EvalContext {
   readonly inputSpace: string;
   /** Composition ids currently being evaluated, outermost first. Cycle guard. */
   readonly stack: readonly string[];
-  readonly skipped: { layerId: string; reason: string }[];
+  readonly skipped: { layerId: string; reason: string; drawn?: true }[];
   readonly nodeCount: { value: number };
   readonly imagePixels: ImagePixelSource | null;
   readonly scene3dRenders: ReadonlyMap<string, Scene3DRender> | null;
@@ -1028,6 +1053,9 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
         renders: ctx.scene3dRenders ?? undefined,
         models: ctx.models ?? undefined,
         environments: ctx.environments ?? undefined,
+        fpsNumerator: ctx.fpsNumerator,
+        fpsDenominator: ctx.fpsDenominator,
+        startFrame: layer.startFrame ?? 0,
       });
       if (built.node === null) {
         ctx.skipped.push({ layerId: layer.id as string, reason: built.reason });
@@ -1051,7 +1079,8 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
        * every consumer that reports omissions is told it drew nothing and why.
        */
       if (built.missing && built.missing.length > 0) {
-        ctx.skipped.push({ layerId: layer.id as string, reason: built.missing.join('; ') });
+        // Notes about a layer that is drawn (BUG-58): a missing model leaves the rest of the scene.
+        ctx.skipped.push({ layerId: layer.id as string, reason: built.missing.join('; '), drawn: true });
       }
       if (built.node.rendered === null) {
         ctx.skipped.push({
@@ -1070,6 +1099,7 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
         ctx.skipped.push({ layerId: layer.id as string, reason: built.reason });
         return { ok: true, node: null };
       }
+      if (built.note) ctx.skipped.push({ layerId: layer.id as string, reason: built.note, drawn: true });
       return { ok: true, node: built.node };
     }
 

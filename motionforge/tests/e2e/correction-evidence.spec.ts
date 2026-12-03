@@ -10,6 +10,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { evidencePath } from '../support/evidence-path.js';
+import { settled } from '../support/conditions.js';
 
 const GPU_ARGS = [
   '--enable-unsafe-webgpu',
@@ -71,7 +72,8 @@ test('capture: light theme, real content', async ({ page }) => {
   await addLayer(page, 'Rectangle');
   await addLayer(page, 'Text');
   await page.getByRole('button', { name: 'Switch to light theme' }).click();
-  await page.waitForTimeout(200);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await settled(page);
   await page.screenshot({ path: evidencePath(`${OUT}/07-light-theme-workspace.png`) });
 });
 

@@ -27,10 +27,11 @@
  *
  * ## What is deliberately not here
  *
- * No MP4. The environment this was built in has **no H.264 or AAC encoder** (measured: `avc1.*` and
- * `mp4a.40.2` both report unsupported), so an MP4 path could not be verified even if it were
- * written. Writing an unverifiable muxer would violate the brief's rule about not labelling an
- * unsupported combination as available. See `capabilities.ts` and the OQ-5 ADR.
+ * No MP4 — that is `mp4.ts` (R7.3), a separate writer behind the same `VideoMuxer` interface.
+ * Stage 1 had no MP4 because the probe it ran asked for `avc1.42001f`, a level too low for 1080p,
+ * and read the refusal as "no H.264 encoder"; R7.1 re-measured per size (see `capabilities.ts`
+ * and ADR-0025). WebM stays the default container, because VP9 + Opus is the combination every
+ * Chromium build measured so far can encode.
  */
 import { Buffer } from './buffer.js';
 import { Element, ID, TRACK_TYPE, element, encodeSize, encodeId, uint, float, string, binary } from './ebml.js';

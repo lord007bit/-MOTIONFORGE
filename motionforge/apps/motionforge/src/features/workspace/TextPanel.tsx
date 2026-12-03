@@ -300,7 +300,8 @@ export function TextPanel({ layer, fontLibrary, onCommand, onCreateTextLayer, on
 
         {fontProblem !== undefined && (
           <p className={styles['warnLine']} role="status" data-testid="text-font-problem">
-            {fontProblem}
+            {/* The evaluator draws a missing font in the bundled Noto Sans (R8.3); the panel says so in the same words. */}
+            {fontProblem} It is drawn in Noto Sans until the font is available.
           </p>
         )}
 

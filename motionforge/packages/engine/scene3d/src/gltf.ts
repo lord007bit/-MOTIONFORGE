@@ -25,14 +25,29 @@
  *
  * Static meshes (triangle lists; strips and fans are converted by the loader), the node hierarchy
  * baked into each mesh's matrix, metallic-roughness PBR factors, emissive, double-sidedness, and
- * the base-colour, normal and roughness maps embedded in the file. Postponed, and reported rather
- * than silently dropped where the file declares them: animations, skins, morph targets, cameras,
- * lights, points and lines, the metalness and occlusion maps, texture transforms, alpha masking
- * and compression extensions (Draco, meshopt, KTX2).
+ * the base-colour, normal and roughness maps embedded in the file; since R8.8 the animation clips
+ * with the node hierarchy, skins and morph targets they drive (`Scene3DModelIr.rig`, played by
+ * `animation.ts`). Postponed, and reported rather than silently dropped where the file declares
+ * them: cameras, lights, points and lines, the metalness and occlusion maps, alpha masking and
+ * KTX2/Basis texture compression.
+ *
+ * ## Compressed geometry (R6 follow-up F4)
+ *
+ * Draco (`KHR_draco_mesh_compression`) and meshopt (`EXT_meshopt_compression`, with
+ * `KHR_mesh_quantization`) are decoded, so files from Blender's Draco option, gltfpack and
+ * glTF-Transform import as they are. The meshopt decoder ships inside three (MIT, pure JS + embedded
+ * WebAssembly); the Draco decoder is three's bundled copy of Google's (Apache-2.0), run on the
+ * calling thread by `draco.ts` and supplied by the caller (`ModelParseOptions.draco`).
+ *
+ * `KHR_texture_transform` is baked into the mesh's UVs (BUG-51): quantizing tools rely on it to
+ * scale integer UVs back to the image, and ignoring it — as R6.5 did, silently — draws the texture
+ * at the wrong scale.
  */
-import { DoubleSide, Matrix4, Vector3, type BufferAttribute, type InterleavedBufferAttribute, type Mesh } from 'three';
+import { DoubleSide, InterpolateDiscrete, Matrix4, Vector3, type AnimationClip, type BufferAttribute, type InterleavedBufferAttribute, type Mesh, type Object3D, type Skeleton, type SkinnedMesh } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { Scene3DMaterialIr, Scene3DModelIr, Scene3DModelMeshIr, Scene3DTextureIr } from '@mf/ir';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { inThreadDracoLoader, type DracoModuleLoader } from './draco.js';
+import type { Scene3DChannelIr, Scene3DClipIr, Scene3DMaterialIr, Scene3DModelIr, Scene3DModelMeshIr, Scene3DModelRigIr, Scene3DRigMeshIr, Scene3DRigNodeIr, Scene3DSkinIr, Scene3DTextureIr } from '@mf/ir';
 
 /** The import caps (plan §R6.5). Chosen so a capped model stays well inside a laptop GPU's memory. */
 export const MODEL_LIMITS: ModelLimits = Object.freeze({
@@ -46,6 +61,13 @@ export const MODEL_LIMITS: ModelLimits = Object.freeze({
   maxTextures: 16,
   /** Longest texture side; larger images are downscaled on import, which the result reports. */
   maxTextureSide: 4096,
+  /**
+   * Joints in one skin (R8.8). Skinning runs on the CPU every frame a clip plays; 128 covers a
+   * full humanoid with fingers (65 joints in a Mixamo rig) with room to spare.
+   */
+  maxJointsPerSkin: 128,
+  /** Morph targets on one mesh (R8.8): facial rigs use a few dozen; most props use none. */
+  maxMorphTargets: 16,
 });
 
 export interface ModelLimits {
@@ -54,10 +76,14 @@ export interface ModelLimits {
   readonly maxMeshes: number;
   readonly maxTextures: number;
   readonly maxTextureSide: number;
+  readonly maxJointsPerSkin: number;
+  readonly maxMorphTargets: number;
 }
 
 /** Extensions the loader handles with no extra setup and whose effect we either keep or can ignore. */
 const TOLERATED_EXTENSIONS = new Set([
+  'KHR_draco_mesh_compression',
+  'EXT_meshopt_compression',
   'KHR_materials_emissive_strength',
   'KHR_materials_unlit',
   'KHR_mesh_quantization',
@@ -114,6 +140,9 @@ function readJson(bytes: Uint8Array): { container: 'glb' | 'gltf'; json: Record<
   }
 }
 
+const isMeshoptFallback = (buffer: Record<string, unknown>): boolean =>
+  ((buffer['extensions'] as Record<string, Record<string, unknown> | undefined> | undefined)?.['EXT_meshopt_compression']?.['fallback']) === true;
+
 const list = (value: unknown): Record<string, unknown>[] =>
   Array.isArray(value) ? value.filter((v): v is Record<string, unknown> => typeof v === 'object' && v !== null) : [];
 
@@ -142,7 +171,7 @@ export function inspectModel(bytes: Uint8Array, limits: ModelLimits = MODEL_LIMI
   const unsupported = required.filter((e) => !TOLERATED_EXTENSIONS.has(e));
   if (unsupported.length > 0) {
     const named = unsupported.join(', ');
-    const hint = unsupported.some((e) => /draco|meshopt|basisu|ktx/i.test(e)) ? ' Export it again without mesh or texture compression.' : '';
+    const hint = unsupported.some((e) => /basisu|ktx/i.test(e)) ? ' Export it again without texture compression (PNG or JPEG textures).' : '';
     return { ok: false, message: `The model requires ${named}, which MotionForge does not support.${hint}` };
   }
 
@@ -150,6 +179,8 @@ export function inspectModel(bytes: Uint8Array, limits: ModelLimits = MODEL_LIMI
   const buffers = list(json['buffers']);
   for (const [i, buffer] of buffers.entries()) {
     const uri = buffer['uri'];
+    // A meshopt fallback buffer holds no data: every view into it is decoded from a compressed one.
+    if (uri === undefined && isMeshoptFallback(buffer)) continue;
     if (uri === undefined) {
       if (container === 'gltf' || i > 0) return { ok: false, message: 'The model’s binary data is missing. Export it as a single .glb file.' };
       continue;
@@ -176,6 +207,10 @@ export function inspectModel(bytes: Uint8Array, limits: ModelLimits = MODEL_LIMI
   let droppedPrimitives = 0;
   for (const mesh of list(json['meshes'])) {
     for (const primitive of list(mesh['primitives'])) {
+      const targets = Array.isArray(primitive['targets']) ? primitive['targets'].length : 0;
+      if (targets > limits.maxMorphTargets) {
+        return { ok: false, message: `A mesh in the model has ${String(targets)} morph target${targets === 1 ? '' : 's'}; the limit is ${String(limits.maxMorphTargets)}. Remove unused shape keys and export again.` };
+      }
       const mode = typeof primitive['mode'] === 'number' ? primitive['mode'] : 4;
       if (mode < 4) {
         droppedPrimitives += 1;
@@ -199,9 +234,15 @@ export function inspectModel(bytes: Uint8Array, limits: ModelLimits = MODEL_LIMI
     return { ok: false, message: `The model has ${String(meshes)} separate meshes; the limit is ${String(limits.maxMeshes)}. Join meshes that share a material and export again.` };
   }
 
+  for (const skin of list(json['skins'])) {
+    const joints = Array.isArray(skin['joints']) ? skin['joints'].length : 0;
+    if (joints > limits.maxJointsPerSkin) {
+      return { ok: false, message: `A skin in the model has ${String(joints)} joints; the limit is ${String(limits.maxJointsPerSkin)}. Simplify its skeleton and export again.` };
+    }
+  }
+
+  // Animations, skins and morph targets are read since R8.8 (`Scene3DModelIr.rig`).
   const ignored: string[] = [];
-  if (list(json['animations']).length > 0) ignored.push('animations');
-  if (list(json['skins']).length > 0) ignored.push('skinning');
   if (list(json['cameras']).length > 0) ignored.push('cameras');
   if (droppedPrimitives > 0) ignored.push('points and lines');
   const extensionsUsed = Array.isArray(json['extensionsUsed']) ? (json['extensionsUsed'] as unknown[]) : [];
@@ -229,6 +270,12 @@ export interface ModelParseOptions {
    * image. Tests pass a pure decoder.
    */
   readonly decodeImage?: ModelImageDecoder;
+  /**
+   * Supplies Google's Draco decoder, for `KHR_draco_mesh_compression` files (F4). The app loads
+   * the copy bundled with three on first use; tests read the same files. Without it a Draco file
+   * is refused with a sentence rather than failing inside the loader.
+   */
+  readonly draco?: DracoModuleLoader;
 }
 
 /**
@@ -259,6 +306,8 @@ export async function parseModel(bytes: Uint8Array, assetId: string, options: Mo
 
   const warnings: string[] = [];
   if (checked.inspection.ignored.length > 0) warnings.push(`Not imported: ${checked.inspection.ignored.join(', ')}.`);
+  const usesDraco = Array.isArray(json['extensionsUsed']) && (json['extensionsUsed'] as unknown[]).includes('KHR_draco_mesh_compression');
+  if (usesDraco && !options.draco) return { ok: false, message: 'The model’s meshes are Draco-compressed, and no Draco decoder is available here.' };
 
   // ---- textures, decoded here --------------------------------------------------------------
   const decode = options.decodeImage ?? defaultDecodeImage;
@@ -311,6 +360,22 @@ export async function parseModel(bytes: Uint8Array, assetId: string, options: Mo
     }
     return decodedByImage.get(source) ? source : null;
   };
+  /**
+   * Material index → the `KHR_texture_transform` baked into its UVs (BUG-51). One per material:
+   * the IR has one UV set, so when a material's maps declare different transforms the base
+   * colour's wins and the import says so. A transform that selects another UV set is not applied.
+   */
+  let mixedTransforms = 0;
+  let otherTexCoord = 0;
+  const uvTransforms = materials.map((m) => {
+    const pbr = (m['pbrMetallicRoughness'] ?? {}) as Record<string, unknown>;
+    const refs = [pbr['baseColorTexture'], m['normalTexture'], pbr['metallicRoughnessTexture']].filter((r): r is Record<string, unknown> => typeof r === 'object' && r !== null);
+    const transforms = refs.map(readTextureTransform);
+    const first = transforms[0] ?? null;
+    if (transforms.some((t) => JSON.stringify(t) !== JSON.stringify(first))) mixedTransforms += 1;
+    if (first?.texCoord !== undefined && first.texCoord !== 0) { otherTexCoord += 1; return null; }
+    return first;
+  });
   /** Material index → its three slots, as image indices. */
   const slots = await Promise.all(materials.map(async (m) => {
     const pbr = (m['pbrMetallicRoughness'] ?? {}) as Record<string, unknown>;
@@ -330,13 +395,36 @@ export async function parseModel(bytes: Uint8Array, assetId: string, options: Mo
   let gltf: Awaited<ReturnType<GLTFLoader['parseAsync']>>;
   try {
     const glbBytes = writeGlb(withoutTextures(json, bin.byteLength), bin);
-    gltf = await withTimeout(new GLTFLoader().parseAsync(glbBytes.buffer as ArrayBuffer, ''), options.timeoutMs ?? 30_000);
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    if (options.draco) loader.setDRACOLoader(inThreadDracoLoader(options.draco) as unknown as Parameters<GLTFLoader['setDRACOLoader']>[0]);
+    gltf = await withTimeout(loader.parseAsync(glbBytes.buffer as ArrayBuffer, ''), options.timeoutMs ?? 30_000);
   } catch (cause) {
     const detail = cause instanceof Error ? cause.message.replace(/^THREE\.GLTFLoader:\s*/, '') : String(cause);
     return { ok: false, message: `The model could not be read: ${detail}` };
   }
 
   gltf.scene.updateMatrixWorld(true);
+  const animated = gltf.animations.length > 0;
+  // The rig (R8.8): every node of the scene, parents first; read only when the file has a clip to play.
+  const nodeIndex = new Map<Object3D, number>();
+  const rigNodes: Scene3DRigNodeIr[] = [];
+  if (animated) {
+    gltf.scene.traverse((object) => {
+      if (object === gltf.scene) return;
+      const parent = object.parent && object.parent !== gltf.scene ? nodeIndex.get(object.parent) ?? -1 : -1;
+      nodeIndex.set(object, rigNodes.length);
+      rigNodes.push({
+        name: object.name,
+        parent,
+        translation: [object.position.x, object.position.y, object.position.z],
+        rotation: [object.quaternion.x, object.quaternion.y, object.quaternion.z, object.quaternion.w],
+        scale: [object.scale.x, object.scale.y, object.scale.z],
+      });
+    });
+  }
+  const rigMeshes: Scene3DRigMeshIr[] = [];
+  const skins: Scene3DSkinIr[] = [];
+  const skinIndex = new Map<Skeleton, number>();
   const meshes: Scene3DModelMeshIr[] = [];
   const lo = new Vector3(Infinity, Infinity, Infinity);
   const hi = new Vector3(-Infinity, -Infinity, -Infinity);
@@ -361,15 +449,17 @@ export async function parseModel(bytes: Uint8Array, assetId: string, options: Mo
       hi.max(point);
     }
     triangles += Math.floor((indices ? indices.length : positions.length / 3) / 3);
+    if (animated) rigMeshes.push(rigMesh(mesh, positions.length / 3, nodeIndex, skins, skinIndex));
     const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as unknown as GltfMaterialLike | undefined;
     const index = material ? (gltf.parser.associations.get(material as never) as { materials?: number } | undefined)?.materials : undefined;
     const slot = index !== undefined ? slots[index] : undefined;
+    const uvTransform = index !== undefined ? uvTransforms[index] ?? null : null;
     meshes.push({
       matrix: matrix.toArray(),
       positions,
       normals: normalAttr ? readVec(normalAttr, 3, false) : null,
       // glTF puts v = 0 at the image's top; three's primitives (and our uploads) put it at the bottom.
-      uvs: uvAttr ? readVec(uvAttr, 2, true) : null,
+      uvs: uvAttr ? transformUvs(readVec(uvAttr, 2, false), uvTransform) : null,
       indices,
       material: materialIr(material, {
         base: textureIr(slot?.base ?? null, true),
@@ -378,16 +468,27 @@ export async function parseModel(bytes: Uint8Array, assetId: string, options: Mo
       }),
     });
   });
+  const clips = animated ? readClips(gltf.animations, gltf.scene, nodeIndex) : [];
   disposeLoaded(gltf.scene);
 
   if (meshes.length === 0) return { ok: false, message: 'The model contains no meshes that can be drawn.' };
-  if (morphs) warnings.push('Morph targets were not imported; the model is shown in its base shape.');
+  // Without a clip there is nothing to drive morph weights, so the base shape is drawn, as before R8.8.
+  if (morphs && !animated) warnings.push('Morph targets were not imported; the model is shown in its base shape.');
+  if (mixedTransforms > 0) warnings.push(`${String(mixedTransforms)} material${mixedTransforms === 1 ? ' places' : 's place'} its maps with different texture transforms; the base colour’s is used for all of them.`);
+  if (otherTexCoord > 0) warnings.push(`${String(otherTexCoord)} texture transform${otherTexCoord === 1 ? ' selects' : 's select'} a second UV set, which is not imported; ${otherTexCoord === 1 ? 'it is' : 'they are'} not applied.`);
   if (downscaled > 0) warnings.push(`${String(downscaled)} texture${downscaled === 1 ? ' was' : 's were'} larger than ${String(limits.maxTextureSide)} px and ${downscaled === 1 ? 'was' : 'were'} downscaled.`);
   if (unreadable > 0) warnings.push(`${String(unreadable)} texture${unreadable === 1 ? '' : 's'} could not be decoded and ${unreadable === 1 ? 'is' : 'are'} not shown.`);
 
   return {
     ok: true,
-    model: { assetId, meshes, boundsMin: [lo.x, lo.y, lo.z], boundsMax: [hi.x, hi.y, hi.z], triangles },
+    model: {
+      assetId,
+      meshes,
+      boundsMin: [lo.x, lo.y, lo.z],
+      boundsMax: [hi.x, hi.y, hi.z],
+      triangles,
+      ...(animated ? { rig: { nodes: rigNodes, meshes: rigMeshes, skins, clips } satisfies Scene3DModelRigIr } : {}),
+    },
     inspection: checked.inspection,
     warnings,
   };
@@ -413,26 +514,47 @@ function splitContainer(bytes: Uint8Array): { json: Record<string, unknown>; bin
     }
     return { json, bin: new Uint8Array(0) };
   }
-  // .gltf: every buffer is a data: URI (inspection guarantees it). Concatenate, 4-byte aligned.
+  // .gltf: every buffer is a data: URI or a meshopt fallback (inspection guarantees it). The data
+  // buffers are concatenated, 4-byte aligned, into buffer 0; fallbacks follow, holding nothing.
   const buffers = list(json['buffers']);
   const parts: Uint8Array[] = [];
-  const starts: number[] = [];
+  const starts = new Map<number, number>();
+  const renumbered = new Map<number, number>();
+  const fallbacks: Record<string, unknown>[] = [];
   let total = 0;
-  for (const buffer of buffers) {
+  for (const [i, buffer] of buffers.entries()) {
+    if (buffer['uri'] === undefined && isMeshoptFallback(buffer)) {
+      fallbacks.push(buffer);
+      renumbered.set(i, fallbacks.length);
+      continue;
+    }
     const data = decodeDataUri(String(buffer['uri'] ?? ''));
     if (!data) return 'The model’s embedded data is not valid base64.';
     total = Math.ceil(total / 4) * 4;
-    starts.push(total);
+    starts.set(i, total);
+    renumbered.set(i, 0);
     parts.push(data.bytes);
     total += data.bytes.byteLength;
   }
   const bin = new Uint8Array(Math.ceil(total / 4) * 4);
-  parts.forEach((p, i) => { bin.set(p, starts[i]!); });
-  for (const view of list(json['bufferViews'])) {
-    const b = typeof view['buffer'] === 'number' ? view['buffer'] : 0;
-    view['byteOffset'] = Number(view['byteOffset'] ?? 0) + (starts[b] ?? 0);
-    view['buffer'] = 0;
+  let at = 0;
+  for (const [i] of buffers.entries()) {
+    const start = starts.get(i);
+    if (start === undefined) continue;
+    bin.set(parts[at]!, start);
+    at += 1;
   }
+  const place = (holder: Record<string, unknown>) => {
+    const b = typeof holder['buffer'] === 'number' ? holder['buffer'] : 0;
+    holder['byteOffset'] = Number(holder['byteOffset'] ?? 0) + (starts.get(b) ?? 0);
+    holder['buffer'] = renumbered.get(b) ?? 0;
+  };
+  for (const view of list(json['bufferViews'])) {
+    place(view);
+    const meshopt = (view['extensions'] as Record<string, Record<string, unknown> | undefined> | undefined)?.['EXT_meshopt_compression'];
+    if (meshopt) place(meshopt);
+  }
+  json['buffers'] = [{ byteLength: bin.byteLength }, ...fallbacks];
   return { json, bin };
 }
 
@@ -442,6 +564,8 @@ function withoutTextures(json: Record<string, unknown>, binLength: number): Reco
   delete out['images'];
   delete out['textures'];
   delete out['samplers'];
+  // One buffer: the binary body. A meshopt fallback buffer needs no entry — the loader reads every
+  // view into one from its compressed source, never from the fallback (F4).
   out['buffers'] = [{ byteLength: binLength }];
   const strip = (names: unknown): string[] | undefined => {
     if (!Array.isArray(names)) return undefined;
@@ -594,6 +718,137 @@ function materialIr(
 const clamp01 = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 
 /** Copy an attribute into a tight `Float32Array`, de-interleaving and de-normalising as needed. */
+interface TextureTransform { readonly offset: readonly [number, number]; readonly rotation: number; readonly scale: readonly [number, number]; readonly texCoord?: number }
+
+function readTextureTransform(ref: Record<string, unknown>): TextureTransform | null {
+  const ext = (ref['extensions'] as Record<string, unknown> | undefined)?.['KHR_texture_transform'];
+  if (typeof ext !== 'object' || ext === null) return null;
+  const t = ext as Record<string, unknown>;
+  const pair = (v: unknown, fallback: number): [number, number] =>
+    Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n)) ? [v[0] as number, v[1] as number] : [fallback, fallback];
+  return {
+    offset: pair(t['offset'], 0),
+    rotation: typeof t['rotation'] === 'number' && Number.isFinite(t['rotation']) ? t['rotation'] : 0,
+    scale: pair(t['scale'], 1),
+    ...(typeof t['texCoord'] === 'number' ? { texCoord: t['texCoord'] } : {}),
+  };
+}
+
+/**
+ * Apply a `KHR_texture_transform` to glTF UVs (v down) — the spec's T · R · S — then flip v for
+ * our uploads, which put v = 0 at the image's bottom.
+ */
+function transformUvs(uvs: Float32Array, t: TextureTransform | null): Float32Array {
+  const cos = Math.cos(t?.rotation ?? 0);
+  const sin = Math.sin(t?.rotation ?? 0);
+  for (let i = 0; i < uvs.length; i += 2) {
+    let u = uvs[i]!;
+    let v = uvs[i + 1]!;
+    if (t) {
+      const su = u * t.scale[0];
+      const sv = v * t.scale[1];
+      u = cos * su + sin * sv + t.offset[0];
+      v = -sin * su + cos * sv + t.offset[1];
+    }
+    uvs[i] = u;
+    uvs[i + 1] = 1 - v;
+  }
+  return uvs;
+}
+
+/**
+ * A drawn mesh's rig entry (R8.8): its node, its skin (joints and weights, four per vertex, the
+ * weights normalised) and its morph targets as offsets.
+ */
+function rigMesh(mesh: Mesh, vertices: number, nodeIndex: ReadonlyMap<Object3D, number>, skins: Scene3DSkinIr[], skinIndex: Map<Skeleton, number>): Scene3DRigMeshIr {
+  const geometry = mesh.geometry;
+  let skin = -1;
+  let joints: Uint16Array | null = null;
+  let weights: Float32Array | null = null;
+  const skinned = mesh as Partial<SkinnedMesh>;
+  const jointAttr = geometry.getAttribute('skinIndex') as BufferAttribute | InterleavedBufferAttribute | undefined;
+  const weightAttr = geometry.getAttribute('skinWeight') as BufferAttribute | InterleavedBufferAttribute | undefined;
+  if (skinned.isSkinnedMesh === true && skinned.skeleton && jointAttr && weightAttr) {
+    const skeleton = skinned.skeleton;
+    let index = skinIndex.get(skeleton);
+    if (index === undefined) {
+      const inverseBindMatrices = new Float32Array(skeleton.bones.length * 16);
+      skeleton.boneInverses.forEach((m, j) => inverseBindMatrices.set(m.elements, j * 16));
+      index = skins.length;
+      skins.push({ joints: skeleton.bones.map((bone) => nodeIndex.get(bone) ?? -1), inverseBindMatrices });
+      skinIndex.set(skeleton, index);
+    }
+    skin = index;
+    joints = new Uint16Array(vertices * 4);
+    weights = new Float32Array(vertices * 4);
+    for (let v = 0; v < vertices; v += 1) {
+      const w = [weightAttr.getX(v), weightAttr.getY(v), weightAttr.getZ(v), weightAttr.getW(v)];
+      const sum = w[0]! + w[1]! + w[2]! + w[3]!;
+      joints.set([jointAttr.getX(v), jointAttr.getY(v), jointAttr.getZ(v), jointAttr.getW(v)], v * 4);
+      weights.set(sum > 0 ? w.map((x) => x / sum) : [1, 0, 0, 0], v * 4);
+    }
+  }
+  const base = geometry.getAttribute('position') as BufferAttribute | InterleavedBufferAttribute;
+  const baseNormals = geometry.getAttribute('normal') as BufferAttribute | InterleavedBufferAttribute | undefined;
+  const asOffsets = (targets: readonly (BufferAttribute | InterleavedBufferAttribute)[] | undefined, from: BufferAttribute | InterleavedBufferAttribute | undefined): Float32Array[] =>
+    (targets ?? []).map((target) => {
+      const out = readVec(target, 3, false);
+      // glTF targets are offsets; three keeps them so (`morphTargetsRelative`). Convert if not.
+      if (!geometry.morphTargetsRelative && from) for (let i = 0; i < out.length; i += 1) out[i] = out[i]! - from.getComponent(Math.floor(i / 3), i % 3);
+      return out;
+    });
+  const morphPositions = asOffsets(geometry.morphAttributes['position'] as (BufferAttribute | InterleavedBufferAttribute)[] | undefined, base);
+  const normalTargets = geometry.morphAttributes['normal'] as (BufferAttribute | InterleavedBufferAttribute)[] | undefined;
+  return {
+    node: nodeIndex.get(mesh) ?? -1,
+    skin,
+    joints,
+    weights,
+    morphPositions,
+    morphNormals: normalTargets && normalTargets.length === morphPositions.length ? asOffsets(normalTargets, baseNormals) : null,
+    morphWeights: morphPositions.map((_, i) => mesh.morphTargetInfluences?.[i] ?? 0),
+  };
+}
+
+const TRACK_PATHS: Readonly<Record<string, Scene3DChannelIr['path']>> = { position: 'translation', quaternion: 'rotation', scale: 'scale', morphTargetInfluences: 'weights' };
+
+/**
+ * The file's clips as channels on rig nodes (R8.8). three's loader has already decoded the keys
+ * (meshopt, quantized and normalised outputs included) and named each track after its target
+ * node — or, for morph weights, after each drawn mesh of the node; the names are made unique by
+ * the loader, so a name finds its node. Values keep glTF's layout, CUBICSPLINE's tangents included.
+ */
+function readClips(animations: readonly AnimationClip[], scene: Object3D, nodeIndex: ReadonlyMap<Object3D, number>): Scene3DClipIr[] {
+  const byName = new Map<string, number>();
+  scene.traverse((object) => {
+    const index = nodeIndex.get(object);
+    if (index === undefined) return;
+    if (object.name && !byName.has(object.name)) byName.set(object.name, index);
+    byName.set(object.uuid, index);
+  });
+  return animations.map((clip, i) => {
+    const channels: Scene3DChannelIr[] = [];
+    let duration = 0;
+    for (const track of clip.tracks) {
+      const dot = track.name.lastIndexOf('.');
+      const node = byName.get(track.name.slice(0, dot));
+      const path = TRACK_PATHS[track.name.slice(dot + 1)];
+      if (node === undefined || path === undefined || track.times.length === 0) continue;
+      // The loader marks a CUBICSPLINE track on its interpolant factory (`getInterpolation()` cannot say).
+      const cubic = (track as unknown as { createInterpolant?: { isInterpolantFactoryMethodGLTFCubicSpline?: boolean } }).createInterpolant?.isInterpolantFactoryMethodGLTFCubicSpline === true;
+      channels.push({
+        node,
+        path,
+        interpolation: cubic ? 'CUBICSPLINE' : track.getInterpolation() === InterpolateDiscrete ? 'STEP' : 'LINEAR',
+        times: Float32Array.from(track.times),
+        values: Float32Array.from(track.values),
+      });
+      duration = Math.max(duration, track.times[track.times.length - 1]!);
+    }
+    return { name: clip.name || `Clip ${String(i + 1)}`, duration, channels };
+  });
+}
+
 function readVec(attribute: BufferAttribute | InterleavedBufferAttribute, size: 2 | 3, flipV: boolean): Float32Array {
   const out = new Float32Array(attribute.count * size);
   for (let i = 0; i < attribute.count; i += 1) {

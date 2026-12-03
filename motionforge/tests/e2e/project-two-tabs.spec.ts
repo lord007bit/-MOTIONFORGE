@@ -18,15 +18,18 @@ test('second tab visibly blocks save and autosave; owner survives; reload allows
   await second.getByRole('button',{name:'Add layer'}).click();await second.getByRole('menuitem',{name:'Rectangle',exact:true}).click();
   await second.getByRole('button',{name:'Save project'}).click();
   await expect(second.getByText(/could not be written: Another tab/)).toBeVisible();
-  // Wait beyond the 1200ms debounce, then compare exact records, not just a notification.
-  await second.waitForTimeout(1800);expect(await records(second)).toEqual(before);
+  // The edit's autosave fires after its 1200 ms debounce and is refused visibly (R8.5: the refusal
+  // is the condition, not a timer); then compare exact records, not just the notification.
+  await expect(second.getByText(/Autosave failed \(Another tab owns/).first()).toBeVisible({timeout:15000});
+  expect(await records(second)).toEqual(before);
   await page.getByRole('button',{name:'Layers panel',exact:true}).click();
   await page.getByRole('button',{name:'Add layer'}).click();await page.getByRole('menuitem',{name:'Rectangle',exact:true}).click();
   await expect.poll(async()=> (await records(page)).filter(row=>row.key.startsWith('journal:')).length).toBeGreaterThan(0);
   const ownerRecords=await records(page);
   await page.close();
   // No stale takeover: still blocked after the owner exits, until explicit reload/reopen.
-  await second.getByRole('button',{name:'Save project'}).click();await second.waitForTimeout(300);
+  const refusals=second.getByText(/could not be written: Another tab/);const shown=await refusals.count();
+  await second.getByRole('button',{name:'Save project'}).click();await expect(refusals).toHaveCount(shown+1);
   expect(await records(second)).toEqual(ownerRecords);
   await second.reload();await second.getByRole('option',{name:/Untitled Project/}).click();
   await expect(second.getByTestId('project-conflict-warning')).toHaveCount(0);

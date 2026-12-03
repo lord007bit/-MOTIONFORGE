@@ -94,7 +94,7 @@ const nodeOf = (doc: ProjectDocument, environments?: ReadonlyMap<string, Scene3D
 describe('R6.7: the .hdr decoder refuses before decoding, with a sentence', () => {
   it.each([
     ['an OpenEXR file', new Uint8Array([0x76, 0x2f, 0x31, 0x01, 0, 0, 0, 0]), 'OpenEXR'],
-    ['a PNG', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), 'not a Radiance .hdr'],
+    ['a PNG', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), 'neither a Radiance .hdr file'],
     ['a non-panorama', hdr(8, 8), 'twice as wide as it is tall; this image is 8 × 8'],
     ['an XYZ map', hdr(16, 8, { format: '32-bit_rle_xyze' }), 'only RGB'],
     ['a flipped layout', hdr(16, 8, { size: '+Y 8 +X 16' }), 'standard top-down'],

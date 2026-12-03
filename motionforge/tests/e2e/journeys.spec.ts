@@ -19,6 +19,9 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { decodePng } from './png-decode.js';
 import { waitForPresented } from '../support/preview-presented.js';
+import { projectRecords, waitForAutosavedLayers } from '../support/project-records.js';
+import { savedSequenceFrames, startExport, videoCentrePixels, waitForExportDialog } from './export-dialog.js';
+import { observeFor } from '../support/conditions.js';
 
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'];
 test.use({ launchOptions: { args: GPU_ARGS }, viewport: { width: 1600, height: 1000 } });
@@ -200,10 +203,82 @@ test.describe('J1 · create → every layer kind → select/transform → save/r
     await expect.poll(xy).toEqual({ x: before.x, y: before.y });
   });
 
-  test.fixme('every layer kind is exported where the viewport handles put it [J1 completion R8.5]', () => {
-    // Steps: transform each kind with the handles → export one PNG frame → assert the exported pixels
-    // match the preview.
-  });
+  /**
+   * J1 completion (R8.5): a layer moved with the viewport handles is exported where the preview
+   * shows it. Each kind is tried alone on frame 30 (particles have live particles then). The
+   * measure is the centre of the bright pixels (luma > 90: the default layers are bright, the
+   * near-black background and the dim safe-area guides are not), as a fraction of the frame, in
+   * the on-screen artboard (screenshotted with nothing selected, so no outline is captured) and in
+   * the exported 1920×1080 still. They must agree within 2 % of the frame, and the
+   * export must show the layer moved right and down from where it was created.
+   */
+  const inkCentre = (png: { width: number; height: number; pixels: Uint8Array }) => {
+    let n = 0; let sx = 0; let sy = 0;
+    for (let y = 0; y < png.height; y += 2) {
+      for (let x = 0; x < png.width; x += 2) {
+        const i = (y * png.width + x) * 4;
+        const luma = 0.2126 * png.pixels[i]! + 0.7152 * png.pixels[i + 1]! + 0.0722 * png.pixels[i + 2]!;
+        if (luma > 90) { n += 1; sx += x; sy += y; }
+      }
+    }
+    return n === 0 ? null : { x: sx / n / png.width, y: sy / n / png.height };
+  };
+  for (const item of ['Rectangle', 'Ellipse', 'Text', 'Particle system']) {
+    test(`a ${item} moved with the viewport handles is exported where the preview shows it [J1 R8.5]`, async ({ page }) => {
+      test.setTimeout(180_000);
+      await createProject(page);
+      await addFromMenu(page, item);
+      const frame = page.getByRole('spinbutton', { name: 'Current frame' });
+      await frame.fill('30');
+      await frame.press('Enter');
+      await layersPanel(page).getByRole('row').first().click();
+      const overlay = page.getByTestId('selection-overlay');
+      await expect(overlay).toBeVisible();
+      const box = await overlay.locator('polygon').boundingBox();
+      const art = await page.locator('div[role="img"]').first().boundingBox();
+      if (!box || !art) throw new Error('selection outline not drawn');
+      const artboard = page.locator('div[role="img"]').first();
+
+      // Where it was created, in the preview.
+      const start = { x: (box.x + box.width / 2 - art.x) / art.width, y: (box.y + box.height / 2 - art.y) / art.height };
+
+      const transform = () => readDoc(page).then((d) => JSON.stringify((d.compositions[0]!.layers.at(-1) as unknown as { transform: unknown }).transform));
+      const created = await transform();
+
+      // Drag it a fifth of the frame right and a sixth down with the handles' move gesture.
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i += 1) await page.mouse.move(cx + (art.width / 5) * (i / 10), cy + (art.height / 6) * (i / 10));
+      await page.mouse.up();
+      await expect.poll(transform).not.toBe(created);
+
+      // Deselect by pressing empty canvas (top-left; the layer went right and down) so the
+      // screenshot holds only rendered pixels.
+      await page.mouse.click(art.x + 4, art.y + 4);
+      await expect.poll(() => selectedId(page)).toBeNull();
+      await waitForPresented(page, async () => JSON.stringify(inkCentre(decodePng(await artboard.screenshot()))));
+      const preview = inkCentre(decodePng(await artboard.screenshot()));
+      if (!preview) throw new Error('nothing drawn in the preview');
+
+      await page.getByRole('button', { name: 'Export media' }).click();
+      const download = page.waitForEvent('download', { timeout: 150_000 });
+      await startExport(page, { format: 'still', stillFrame: 30 });
+      const queue = page.getByTestId('export-queue');
+      await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
+      await queue.getByRole('button', { name: 'Save' }).first().click();
+      const exported = decodePng(new Uint8Array(readFileSync((await (await download).path())!)));
+      expect(exported.width).toBe(1920);
+      const file = inkCentre(exported);
+      if (!file) throw new Error('nothing drawn in the export');
+
+      const near = (a: number, b: number) => Math.abs(a - b) <= 0.02;
+      expect(near(file.x, preview.x) && near(file.y, preview.y), `export centre ${JSON.stringify(file)} vs preview ${JSON.stringify(preview)}`).toBe(true);
+      expect(file.x, `moved right from ${start.x.toFixed(3)}`).toBeGreaterThan(start.x + 0.1);
+      expect(file.y, `moved down from ${start.y.toFixed(3)}`).toBeGreaterThan(start.y + 0.08);
+    });
+  }
 });
 
 /* ------------------------------------------------------------------------------------------ J2 */
@@ -293,7 +368,7 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
     await expect(page.getByRole('combobox', { name: 'Composition', exact: true }), 'the export defaults to the composition being edited').toHaveValue(outerId);
     await expect(page.getByTestId('export-composition-summary')).toContainText('320×180, 12 frames at 30 fps');
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
-    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    await startExport(page, { format: 'sequence' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
 
@@ -329,7 +404,10 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
    * is encode(½) = 188 on both red and green (an sRGB-space mix would give 128). Preview and export
    * are both compared with that golden value at frames 0, 5 and 10, and with each other.
    */
-  test('key a colour in the property tree, scrub, export: preview and PNGs agree at 3 frames [GAP-05]', async ({ page }) => {
+  for (const packaging of ['files', 'zip'] as const) {
+  test(packaging === 'files'
+    ? 'key a colour in the property tree, scrub, export: preview and PNGs agree at 3 frames [GAP-05]'
+    : 'the same colour journey exported as one ZIP: unzip opens it, and its PNGs agree with the preview at 3 frames [GAP-09 R7.4]', async ({ page }) => {
     test.setTimeout(240_000);
     await createProject(page);
     await page.keyboard.press('Control+k');
@@ -412,15 +490,10 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
     // Export the sequence and decode the same frames.
     await page.getByRole('button', { name: 'Export media' }).click();
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
-    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    await startExport(page, { format: 'sequence', packaging });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
-    const downloads: Download[] = [];
-    page.on('download', (d) => { downloads.push(d); });
-    await queue.getByRole('button', { name: 'Save 12 files' }).click();
-    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(12);
-    const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
-    files.sort((a, b) => a.name.localeCompare(b.name));
+    const files = await savedSequenceFrames(page, queue, 12, packaging);
     for (const f of [0, 5, 10]) {
       const png = decodePng(files[f]!.bytes);
       const i = (Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4;
@@ -428,12 +501,22 @@ test.describe('J2 · keyframes → scrub → precomp → PNG sequence', () => {
       expect(near(exported, GOLDEN[f]!), `export frame ${String(f)} (${files[f]!.name}): ${String(exported)} vs ${String(GOLDEN[f])}`).toBe(true);
       expect(near(exported, preview[f]!), `export frame ${String(f)} matches the preview`).toBe(true);
     }
-  });
 
-  test.fixme('export the PNG sequence as one ZIP [GAP-09 R7]', () => {
-    // Steps: export the PNG sequence as one ZIP (GAP-09: today N separate downloads) → decode each
-    // frame and compare with the preview. Colour keys (GAP-05) are real since R4 (the test above).
+    // R7.5: a still exports the frame asked for (before R7 it was always frame 0).
+    await startExport(page, { format: 'still', stillFrame: 5 });
+    await expect(queue.getByText('Still (PNG) — frame 5')).toBeVisible();
+    await expect(queue.getByTestId('export-job-succeeded')).toHaveCount(2, { timeout: 60_000 });
+    const stillDownload = page.waitForEvent('download');
+    await queue.getByTestId('export-job-succeeded').filter({ hasText: 'frame 5' }).getByRole('button', { name: 'Save', exact: true }).click();
+    const still = await stillDownload;
+    expect(still.suggestedFilename()).toMatch(/-0005\.png$/);
+    const stillPng = decodePng(new Uint8Array(readFileSync((await still.path())!)));
+    const si = (Math.floor(stillPng.height / 2) * stillPng.width + Math.floor(stillPng.width / 2)) * 4;
+    const stillPixel = [stillPng.pixels[si]!, stillPng.pixels[si + 1]!, stillPng.pixels[si + 2]!];
+    expect(near(stillPixel, GOLDEN[5]!), `still at frame 5: ${String(stillPixel)} vs ${String(GOLDEN[5])}`).toBe(true);
   });
+  }
+
 });
 
 /* ------------------------------------------------------------------------------------------ J3 */
@@ -505,7 +588,7 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     // Export: a still PNG, decoded back.
     await page.getByRole('button', { name: 'Export media' }).click();
     const download = page.waitForEvent('download', { timeout: 150_000 });
-    await page.getByRole('button', { name: /^Still \(PNG\)$/ }).click();
+    await startExport(page, { format: 'still' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
     await expect(queue.getByTestId('export-skipped-layers'), 'the graph layer must not be reported as skipped').toHaveCount(0);
@@ -542,7 +625,7 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     await buildGreenGraphLayer(page);
     await page.getByRole('button', { name: 'Export media' }).click();
     const download = page.waitForEvent('download', { timeout: 400_000 });
-    await page.getByRole('button', { name: /^Video — VP9$/ }).click();
+    await startExport(page, { format: 'video', codec: 'vp9' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false }).first()).toBeVisible({ timeout: 400_000 });
     await expect(queue.getByTestId('export-skipped-layers'), 'the graph layer must not be reported as skipped').toHaveCount(0);
@@ -593,7 +676,10 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
    * the same ±2 tolerance: both paths render the graph through `createGraphFrameRenderer` and
    * composite in linear light.
    */
-  test('animate a graph parameter from the node inspector: preview and PNGs agree at 3 frames [GAP-05, GAP-06]', async ({ page }) => {
+  for (const output of ['png', 'mp4'] as const) {
+  test(output === 'png'
+    ? 'animate a graph parameter from the node inspector: preview and PNGs agree at 3 frames [GAP-05, GAP-06]'
+    : 'animated graph parameters through an MP4 export: decoded frames agree with the preview at 3 frames [R7.3]', async ({ page }) => {
     test.setTimeout(240_000);
     await buildGreenGraphLayer(page, async () => {
       await page.keyboard.press('Control+k');
@@ -670,16 +756,29 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     // Export the sequence and decode the same frames.
     await page.getByRole('button', { name: 'Export media' }).click();
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
-    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    await startExport(page, output === 'png' ? { format: 'sequence' } : { format: 'video', container: 'mp4' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
     await expect(queue.getByTestId('export-skipped-layers'), 'the graph layer must not be reported as skipped').toHaveCount(0);
-    const downloads: Download[] = [];
-    page.on('download', (d) => { downloads.push(d); });
-    await queue.getByRole('button', { name: 'Save 12 files' }).click();
-    await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(12);
-    const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
-    files.sort((a, b) => a.name.localeCompare(b.name));
+    if (output === 'mp4') {
+      /**
+       * MP4 (R7.3), decoded by the browser's own player at the same frames. Lossy 4:2:0 video of a
+       * flat colour: ±16 per channel (the runner's own read-back allows a mean error of 12).
+       */
+      const download = page.waitForEvent('download', { timeout: 60_000 });
+      await queue.getByRole('button', { name: 'Save', exact: true }).first().click();
+      const bytes = new Uint8Array(readFileSync((await (await download).path())!));
+      expect(Buffer.from(bytes.subarray(4, 8)).toString('latin1'), 'an MP4 (ftyp) file').toBe('ftyp');
+      const decoded = await videoCentrePixels(page, bytes, 'video/mp4', [0, 5, 10], 30);
+      const nearVideo = (a: readonly number[], b: readonly number[]) => b.every((v, i) => Math.abs(a[i]! - v) <= 16);
+      [0, 5, 10].forEach((f, n) => {
+        expect(decoded[n]![3], 'a decoded frame was drawn').toBe(255);
+        expect(nearVideo(decoded[n]!, GOLDEN[f]!), `MP4 frame ${String(f)}: ${String(decoded[n])} vs ${String(GOLDEN[f])}`).toBe(true);
+        expect(nearVideo(decoded[n]!, preview[f]!), `MP4 frame ${String(f)} matches the preview`).toBe(true);
+      });
+      return;
+    }
+    const files = await savedSequenceFrames(page, queue, 12, 'files');
     for (const f of [0, 5, 10]) {
       const png = decodePng(files[f]!.bytes);
       const i = (Math.floor(png.height / 2) * png.width + Math.floor(png.width / 2)) * 4;
@@ -688,7 +787,7 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
       expect(near(exported, preview[f]!), `export frame ${String(f)} matches the preview`).toBe(true);
     }
   });
-
+  }
   /**
    * R5.5 "View on canvas": the selected node's output replaces the graph's on the main canvas,
    * as a preview only. The graph's output node is set to opacity 0, so the canvas shows no green;
@@ -738,11 +837,6 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     await page.keyboard.press('Control+4');
     await expect.poll(centreGreen, { timeout: 20_000 }).toBeLessThan(40);
   });
-
-  test.fixme('animated graph parameters through an MP4 export [MP4 R7]', () => {
-    // Graph-parameter animation is real since R5.1 (the test above, PNG sequence). Remaining: export
-    // MP4 (R7) → decode frames and compare with the preview at the same frames.
-  });
 });
 
 /* ------------------------------------------------------------------------------------------ J4 */
@@ -763,6 +857,7 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
    * right by more than 0.05 of the width between the two frames, in both.
    */
   const STUDIO_HDR = readFileSync('tests/fixtures/environments/studio-small-03-256.hdr');
+  const STUDIO_EXR = readFileSync('tests/fixtures/environments/studio-small-03-256.exr');
   const CRATE = readFileSync('tests/fixtures/models/textured-crate.glb');
 
   interface Measure { readonly centreX: number; readonly coverage: number; readonly orange: number; readonly blue: number; readonly red: number }
@@ -941,7 +1036,7 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     // Export the sequence and decode the same frames.
     await page.getByRole('button', { name: 'Export media' }).click();
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
-    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    await startExport(page, { format: 'sequence' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 240_000 });
     expect(await queue.innerText()).not.toContain('not drawn');
@@ -966,7 +1061,7 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     // 4:2:0 chroma, which smears colour across the checker's edges, so the colour shares get a wider
     // tolerance than the PNG's; the position and the coverage do not.
     const webmDownload = page.waitForEvent('download', { timeout: 300_000 });
-    await page.getByRole('button', { name: /^Video — VP9$/ }).click();
+    await startExport(page, { format: 'video', codec: 'vp9' });
     await expect(queue.getByText('Done', { exact: false })).toHaveCount(2, { timeout: 300_000 });
     expect(await queue.innerText()).not.toContain('not drawn');
     await queue.getByRole('button', { name: 'Save', exact: true }).first().click();
@@ -1050,13 +1145,29 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
   });
 
   /**
+   * F4: compressed models import through the Media panel as they are — Draco (the decoder is
+   * fetched from the build on first use) and meshopt — and measure as the same crate.
+   */
+  test('Draco- and meshopt-compressed models import and measure like the uncompressed crate [F4]', async ({ page }) => {
+    await createProject(page);
+    await page.getByRole('button', { name: 'Media', exact: true }).click();
+    const media = page.locator('section[aria-labelledby="media-panel-title"]');
+    for (const name of ['textured-crate-draco.glb', 'textured-crate-meshopt.glb']) {
+      await page.getByTestId('import-model-input').setInputFiles({ name, mimeType: 'model/gltf-binary', buffer: readFileSync(`tests/fixtures/models/${name}`) });
+      await expect(page.getByText(`Imported “${name}”.`)).toBeVisible({ timeout: 30_000 });
+    }
+    await expect(page.getByTestId('media-summary')).toContainText('2 models');
+    await expect(media.getByText('3D model · 18 triangles · 2 meshes')).toHaveCount(2);
+  });
+
+  /**
    * R6.7 (the HDRI gate was met, ADR-0023). The single CC0 studio map, imported through the Media
    * panel, lights the selected 3D layer: the preview gets brighter, "Show as background" puts the
    * studio behind the scene, the change undoes and redoes, and after save and reload the map is
    * decoded again from storage and lights the scene by itself. A file that is not a Radiance map
    * is refused with a sentence.
    */
-  test('import an HDR environment, light a 3D layer with it, show it as background, undo/redo, reload, export a still [R6.7]', async ({ page }) => {
+  test('import an HDR environment, light a 3D layer with it, show it as background, undo/redo, reload, tone map, export a still [R6.7, F3]', async ({ page }) => {
     test.setTimeout(300_000);
     await createProject(page);
     await page.keyboard.press('Control+k');
@@ -1112,7 +1223,7 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     const media = page.locator('section[aria-labelledby="media-panel-title"]');
     await page.getByTestId('import-environment-input').setInputFiles({ name: 'notes.hdr', mimeType: 'image/vnd.radiance', buffer: Buffer.from('not a radiance file') });
     await expect(page.getByText('“notes.hdr” was not imported.')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(/not a Radiance \.hdr environment map/)).toBeVisible();
+    await expect(page.getByText(/neither a Radiance \.hdr file .* nor an OpenEXR file/)).toBeVisible();
     await expect(media.getByText('No media yet')).toBeVisible();
 
     // Imported: decoded and measured before it is stored.
@@ -1120,6 +1231,11 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     await expect(page.getByText('Imported “studio.hdr”.')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('media-summary')).toContainText('1 environment map');
     await expect(media.getByText('HDR environment · 256×128')).toBeVisible();
+    // F2: the same light as OpenEXR imports too, and says which format it is.
+    await page.getByTestId('import-environment-input').setInputFiles({ name: 'studio.exr', mimeType: 'image/x-exr', buffer: STUDIO_EXR });
+    await expect(page.getByText('Imported “studio.exr”.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('media-summary')).toContainText('2 environment maps');
+    await expect(media.getByText('HDR environment · OpenEXR · 256×128')).toBeVisible();
 
     // Used on the selected 3D layer: one undoable edit, declared in the manifest.
     await media.getByRole('button', { name: 'Light the selected 3D layer with studio.hdr' }).click();
@@ -1161,11 +1277,23 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     const reloaded = await lookUntil(`after reload the picture matches (mean before ${String(behind.mean)})`, (l) => Math.abs(l.mean - behind.mean) < 3);
     await expect(page.getByText(/environment map is not loaded/)).toHaveCount(0);
 
+    // F3: tone mapping. ACES rolls the bright studio off (the picture changes), two stops down
+    // darkens it, and the export below is compared with this tone-mapped preview.
+    type ToneDoc = { compositions: { layers: { kind: string; scene?: { toneMapping?: { operator: string; exposure: number } | null } }[] }[] };
+    const toneMapping = async () => ((await doc()) as unknown as ToneDoc).compositions[0]!.layers.find((l) => l.kind === 'scene3d')!.scene!.toneMapping ?? null;
+    await expect(page.getByTestId('scene3d-tone-mapping-exposure')).toHaveCount(0);
+    await page.getByTestId('scene3d-tone-mapping-operator').selectOption('aces');
+    await expect.poll(toneMapping).toEqual({ operator: 'aces', exposure: 0 });
+    const aces = await lookUntil(`ACES changes the picture (was ${JSON.stringify(reloaded)})`, (l) => Math.abs(l.mean - reloaded.mean) > 3);
+    await page.getByTestId('scene3d-tone-mapping-exposure').fill('-2');
+    await expect.poll(toneMapping).toEqual({ operator: 'aces', exposure: -2 });
+    const mapped = await lookUntil(`two stops down darkens it (ACES mean ${String(aces.mean)})`, (l) => l.mean < aces.mean - 5);
+
     // Export draws with the same decoded map: a still PNG matches the preview, background included.
     await page.getByRole('button', { name: 'Export media' }).click();
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
     const stillDownload = page.waitForEvent('download', { timeout: 120_000 });
-    await page.getByRole('button', { name: 'Still (PNG)', exact: true }).click();
+    await startExport(page, { format: 'still' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 120_000 });
     expect(await queue.innerText()).not.toContain('not loaded');
@@ -1174,9 +1302,9 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     let stillSum = 0;
     for (let i = 0; i < still.pixels.length; i += 4) stillSum += still.pixels[i]! + still.pixels[i + 1]! + still.pixels[i + 2]!;
     const exported = { mean: stillSum / (still.pixels.length / 4) / 3, corner: [still.pixels[0]!, still.pixels[1]!, still.pixels[2]!] };
-    const exportDetail = `export ${JSON.stringify(exported)} vs preview ${JSON.stringify(reloaded)}`;
-    expect(Math.abs(exported.mean - reloaded.mean), exportDetail).toBeLessThan(4);
-    for (let c = 0; c < 3; c += 1) expect(Math.abs(exported.corner[c]! - reloaded.corner[c]!), exportDetail).toBeLessThan(6);
+    const exportDetail = `export ${JSON.stringify(exported)} vs preview ${JSON.stringify(mapped)}`;
+    expect(Math.abs(exported.mean - mapped.mean), exportDetail).toBeLessThan(4);
+    for (let c = 0; c < 3; c += 1) expect(Math.abs(exported.corner[c]! - mapped.corner[c]!), exportDetail).toBeLessThan(6);
   });
 });
 
@@ -1197,7 +1325,10 @@ test.describe('J5 · text, mask, effect stack and track matte → WebM and MP4 �
    * edges and the glow's soft halo across the colour threshold, but a missing matte (right half
    * green), missing mask, missing fill (white text) or missing layer each fail by far more.
    */
-  test('text + mask + fill/glow stack + track matte: preview, then WebM decoded back [GAP-07, BUG-18]', async ({ page }) => {
+  for (const container of ['webm', 'mp4'] as const) {
+  test(container === 'webm'
+    ? 'text + mask + fill/glow stack + track matte: preview, then WebM decoded back [GAP-07, BUG-18]'
+    : 'the same journey through an MP4 export, decoded back and compared with the preview [R7.3]', async ({ page }) => {
     test.setTimeout(360_000);
     await createProject(page);
     await page.keyboard.press('Control+k');
@@ -1310,23 +1441,24 @@ test.describe('J5 · text, mask, effect stack and track matte → WebM and MP4 �
     const preview = await previewGreen();
     expect(preview.left, `the left half keeps its text: ${JSON.stringify(preview)}`).toBeGreaterThan(100);
 
-    // WebM (VP9), decoded back at frame 15.
+    // WebM (VP9), or MP4 with its preferred codec (R7.3), decoded back at frame 15.
     await page.getByRole('button', { name: 'Export media' }).click();
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
     const download = page.waitForEvent('download', { timeout: 300_000 });
-    await page.getByRole('button', { name: /^Video — VP9$/ }).click();
+    await startExport(page, container === 'webm' ? { format: 'video', codec: 'vp9' } : { format: 'video', container: 'mp4' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false }).first()).toBeVisible({ timeout: 300_000 });
     await expect(queue.getByTestId('export-skipped-layers'), 'no layer is skipped').toHaveCount(0);
     await queue.getByRole('button', { name: 'Save' }).first().click();
     const bytes = readFileSync((await (await download).path())!);
-    expect(bytes.subarray(0, 4).toString('hex'), 'a WebM (EBML) file').toBe('1a45dfa3');
+    if (container === 'webm') expect(bytes.subarray(0, 4).toString('hex'), 'a WebM (EBML) file').toBe('1a45dfa3');
+    else expect(bytes.subarray(4, 8).toString('latin1'), 'an MP4 (ftyp) file').toBe('ftyp');
 
-    const decoded = await page.evaluate(async ({ b64, src }: { b64: string; src: string }) => {
+    const decoded = await page.evaluate(async ({ b64, src, type }: { b64: string; src: string; type: string }) => {
       const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const video = document.createElement('video');
       video.muted = true;
-      video.src = URL.createObjectURL(new Blob([raw], { type: 'video/webm' }));
+      video.src = URL.createObjectURL(new Blob([raw], { type }));
       await new Promise<void>((resolve, reject) => {
         video.onloadeddata = () => resolve();
         video.onerror = () => reject(new Error(`video decode failed: ${String(video.error?.message)}`));
@@ -1351,7 +1483,7 @@ test.describe('J5 · text, mask, effect stack and track matte → WebM and MP4 �
       const count = new Function(`return (${src})`)() as (d: ArrayLike<number>, w: number, h: number) => { left: number; right: number; half: number };
       const data = ctx.getImageData(0, 0, c.width, c.height).data;
       return { width: c.width, cornerAlpha: data[3]!, ...count(data, c.width, c.height) };
-    }, { b64: bytes.toString('base64'), src: countGreenSource });
+    }, { b64: bytes.toString('base64'), src: countGreenSource, type: container === 'webm' ? 'video/webm' : 'video/mp4' });
 
     expect(decoded.width).toBe(320);
     expect(decoded.cornerAlpha, 'a decoded frame was drawn (the background is opaque)').toBe(255);
@@ -1360,29 +1492,89 @@ test.describe('J5 · text, mask, effect stack and track matte → WebM and MP4 �
     expect(decoded.right, `decoded right half ${JSON.stringify(decoded)}`).toBeLessThanOrEqual(decoded.half * 0.005);
     expect(Math.abs(decoded.left - expectedLeft), `decoded left ${String(decoded.left)} vs preview ${expectedLeft.toFixed(0)}`).toBeLessThanOrEqual(expectedLeft * 0.35);
   });
-
-  test.fixme('the same journey through an MP4 export [MP4 R7]', () => {
-    // Text + mask + effects + track matte are real since R5 (the WebM test above). Remaining: export
-    // MP4 (R7), decode it back and compare with the preview the same way.
-  });
+  }
 });
 
 /* ------------------------------------------------------------------------------------------ J6 */
 
 test.describe('J6 · multi-clip audio → export → mixdown parity', () => {
-  test.fixme('two audio clips are mixed into the export and match the preview mix [R7]', () => {
-    // Steps: import two clips at different offsets → export WebM with Opus → decode the audio track →
-    // compare against an offline mix of the same clips within a documented tolerance.
-  });
+  // J6 (two clips mixed into WebM and MP4, compared with the known mix; a precomp's audio joining at
+  // its placement; each composition exporting only its own) is in tests/e2e/r7-export.spec.ts, with
+  // the WAV and tone-measurement helpers it needs. A pre-R7.7 project's audio is checked to be the
+  // same as before in tests/unit/composition-audio.test.ts (the v9 fixture through the v10 migration).
 });
 
 /* ------------------------------------------------------------------------------------------ J7 */
 
 test.describe('J7 · crash recovery and two-tab guard', () => {
-  test.fixme('an unsaved edit survives a crash and a second tab cannot overwrite the project [R8.5]', () => {
-    // Covered piecemeal today by tests/e2e/persistence.spec.ts and the project write guard
-    // (apps/motionforge/src/platform/project-write-guard.ts). The journey combines them:
-    // edit → kill the page without saving → reopen → recover → open a second tab → assert the guard.
+  /**
+   * R8.5: one journey across the two protections, which were tested only piecemeal
+   * (`persistence.spec.ts`, `project-two-tabs.spec.ts`). Every wait is a condition: the journal
+   * row that holds the edit, the recovery banner, the lock's refusal notice. A crash is a page
+   * closed without saving or unload handlers, in the same browser profile.
+   *
+   * 1. Save a project with one layer, add a second; autosave journals it (read from IndexedDB).
+   * 2. Crash. A new tab offers the unsaved work back by its layer count; restoring keeps it unsaved.
+   * 3. A second tab opens the same project: it is told another tab owns it; its explicit save and
+   *    its autosave are both refused with that sentence, and the stored records do not change.
+   * 4. The owner saves; the stored project has the recovered two layers.
+   */
+  test('an unsaved edit survives a crash and a second tab cannot overwrite the project [R8.5]', async ({ page, context }) => {
+    test.setTimeout(180_000);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Create a project' }).first().click();
+    await page.getByRole('button', { name: 'Save project' }).click();
+    await expect(page.getByText('Project saved.')).toBeVisible();
+    await page.keyboard.press('F2');
+    await page.getByLabel('Project name').fill('J7 Reel');
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    await page.getByRole('button', { name: 'Layers panel', exact: true }).click();
+    await addFromMenu(page, 'Solid');
+    await page.getByRole('button', { name: 'Save project' }).click();
+    await expect(page.getByText('Project saved.').first()).toBeVisible();
+    await expect(layersPanel(page).getByRole('row')).toHaveCount(1);
+    await expect.poll(async () => (await projectRecords(page)).filter((r) => r.key.startsWith('project:')).length).toBe(1);
+
+    // 1. An unsaved second layer, journalled by autosave.
+    await addFromMenu(page, 'Solid');
+    await expect(layersPanel(page).getByRole('row')).toHaveCount(2);
+    await waitForAutosavedLayers(page, 2);
+
+    // 2. Crash, then come back in a new tab.
+    await page.close({ runBeforeUnload: false });
+    const back = await context.newPage();
+    await back.goto('/');
+    await back.getByRole('option', { name: /J7 Reel/ }).click();
+    await back.getByRole('button', { name: 'Media', exact: true }).click();
+    const banner = back.getByTestId('recovery-banner');
+    await expect(banner).toBeVisible({ timeout: 10_000 });
+    await expect(banner).toContainText('2 layers');
+    await back.getByRole('button', { name: 'Restore unsaved changes' }).click();
+    await back.getByRole('button', { name: 'Layers panel', exact: true }).click();
+    await expect(layersPanel(back).getByRole('row')).toHaveCount(2);
+    await expect(back.locator('[data-dirty]').first()).toHaveAttribute('data-dirty', 'true');
+
+    // 3. A second tab on the same project is refused, visibly, and writes nothing.
+    const intruder = await context.newPage();
+    await intruder.goto('/');
+    await intruder.getByRole('option', { name: /J7 Reel/ }).click();
+    await expect(intruder.getByTestId('project-conflict-warning')).toContainText('Another tab owns');
+    const before = await projectRecords(back);
+    await intruder.getByRole('button', { name: 'Layers panel', exact: true }).click();
+    await addFromMenu(intruder, 'Rectangle');
+    await intruder.getByRole('button', { name: 'Save project' }).click();
+    await expect(intruder.getByText(/could not be written: Another tab owns/)).toBeVisible();
+    // The edit's autosave runs after its debounce and is refused with the same sentence.
+    await expect(intruder.getByText(/Autosave failed \(Another tab owns/).first()).toBeVisible({ timeout: 15_000 });
+    expect(await projectRecords(back), 'the second tab wrote nothing').toEqual(before);
+
+    // 4. The owner saves what it recovered.
+    await back.getByRole('button', { name: 'Save project' }).click();
+    await expect(back.getByText('Project saved.').first()).toBeVisible();
+    await expect.poll(async () => {
+      const row = (await projectRecords(back)).find((r) => r.key.startsWith('project:'));
+      return row ? (JSON.parse(row.value) as { compositions: { layers: unknown[] }[] }).compositions[0]!.layers.length : -1;
+    }).toBe(2);
   });
 });
 
@@ -1511,14 +1703,14 @@ test.describe('J8 · long timeline: zoom, scroll, edit the last frame, work-area
     await expect(range, 'with a work area set, export defaults to it').toHaveValue('workArea');
     await expect(range.locator('option:checked')).toHaveText('Work area (10–14, 5 frames)');
     await page.getByRole('combobox', { name: 'Export size' }).selectOption('1');
-    await page.getByRole('button', { name: 'Image sequence', exact: true }).click();
+    await startExport(page, { format: 'sequence' });
     const queue = page.getByTestId('export-queue');
     await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
     const downloads: Download[] = [];
     page.on('download', (d) => { downloads.push(d); });
     await queue.getByRole('button', { name: 'Save 5 files' }).click();
     await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(5);
-    await page.waitForTimeout(500);
+    await observeFor(page, 500, 'an absence: no sixth download follows the five');
     expect(downloads, 'exactly the work area’s frames, no more').toHaveLength(5);
     const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
     files.sort((a, b) => a.name.localeCompare(b.name));

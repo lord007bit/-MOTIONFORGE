@@ -11,6 +11,40 @@
 import type { RgbaImage } from './frame-source.js';
 
 /**
+ * One reusable 2D canvas, CPU-backed (BUG-52).
+ *
+ * Every frame of a sequence used to create two new `OffscreenCanvas`es (encode, then decode for
+ * verification). Chromium backs a 2D canvas with GPU-process memory that is only reclaimed when the
+ * canvas is garbage-collected, and an export loop allocates faster than collection runs: a 1080p
+ * export grew the GPU process by ~17 MB per frame (measured with an empty composition), until
+ * SwiftShader lost the device around frame 190 and the job failed verification.
+ *
+ * So each role keeps one canvas, resized only when the frame size changes, and asks for
+ * `willReadFrequently`, which keeps the backing store in CPU memory: both roles move pixels
+ * between the canvas and script (`putImageData`, `getImageData`), so GPU backing only adds copies.
+ * Sharing is safe because the canvas is used synchronously between awaits, and `convertToBlob`
+ * snapshots the bitmap when it is called.
+ */
+function reusableCanvas(): (width: number, height: number) => OffscreenCanvasRenderingContext2D {
+  let canvas: OffscreenCanvas | null = null;
+  let ctx: OffscreenCanvasRenderingContext2D | null = null;
+  return (width, height) => {
+    if (!canvas || !ctx) {
+      canvas = new OffscreenCanvas(width, height);
+      ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) {
+        canvas = null;
+        throw new Error('export: OffscreenCanvas 2D context unavailable');
+      }
+    } else if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    return ctx;
+  };
+}
+
+/**
  * Encode via `OffscreenCanvas.convertToBlob`.
  *
  * `convertToBlob` is the platform's own PNG/JPEG encoder — no dependency, and its output is
@@ -19,31 +53,33 @@ import type { RgbaImage } from './frame-source.js';
 export function createCanvasImageEncoder(): {
   encode(image: RgbaImage, format: 'png' | 'jpeg', quality: number): Promise<Uint8Array>;
 } {
+  const context = reusableCanvas();
   return {
     async encode(image, format, quality) {
-      const canvas = new OffscreenCanvas(image.width, image.height);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('export: OffscreenCanvas 2D context unavailable');
+      const ctx = context(image.width, image.height);
       /**
        * `putImageData` writes the bytes literally — no colour management, no premultiplication
        * round trip. `drawImage` would apply both, and the verifier's comparison against the
-       * renderer's own bytes would then fail for a reason that is not a defect.
+       * renderer's own bytes would then fail for a reason that is not a defect. It replaces every
+       * pixel of a canvas this size, so nothing from the previous frame survives.
        */
       ctx.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0);
-      const blob = await canvas.convertToBlob({ type: format === 'png' ? 'image/png' : 'image/jpeg', quality });
+      const blob = await ctx.canvas.convertToBlob({ type: format === 'png' ? 'image/png' : 'image/jpeg', quality });
       return new Uint8Array(await blob.arrayBuffer());
     },
   };
 }
+
+const decodeContext = reusableCanvas();
 
 /** Decode PNG/JPEG bytes back to pixels, for the still-export verification step. */
 export async function decodeImageBytes(bytes: Uint8Array): Promise<RgbaImage> {
   const blob = new Blob([bytes as unknown as BlobPart], { type: 'image/png' });
   const bitmap = await createImageBitmap(blob);
   try {
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('export: OffscreenCanvas 2D context unavailable');
+    const ctx = decodeContext(bitmap.width, bitmap.height);
+    // Not cleared: `copy` replaces every pixel, transparent ones included.
+    ctx.globalCompositeOperation = 'copy';
     ctx.drawImage(bitmap, 0, 0);
     const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
     return { width: bitmap.width, height: bitmap.height, data: data.data };
@@ -70,7 +106,7 @@ export async function decodeImageBytes(bytes: Uint8Array): Promise<RgbaImage> {
  *    Resolvers are therefore keyed by the timestamp the frame was submitted with, which is stable
  *    under reordering, rather than by arrival order.
  */
-export function createVideoDecodeSession(config: { readonly codec: string; readonly width: number; readonly height: number }): {
+export function createVideoDecodeSession(config: { readonly codec: string; readonly width: number; readonly height: number; readonly description?: Uint8Array | null }): {
   /** Submit one chunk and resolve with the pixels for *that* chunk. Frames must be decoded in order. */
   decodeFrame: (chunk: { readonly data: Uint8Array; readonly isKey: boolean }, index: number) => Promise<RgbaImage | null>;
   /** Flush any frames the decoder is holding. Call once, after the last frame. */
@@ -121,7 +157,17 @@ export function createVideoDecodeSession(config: { readonly codec: string; reado
     },
   });
 
-  decoder.configure({ codec: config.codec, codedWidth: config.width, codedHeight: config.height });
+  /**
+   * `description` is the container's configuration record (R7.3): H.264 in MP4 is stored as
+   * length-prefixed NAL units, and a decoder cannot read those without the `avcC` that says how
+   * long the prefixes are. It is read back from the produced file, as a player would.
+   */
+  decoder.configure({
+    codec: config.codec,
+    codedWidth: config.width,
+    codedHeight: config.height,
+    ...(config.description ? { description: config.description as unknown as AllowSharedBufferSource } : {}),
+  });
 
   return {
     decodeFrame(chunk, index) {

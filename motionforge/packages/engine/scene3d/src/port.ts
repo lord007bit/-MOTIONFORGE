@@ -107,6 +107,19 @@ export interface Scene3DRendererLike {
    */
   readonly outputColorSpace?: string;
   /**
+   * Render with a tone-mapping curve (R6 follow-up F3).
+   *
+   * three's renderer applies `toneMapping` only to screen output, never to a render target, and
+   * every 3D render here goes to a target. The bridge implements this with three's
+   * `DirectRenderPipeline`, which applies the curve in each material's output — what three's WebGL
+   * renderer always did — so blending, alpha and the target are exactly as for an untone-mapped
+   * render, and the solid background colour (a clear, not a material) stays the authored value.
+   *
+   * Optional so a test double need not model it; a renderer without it draws untone-mapped, and
+   * `renderScene` says so in its result.
+   */
+  renderToneMapped?(scene: unknown, camera: unknown, target: unknown, mapping: { readonly operator: 'aces' | 'agx' | 'neutral' | 'reinhard'; readonly exposure: number }): void;
+  /**
    * Per-frame counters.
    *
    * `drawCalls` is the number of GPU draw calls this frame — the number a performance report
@@ -123,7 +136,7 @@ export interface Scene3DRendererLike {
 /** Outcome of one render, with the numbers the perf report needs. */
 export interface Scene3DRenderResult {
   readonly rendered: boolean;
-  /** Why not, when `rendered` is false. Never a silent skip. */
+  /** Why not, when `rendered` is false; what was not honoured, when it is true. Never a silent skip. */
   readonly reason: string | null;
   /** Objects submitted this frame (from the graph, not from three). */
   readonly objectCount: number;
@@ -199,12 +212,19 @@ export function renderScene(request: Scene3DRenderRequest): Scene3DRenderResult 
   const attached = attach();
   renderer.setSize(target.width, target.height, false);
   renderer.setRenderTarget(attached);
-  renderer.render(handle.scene, handle.camera);
+  const mapping = ir.toneMapping && ir.toneMapping.operator !== 'none' ? ir.toneMapping : null;
+  let reason: string | null = null;
+  if (mapping && typeof renderer.renderToneMapped === 'function') {
+    renderer.renderToneMapped(handle.scene, handle.camera, attached, { operator: mapping.operator as 'aces' | 'agx' | 'neutral' | 'reinhard', exposure: mapping.exposure });
+  } else {
+    renderer.render(handle.scene, handle.camera);
+    if (mapping) reason = 'this renderer cannot tone map; drawn without the curve';
+  }
   const infoAfter = drawCalls(renderer);
 
   return {
     rendered: true,
-    reason: null,
+    reason,
     objectCount: handle.objects.size,
     drawCallsBefore: infoBefore,
     drawCallsAfter: infoAfter,

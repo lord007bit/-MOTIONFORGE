@@ -33,6 +33,12 @@ export interface EncodedChunkSink {
     readonly durationUs: number;
     readonly data: Uint8Array;
     readonly isKey: boolean;
+    /**
+     * The encoder's `decoderConfig.description`, on the first chunk that carries one (R7.3): an
+     * `avcC` for H.264 in `avc` format, an `OpusHead` for Opus. The MP4 muxer needs it before it
+     * can describe the track; the WebM muxer ignores it.
+     */
+    readonly description?: Uint8Array | null;
   }): void | Promise<void>;
 }
 
@@ -44,6 +50,12 @@ export interface VideoEncoderAdapterOptions {
   readonly framerate: number;
   /** Force a keyframe every N frames. 0 disables periodic keyframes. */
   readonly keyframeInterval?: number;
+  /**
+   * H.264 only: `avc` (length-prefixed NAL units plus an `avcC` description, what MP4 stores) or
+   * `annexb` (start codes). Defaults to `avc`, because the only container that carries H.264 here
+   * is MP4.
+   */
+  readonly avcFormat?: 'avc' | 'annexb';
   readonly sink: EncodedChunkSink;
 }
 
@@ -134,8 +146,16 @@ export async function createVideoEncoder(options: VideoEncoderAdapterOptions): P
   let sinkChain: Promise<void> = Promise.resolve();
 
   const encoder = new Encoder({
-    output: (chunk) => {
+    output: (chunk, metadata) => {
       chunksProduced += 1;
+      let fresh: Uint8Array | null = null;
+      if (!description && metadata?.decoderConfig?.description) {
+        const source = metadata.decoderConfig.description;
+        fresh = source instanceof ArrayBuffer
+          ? new Uint8Array(source.slice(0))
+          : new Uint8Array((source as ArrayBufferView).buffer.slice((source as ArrayBufferView).byteOffset, (source as ArrayBufferView).byteOffset + (source as ArrayBufferView).byteLength));
+        description = fresh;
+      }
       const data = new Uint8Array(chunk.byteLength);
       chunk.copyTo(data);
       const payload = {
@@ -143,6 +163,7 @@ export async function createVideoEncoder(options: VideoEncoderAdapterOptions): P
         durationUs: chunk.duration ?? 0,
         data,
         isKey: chunk.type === 'key',
+        ...(fresh ? { description: fresh } : {}),
       };
       /**
        * Chained rather than awaited: `output` is a callback with no return value, so the only way
@@ -166,6 +187,7 @@ export async function createVideoEncoder(options: VideoEncoderAdapterOptions): P
     bitrate: options.bitrate,
     framerate: options.framerate,
     latencyMode: 'quality',
+    ...(options.codec.startsWith('avc1') ? { avc: { format: options.avcFormat ?? 'avc' } } : {}),
   });
 
   const keyframeInterval = options.keyframeInterval ?? 60;
@@ -316,7 +338,7 @@ export async function createAudioEncoder(options: AudioEncoderAdapterOptions): P
         description =
           source instanceof ArrayBuffer
             ? new Uint8Array(source.slice(0))
-            : new Uint8Array((source as ArrayBufferView).buffer.slice(0));
+            : new Uint8Array((source as ArrayBufferView).buffer.slice((source as ArrayBufferView).byteOffset, (source as ArrayBufferView).byteOffset + (source as ArrayBufferView).byteLength));
       }
       const data = new Uint8Array(chunk.byteLength);
       chunk.copyTo(data);

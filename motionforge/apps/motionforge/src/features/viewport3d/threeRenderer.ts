@@ -25,7 +25,11 @@
  * as a constraint in ADR-0005 rather than glossed: the alternative (an `ExternalTexture` node
  * material) was tried first and failed, which is how the XR path came to be the accepted one.
  */
-import { ClippingGroup, Plane, Vector3, type Scene, type Camera, RenderTarget, DepthTexture, FloatType, DepthFormat, WebGPURenderer } from 'three/webgpu';
+import {
+  ClippingGroup, Plane, Vector3, type Scene, type Camera, RenderTarget, DepthTexture, FloatType, DepthFormat, WebGPURenderer,
+  DirectRenderPipeline, ACESFilmicToneMapping, AgXToneMapping, NeutralToneMapping, ReinhardToneMapping, LinearSRGBColorSpace,
+  type ToneMapping,
+} from 'three/webgpu';
 import type { WebGPURenderer as RendererType } from 'three/webgpu';
 import type { ThreeBridge } from '../../platform/scene3d-runtime';
 import type { Scene3DRendererLike } from '@mf/scene3d';
@@ -117,6 +121,64 @@ class ThreeBridgeImpl implements ThreeBridge {
     this.backend = backend;
     this.device = device;
     this.renderer = renderer as unknown as ThreeBridgeImpl['renderer'];
+    /**
+     * Tone mapping (F3) is offered on the renderer object itself because `renderScene` receives
+     * the renderer, not the bridge. A method on this instance, stated here, rather than a subclass
+     * of three's renderer: the bridge is the one module that may know three's classes.
+     */
+    (this.renderer as { renderToneMapped?: Scene3DRendererLike['renderToneMapped'] }).renderToneMapped = (scene, camera, target, mapping) => {
+      this.renderToneMapped(scene as Scene, camera as Camera, target as RenderTarget, mapping);
+    };
+  }
+
+  private pipeline: DirectRenderPipeline | null = null;
+
+  /**
+   * Draw with a tone-mapping curve into a render target (F3).
+   *
+   * three's renderer applies `toneMapping` only to its **output** target, through a full-screen
+   * pass from an intermediate buffer when the output is the canvas. Two of its facts make the
+   * target route work without that pass:
+   *
+   *  - `setOutputRenderTarget(target)` makes the target count as output, so `toneMapping` applies;
+   *  - `DirectRenderPipeline` applies output processing in each material's shader instead of in a
+   *    second pass (what three's WebGL renderer always did), and renders straight into the target.
+   *
+   * So the render goes into the same target, with the same blending and depth, as an untone-mapped
+   * one; only material colours change. The solid background colour is a clear, not a material, and
+   * stays the authored value. `outputColorSpace` is set to linear because the target is
+   * `rgba8unorm-srgb` and encodes on write (BUG-45): the default (sRGB) would encode twice.
+   *
+   * Every renderer setting touched is restored, so the next untone-mapped render is unchanged.
+   */
+  private renderToneMapped(scene: Scene, camera: Camera, target: RenderTarget, mapping: { readonly operator: 'aces' | 'agx' | 'neutral' | 'reinhard'; readonly exposure: number }): void {
+    const three = this.three;
+    const curve: Record<typeof mapping.operator, ToneMapping> = {
+      aces: ACESFilmicToneMapping,
+      agx: AgXToneMapping,
+      neutral: NeutralToneMapping,
+      reinhard: ReinhardToneMapping,
+    };
+    const previous = {
+      toneMapping: three.toneMapping,
+      exposure: three.toneMappingExposure,
+      colorSpace: three.outputColorSpace,
+      output: three.getOutputRenderTarget(),
+    };
+    three.toneMapping = curve[mapping.operator];
+    three.toneMappingExposure = 2 ** mapping.exposure;
+    three.outputColorSpace = LinearSRGBColorSpace;
+    three.setOutputRenderTarget(target);
+    three.setRenderTarget(target);
+    try {
+      this.pipeline ??= new DirectRenderPipeline(three);
+      this.pipeline.render(scene, camera);
+    } finally {
+      three.toneMapping = previous.toneMapping;
+      three.toneMappingExposure = previous.exposure;
+      three.outputColorSpace = previous.colorSpace;
+      three.setOutputRenderTarget(previous.output);
+    }
   }
 
   attachTarget(texture: GPUTexture, width: number, height: number, useDepth: boolean): unknown {

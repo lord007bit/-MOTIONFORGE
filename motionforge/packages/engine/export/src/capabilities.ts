@@ -10,7 +10,9 @@
  * That decision only means something if the capability answer is measured rather than assumed. The
  * environment this was developed in is a good example of why: Chromium 131 on Linux reports a
  * `VideoEncoder` and an `AudioEncoder` exist, will happily construct an `avc1.42001f` config
- * object, and then reports `supported: false` for it because no H.264 encoder is built in. It also
+ * object, and then reports `supported: false` for it at 1080p. (R7.1 found the reason on
+ * Chromium 147: `42001f` is Baseline level 3.1, which caps a frame at 720p; the same browser
+ * accepts `avc1.640028`, High 4.0, at 1080p. Levels are now computed from the size.) It also
  * *throws* for some codec strings rather than returning a negative answer. Treating "the
  * constructor accepted my object" as support would have produced an MP4 export option that failed
  * at frame 1 — or worse, one that silently wrote an empty video track.
@@ -22,6 +24,8 @@
  * timing, and the brief's requirement that unsupported combinations are *reported* rather than
  * silently substituted rules that out.
  */
+
+import { codecStringCandidates } from './codec-config.js';
 
 /** Video codecs this exporter knows how to mux. */
 export const EXPORT_VIDEO_CODECS = ['vp8', 'vp9', 'av1', 'h264'] as const;
@@ -36,17 +40,28 @@ export const EXPORT_CONTAINERS = ['webm', 'mp4'] as const;
 export type ExportContainer = (typeof EXPORT_CONTAINERS)[number];
 
 /**
- * The codec string handed to WebCodecs for each codec.
+ * What each container can carry, in this exporter (R7.1).
  *
- * The H.264 and AAC entries are here because a browser with those encoders should be able to use
- * them, not because they work here. `vp09.00.10.08` is profile 0, level 1.0, 8-bit — the safest
- * 4:2:0 string, accepted by every VP9 implementation tested.
+ * WebM: VP8, VP9, AV1 with Opus (`webm.ts`). MP4: H.264, AV1, VP9 with AAC or Opus (`mp4.ts`,
+ * ADR-0025), listed in the order C3 prefers them — H.264 first because it plays everywhere, then
+ * AV1, then VP9. VP8 has no MP4 mapping and is not offered there.
+ */
+export const CONTAINER_CODECS: Readonly<Record<ExportContainer, { readonly video: readonly ExportVideoCodec[]; readonly audio: readonly ExportAudioCodec[] }>> = Object.freeze({
+  webm: Object.freeze({ video: Object.freeze(['vp9', 'av1', 'vp8'] as const), audio: Object.freeze(['opus'] as const) }),
+  mp4: Object.freeze({ video: Object.freeze(['h264', 'av1', 'vp9'] as const), audio: Object.freeze(['aac', 'opus'] as const) }),
+});
+
+/**
+ * The codec strings the **WebM** path has always used, unchanged by R7 so existing WebM exports
+ * stay byte-for-byte what they were. `vp09.00.10.08` is profile 0, level 1.0, 8-bit; Chromium's
+ * VP9 and AV1 encoders do not enforce the level. The MP4 path asks for size-correct levels
+ * instead (`codec-config.ts`), because H.264 encoders do enforce them.
  */
 const VIDEO_CODEC_STRING: Readonly<Record<ExportVideoCodec, string>> = Object.freeze({
   vp8: 'vp8',
   vp9: 'vp09.00.10.08',
   av1: 'av01.0.04M.08',
-  h264: 'avc1.42001f',
+  h264: 'avc1.640028',
 });
 
 const AUDIO_CODEC_STRING: Readonly<Record<ExportAudioCodec, string>> = Object.freeze({
@@ -54,32 +69,43 @@ const AUDIO_CODEC_STRING: Readonly<Record<ExportAudioCodec, string>> = Object.fr
   aac: 'mp4a.40.2',
 });
 
-/**
- * Only WebM containers are written. MP4 would need a fragmented-MP4 muxer, which cannot be
- * verified in an environment with no H.264 or AAC encoder — see `webm.ts`.
- */
-const CONTAINER_FOR_CODEC: Readonly<Record<ExportVideoCodec, ExportContainer | null>> = Object.freeze({
-  vp8: 'webm',
-  vp9: 'webm',
-  av1: 'webm',
-  h264: null,
+const CODEC_LABEL: Readonly<Record<ExportVideoCodec | ExportAudioCodec, string>> = Object.freeze({
+  vp8: 'VP8',
+  vp9: 'VP9',
+  av1: 'AV1',
+  h264: 'H.264',
+  opus: 'Opus',
+  aac: 'AAC',
 });
 
-const AUDIO_CONTAINER: Readonly<Record<ExportAudioCodec, ExportContainer | null>> = Object.freeze({
-  opus: 'webm',
-  aac: null,
-});
+/** The name a person reads for a codec ("H.264", not "h264"). */
+export function codecLabel(codec: ExportVideoCodec | ExportAudioCodec): string {
+  return CODEC_LABEL[codec];
+}
 
 export interface VideoCapability {
   readonly codec: ExportVideoCodec;
   readonly supported: boolean;
   /** Why it is not supported, when it is not. Populated from the browser's own answer. */
   readonly reason: string | null;
+  /** The codec string the browser accepted, at the probe size. */
+  readonly codecString?: string | null;
 }
 
 export interface AudioCapability {
   readonly codec: ExportAudioCodec;
   readonly supported: boolean;
+  readonly reason: string | null;
+}
+
+/** One cell of the capability matrix: a container/video/audio triple and whether it can be made. */
+export interface CapabilityCell {
+  readonly container: ExportContainer;
+  readonly videoCodec: ExportVideoCodec;
+  /** `null` means video-only. */
+  readonly audioCodec: ExportAudioCodec | null;
+  readonly available: boolean;
+  /** Why not, in a sentence, when it is not available. */
   readonly reason: string | null;
 }
 
@@ -97,6 +123,11 @@ export interface EncodingCapabilities {
    * refuse rather than produce with a missing track.
    */
   readonly combinations: readonly ExportCombination[];
+  /**
+   * Every combination this exporter can write, available or not, each with its reason (R7.1).
+   * The export dialog shows unavailable options disabled, with the reason, from this list.
+   */
+  readonly matrix: readonly CapabilityCell[];
   /** Human-readable summary of what was measured, for the evidence record. */
   readonly summarisedAt: string;
 }
@@ -111,46 +142,40 @@ export interface ExportCombination {
 /**
  * Probe one video codec.
  *
- * `isConfigSupported` is wrapped in `try/catch` **per codec** rather than once around the loop.
+ * `isConfigSupported` is wrapped in `try/catch` **per candidate** rather than once around the loop.
  * Measured behaviour: some codec strings throw `TypeError` (invalid configuration) instead of
  * resolving to `{supported: false}`. If the catch were outside the loop, one throw would abandon
  * detection for every remaining codec and the report would blame the wrong ones.
  */
-async function probeVideo(codec: ExportVideoCodec, width: number, height: number, bitrate: number): Promise<VideoCapability> {
+async function probeVideo(
+  codec: ExportVideoCodec,
+  width: number,
+  height: number,
+  bitrate: number,
+  framerate = 30,
+  candidates: readonly string[] = codecStringCandidates(codec, width, height, framerate),
+): Promise<VideoCapability> {
   const Encoder = (globalThis as { VideoEncoder?: typeof VideoEncoder }).VideoEncoder;
   if (!Encoder || typeof Encoder.isConfigSupported !== 'function') {
-    return { codec, supported: false, reason: 'VideoEncoder is not available in this browser.' };
+    return { codec, supported: false, reason: 'VideoEncoder is not available in this browser.', codecString: null };
   }
-  if (CONTAINER_FOR_CODEC[codec] === null) {
-    return { codec, supported: false, reason: `No ${codec} container is implemented by this exporter.` };
+  const answers: string[] = [];
+  for (const codecString of candidates) {
+    try {
+      const result = await Encoder.isConfigSupported({ codec: codecString, width, height, bitrate, framerate });
+      if (result.supported) return { codec, supported: true, reason: null, codecString };
+      answers.push(`The browser reported ${codecString} as unsupported at ${String(width)}×${String(height)}.`);
+    } catch (error) {
+      answers.push(`Probing ${codecString} threw: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
-  try {
-    const result = await Encoder.isConfigSupported({
-      codec: VIDEO_CODEC_STRING[codec],
-      width,
-      height,
-      bitrate,
-      framerate: 30,
-    });
-    return result.supported
-      ? { codec, supported: true, reason: null }
-      : { codec, supported: false, reason: `The browser reported ${VIDEO_CODEC_STRING[codec]} as unsupported.` };
-  } catch (error) {
-    return {
-      codec,
-      supported: false,
-      reason: `Probing ${VIDEO_CODEC_STRING[codec]} threw: ${error instanceof Error ? error.message : String(error)}`,
-    };
-  }
+  return { codec, supported: false, reason: answers.join(' '), codecString: null };
 }
 
 async function probeAudio(codec: ExportAudioCodec, sampleRate: number, channels: number, bitrate: number): Promise<AudioCapability> {
   const Encoder = (globalThis as { AudioEncoder?: typeof AudioEncoder }).AudioEncoder;
   if (!Encoder || typeof Encoder.isConfigSupported !== 'function') {
     return { codec, supported: false, reason: 'AudioEncoder is not available in this browser.' };
-  }
-  if (AUDIO_CONTAINER[codec] === null) {
-    return { codec, supported: false, reason: `No ${codec} container is implemented by this exporter.` };
   }
   try {
     const result = await Encoder.isConfigSupported({
@@ -171,7 +196,7 @@ async function probeAudio(codec: ExportAudioCodec, sampleRate: number, channels:
   }
 }
 
-/** The exact WebCodecs codec string for a codec. Used by the encoder adapters. */
+/** The exact WebCodecs codec string the WebM path uses for a codec. */
 export function videoCodecString(codec: ExportVideoCodec): string {
   return VIDEO_CODEC_STRING[codec];
 }
@@ -180,28 +205,77 @@ export function audioCodecString(codec: ExportAudioCodec): string {
   return AUDIO_CODEC_STRING[codec];
 }
 
-/** The container a video codec can be written to, or `null` when none is implemented. */
-export function containerForVideo(codec: ExportVideoCodec): ExportContainer | null {
-  return CONTAINER_FOR_CODEC[codec];
+/** The containers a video codec can be written to. */
+export function containersForVideo(codec: ExportVideoCodec): readonly ExportContainer[] {
+  return EXPORT_CONTAINERS.filter((container) => CONTAINER_CODECS[container].video.includes(codec));
 }
 
-export function containerForAudio(codec: ExportAudioCodec): ExportContainer | null {
-  return AUDIO_CONTAINER[codec];
+/** Build the matrix and the available combinations from per-codec answers. Pure; exported for tests. */
+export function buildCapabilityMatrix(
+  video: readonly VideoCapability[],
+  audio: readonly AudioCapability[],
+): { readonly matrix: readonly CapabilityCell[]; readonly combinations: readonly ExportCombination[]; readonly containers: readonly ExportContainer[] } {
+  const matrix: CapabilityCell[] = [];
+  for (const container of EXPORT_CONTAINERS) {
+    const carries = CONTAINER_CODECS[container];
+    for (const videoCodec of carries.video) {
+      const v = video.find((entry) => entry.codec === videoCodec);
+      const videoReason = !v ? `${codecLabel(videoCodec)} was not probed.` : v.supported ? null : v.reason ?? `${codecLabel(videoCodec)} cannot be encoded in this browser.`;
+      matrix.push({ container, videoCodec, audioCodec: null, available: videoReason === null, reason: videoReason });
+      for (const audioCodec of carries.audio) {
+        const a = audio.find((entry) => entry.codec === audioCodec);
+        const audioReason = !a ? `${codecLabel(audioCodec)} was not probed.` : a.supported ? null : a.reason ?? `${codecLabel(audioCodec)} cannot be encoded in this browser.`;
+        const reason = videoReason ?? audioReason;
+        matrix.push({ container, videoCodec, audioCodec, available: reason === null, reason });
+      }
+    }
+  }
+  const combinations = matrix
+    .filter((cell) => cell.available)
+    .map(({ container, videoCodec, audioCodec }) => ({ container, videoCodec, audioCodec }));
+  const containers = EXPORT_CONTAINERS.filter((container) => combinations.some((c) => c.container === container));
+  return { matrix, combinations, containers };
+}
+
+/**
+ * The combination to preselect for a container (C3): the first available video codec in the
+ * container's preference order, with the first available audio codec when audio is wanted.
+ * For MP4 that is H.264 + AAC where both encode, otherwise AV1 or VP9 with Opus.
+ */
+export function preferredCombination(
+  capabilities: Pick<EncodingCapabilities, 'combinations'>,
+  container: ExportContainer,
+  withAudio: boolean,
+): ExportCombination | null {
+  const carries = CONTAINER_CODECS[container];
+  for (const videoCodec of carries.video) {
+    if (!withAudio) {
+      const found = capabilities.combinations.find((c) => c.container === container && c.videoCodec === videoCodec && c.audioCodec === null);
+      if (found) return found;
+      continue;
+    }
+    for (const audioCodec of carries.audio) {
+      const found = capabilities.combinations.find((c) => c.container === container && c.videoCodec === videoCodec && c.audioCodec === audioCodec);
+      if (found) return found;
+    }
+  }
+  return null;
 }
 
 /**
  * Probe everything.
  *
- * The size and bitrate are those of the smallest thing the exporter will ever ask for, because
- * `isConfigSupported` answers for a *specific configuration*: a browser can support 720p VP9 and
- * refuse 8K. The caller re-probes at the real export size before starting a job; this function is
- * the "what can this browser do at all" pass that drives the UI.
+ * The size and bitrate are those of a typical export (1080p30), because `isConfigSupported`
+ * answers for a *specific configuration*: a browser can support 720p VP9 and refuse 8K, and an
+ * H.264 level that is fine at 720p is refused at 1080p. The caller re-probes at the real export
+ * size before starting a job (`resolveVideoCodecString`); this function is the "what can this
+ * browser do at all" pass that drives the UI.
  */
 export async function detectEncodingCapabilities(
   options: { readonly width?: number; readonly height?: number; readonly bitrate?: number } = {},
 ): Promise<EncodingCapabilities> {
-  const width = options.width ?? 1280;
-  const height = options.height ?? 720;
+  const width = options.width ?? 1920;
+  const height = options.height ?? 1080;
   const bitrate = options.bitrate ?? 5_000_000;
 
   const videoEncoderPresent = typeof (globalThis as { VideoEncoder?: unknown }).VideoEncoder === 'function';
@@ -212,22 +286,7 @@ export async function detectEncodingCapabilities(
     Promise.all(EXPORT_AUDIO_CODECS.map((codec) => probeAudio(codec, 48_000, 2, 128_000))),
   ]);
 
-  const usableVideo = video.filter((v) => v.supported);
-  const usableAudio = audio.filter((a) => a.supported);
-
-  const containers = [...new Set(usableVideo.map((v) => CONTAINER_FOR_CODEC[v.codec]).filter((c): c is ExportContainer => c !== null))];
-
-  const combinations: ExportCombination[] = [];
-  for (const v of usableVideo) {
-    const container = CONTAINER_FOR_CODEC[v.codec];
-    if (!container) continue;
-    combinations.push({ container, videoCodec: v.codec, audioCodec: null });
-    for (const a of usableAudio) {
-      if (AUDIO_CONTAINER[a.codec] !== container) continue;
-      combinations.push({ container, videoCodec: v.codec, audioCodec: a.codec });
-    }
-  }
-
+  const { matrix, combinations, containers } = buildCapabilityMatrix(video, audio);
   return {
     videoEncoderPresent,
     audioEncoderPresent,
@@ -235,8 +294,24 @@ export async function detectEncodingCapabilities(
     audio,
     containers,
     combinations,
+    matrix,
     summarisedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Choose the codec string for an MP4 job at its real size and rate, and confirm the browser
+ * accepts it. H.264 tries High, Main and Constrained Baseline at the level the size needs.
+ */
+export async function resolveVideoCodecString(config: {
+  readonly codec: ExportVideoCodec;
+  readonly width: number;
+  readonly height: number;
+  readonly fps: number;
+  readonly bitrate: number;
+}): Promise<{ readonly supported: boolean; readonly reason: string | null; readonly codecString: string | null }> {
+  const probe = await probeVideo(config.codec, config.width, config.height, config.bitrate, config.fps);
+  return { supported: probe.supported, reason: probe.reason, codecString: probe.codecString ?? null };
 }
 
 /**
@@ -251,7 +326,7 @@ export async function isVideoConfigSupported(config: {
   readonly height: number;
   readonly bitrate: number;
 }): Promise<{ readonly supported: boolean; readonly reason: string | null }> {
-  const probe = await probeVideo(config.codec, config.width, config.height, config.bitrate);
+  const probe = await probeVideo(config.codec, config.width, config.height, config.bitrate, 30, [VIDEO_CODEC_STRING[config.codec]]);
   return { supported: probe.supported, reason: probe.reason };
 }
 

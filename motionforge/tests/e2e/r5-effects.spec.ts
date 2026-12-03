@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { waitForPresented } from '../support/preview-presented.js';
+import { historyKey } from '../support/conditions.js';
 
 /**
  * R5.3 / R5.4 UI reachability: the new effects (glow, gradient ramp, fill, tint), the presets, the
@@ -85,9 +86,7 @@ async function openEffect(page: Page, id: string, label: string): Promise<void> 
 }
 
 async function undo(page: Page): Promise<void> {
-  await page.locator('body').click({ position: { x: 5, y: 5 } });
-  await page.keyboard.press('Control+z');
-  await page.waitForTimeout(150);
+  await historyKey(page, 'Control+z');
 }
 
 /**

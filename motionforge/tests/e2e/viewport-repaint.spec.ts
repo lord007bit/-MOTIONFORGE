@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { waitForPresented } from '../support/preview-presented.js';
 
 /**
  * The first frame after a project opens must actually reach the canvas, and a
@@ -55,8 +56,7 @@ test.describe('the viewport repaints when the surface changes', () => {
      * 1920×1080 canvas shown at 33 %, so it covers well over 20 000 device
      * pixels; a blank surface scores in the hundreds.
      */
-    await page.waitForTimeout(2_500);
-    expect(await nonBlackPixels(page)).toBeGreaterThan(20_000);
+    await expect.poll(() => nonBlackPixels(page), { timeout: 20_000 }).toBeGreaterThan(20_000);
   });
 
   test('resizing the viewport does not leave the canvas blank', async ({ page }) => {
@@ -67,7 +67,7 @@ test.describe('the viewport repaints when the surface changes', () => {
       'ready',
       { timeout: 20_000 },
     );
-    await page.waitForTimeout(2_500);
+    await expect.poll(() => nonBlackPixels(page), { timeout: 20_000 }).toBeGreaterThan(20_000);
     const before = await nonBlackPixels(page);
     expect(before).toBeGreaterThan(20_000);
 
@@ -84,8 +84,8 @@ test.describe('the viewport repaints when the surface changes', () => {
       .getByRole('toolbar', { name: 'Viewport controls' })
       .getByRole('button', { name: 'Zoom in' })
       .click();
-    await page.waitForTimeout(2_000);
-
+    // Wait for the zoomed surface (a new CSS size) to be presented, then require it not blank.
+    await waitForPresented(page, async () => String(await nonBlackPixels(page)));
     expect(await nonBlackPixels(page)).toBeGreaterThan(20_000);
   });
 });

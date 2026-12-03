@@ -88,6 +88,9 @@ export interface ModelSceneResult {
   /** RGBA at the centre and at the top-left corner, for the exact-colour scene. */
   readonly centre: readonly number[];
   readonly corner: readonly number[];
+  /** F3: share of covered pixels clipped to white (every channel ≥ 254), and their mean linear luminance. */
+  readonly clipped: number;
+  readonly meanLum: number;
   /** Model facts as parsed in the browser: meshes and triangles. */
   readonly meshes: number;
   readonly triangles: number;
@@ -122,6 +125,17 @@ function classify(pixels: Uint8ClampedArray): ColourCounts {
     if (r > 0.02 && b > 0.02 && g < r * 0.2 && g < b * 0.2) magenta += 1;
   }
   return { covered, orange, blue, red, green, magenta };
+}
+
+function clipping(pixels: Uint8ClampedArray): { clipped: number; meanLum: number } {
+  let covered = 0, clipped = 0, lum = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if ((pixels[i + 3] ?? 0) <= 8) continue;
+    covered += 1;
+    if (pixels[i]! >= 254 && pixels[i + 1]! >= 254 && pixels[i + 2]! >= 254) clipped += 1;
+    lum += 0.2126 * LIN[pixels[i]!]! + 0.7152 * LIN[pixels[i + 1]!]! + 0.0722 * LIN[pixels[i + 2]!]!;
+  }
+  return { clipped: clipped / Math.max(1, covered), meanLum: lum / Math.max(1, covered) };
 }
 
 function halves(pixels: Uint8ClampedArray, width: number, height: number): [number, number] {
@@ -216,8 +230,8 @@ function quadrantPixels(): ImagePixelSource {
   return new Map([[TEXTURE_ID, { width: 16, height: 16, data }]]);
 }
 
-function nodeFor(s: Scene3D, assets: DocumentAsset[], options: { models?: Scene3DModelSource; imagePixels?: ImagePixelSource; environments?: Scene3DEnvironmentSource }): { node: Scene3DNode; skipped: string[] } {
-  const base = createProject({ width: W, height: H, durationFrames: 30 });
+function nodeFor(s: Scene3D, assets: DocumentAsset[], options: { models?: Scene3DModelSource; imagePixels?: ImagePixelSource; environments?: Scene3DEnvironmentSource }, frame = 0): { node: Scene3DNode; skipped: string[] } {
+  const base = createProject({ width: W, height: H, durationFrames: 90 });
   const composition = base.compositions[0]!;
   const doc = {
     ...base,
@@ -228,7 +242,7 @@ function nodeFor(s: Scene3D, assets: DocumentAsset[], options: { models?: Scene3
       tracks: [],
     }],
   } as never;
-  const outcome = evaluateFrame(doc, 0, { ...(options.models ? { models: options.models } : {}), ...(options.imagePixels ? { imagePixels: options.imagePixels } : {}), ...(options.environments ? { environments: options.environments } : {}) });
+  const outcome = evaluateFrame(doc, frame, { ...(options.models ? { models: options.models } : {}), ...(options.imagePixels ? { imagePixels: options.imagePixels } : {}), ...(options.environments ? { environments: options.environments } : {}) });
   if (!outcome.ok) throw new Error(`evaluate failed: ${outcome.detail}`);
   const node = outcome.frame.nodes.find((n) => n.kind === 'scene3d');
   if (!node) throw new Error('no scene3d node');
@@ -262,11 +276,14 @@ const fromBase64 = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) =
 /** Filled with a PNG data URL per scene when the caller asks, for looking at a failure. */
 let debugImages: Record<string, string> | null = null;
 
-async function run(crateBase64: string, studioHdrBase64?: string): Promise<ModelSceneResult[]> {
+/** F4: the crate compressed by gltf-pipeline (Draco) and gltfpack (meshopt), as base64. */
+export interface CompressedCrates { readonly draco: string; readonly meshopt: string }
+
+async function run(crateBase64: string, studioHdrBase64?: string, studioExrBase64?: string, compressed?: CompressedCrates): Promise<ModelSceneResult[]> {
   const results: ModelSceneResult[] = [];
   const parsed = await parseModelAsset(fromBase64(crateBase64), CRATE_ID);
   if (!parsed.ok) {
-    return [{ name: 'parse', ok: false, detail: parsed.message, width: 0, height: 0, coverage: 0, counts: classify(new Uint8ClampedArray()), skipped: [], drawCalls: 0, warnings: [], meshes: 0, triangles: 0, centre: [], corner: [], orangeLit: [0, 0], halves: [0, 0] }];
+    return [{ name: 'parse', ok: false, detail: parsed.message, width: 0, height: 0, coverage: 0, counts: classify(new Uint8ClampedArray()), skipped: [], drawCalls: 0, warnings: [], meshes: 0, triangles: 0, centre: [], corner: [], orangeLit: [0, 0], halves: [0, 0], clipped: 0, meanLum: 0 }];
   }
   const model = parsed.model;
   const models: Scene3DModelSource = new Map([[CRATE_ID, model]]);
@@ -354,6 +371,8 @@ async function run(crateBase64: string, studioHdrBase64?: string): Promise<Model
     const metal = cases.find((c) => c.name === 'model-placed-metal')!;
     const studioEnv = { assetId: STUDIO_ID, intensity: 1, background: false };
     const sphere = object('ball', { primitive: 'sphere', material: { ...DEFAULT_MATERIAL, baseColor: [1, 1, 1, 1], roughness: 1, metalness: 0 } });
+    /** F3: white, slightly glossy, so the softboxes show as highlights that a curve can roll off. */
+    const whiteBall = object('white-ball', { primitive: 'sphere', material: { ...DEFAULT_MATERIAL, baseColor: [1, 1, 1, 1], roughness: 0.35, metalness: 0 } });
     cases.push(
       /** The gate's own scene (the app's default light and camera, metallic materials), now with the map. */
       {
@@ -376,6 +395,70 @@ async function run(crateBase64: string, studioHdrBase64?: string): Promise<Model
         assets: [environmentAsset(STUDIO_ID, studio.width, studio.height)],
         options: { environments: new Map([[STUDIO_ID, studio]]) },
       },
+      /**
+       * F3 tone mapping. A white matte sphere lit only by the studio map at intensity 1, on a
+       * transparent background so only the sphere is measured. Without a curve the softboxes'
+       * light (peak radiance ≈ 3 450) clips most of it to flat white — R6.7's known limit.
+       */
+      {
+        name: 'tm-none',
+        scene: { ...sceneWith([whiteBall], [0, 0, 3]), lights: [], ambientIntensity: 0, environment: studioEnv },
+        assets: [environmentAsset(STUDIO_ID, studio.width, studio.height)],
+        options: { environments: new Map([[STUDIO_ID, studio]]) },
+      },
+      ...(['aces', 'agx', 'neutral', 'reinhard'] as const).map((operator) => ({
+        name: `tm-${operator}`,
+        scene: { ...sceneWith([whiteBall], [0, 0, 3]), lights: [], ambientIntensity: 0, environment: studioEnv, toneMapping: { operator, exposure: 0 } },
+        assets: [environmentAsset(STUDIO_ID, studio.width, studio.height)],
+        options: { environments: new Map([[STUDIO_ID, studio]]) },
+      })),
+      /** Exposure is applied before the curve: two stops down is darker. */
+      {
+        name: 'tm-aces-minus2',
+        scene: { ...sceneWith([whiteBall], [0, 0, 3]), lights: [], ambientIntensity: 0, environment: studioEnv, toneMapping: { operator: 'aces' as const, exposure: -2 } },
+        assets: [environmentAsset(STUDIO_ID, studio.width, studio.height)],
+        options: { environments: new Map([[STUDIO_ID, studio]]) },
+      },
+      /**
+       * The solid background colour is a compositing colour and is not tone mapped: the exact-colour
+       * scene (BUG-45) with ACES keeps its 0.2 grey corner at byte 124, while its emissive box changes.
+       */
+      {
+        name: 'tm-background-exact',
+        scene: {
+          ...sceneWith([object('box', { material: { ...DEFAULT_MATERIAL, baseColor: [0, 0, 0, 1], emissive: [1, 0.2, 0, 1], emissiveIntensity: 1, roughness: 1, metalness: 0 } })], [0, 0, 3]),
+          lights: [], ambientIntensity: 0, background: [0.2, 0.2, 0.2, 1], toneMapping: { operator: 'aces' as const, exposure: 0 },
+        },
+        assets: [],
+        options: {},
+      },
+      /**
+       * Exact values through the curve: Reinhard is c / (1 + c), so the emissive (1, 0.2, 0) maps to
+       * linear (0.5, 0.1667, 0), which encoded once is (188, 113, 0). Encoded twice (the target is
+       * already sRGB) it would read about (225, 180, 0).
+       */
+      {
+        name: 'tm-reinhard-exact',
+        scene: {
+          ...sceneWith([object('box', { material: { ...DEFAULT_MATERIAL, baseColor: [0, 0, 0, 1], emissive: [1, 0.2, 0, 1], emissiveIntensity: 1, roughness: 1, metalness: 0 } })], [0, 0, 3]),
+          lights: [], ambientIntensity: 0, background: [0.2, 0.2, 0.2, 1], toneMapping: { operator: 'reinhard' as const, exposure: 0 },
+        },
+        assets: [],
+        options: {},
+      },
+      /** The environment as backdrop is part of the scene, so it is tone mapped with it. */
+      {
+        name: 'tm-env-background-none',
+        scene: { ...sceneWith([whiteBall], [0, 0, 3]), lights: [], ambientIntensity: 0, environment: { ...studioEnv, background: true } },
+        assets: [environmentAsset(STUDIO_ID, studio.width, studio.height)],
+        options: { environments: new Map([[STUDIO_ID, studio]]) },
+      },
+      {
+        name: 'tm-env-background-aces',
+        scene: { ...sceneWith([whiteBall], [0, 0, 3]), lights: [], ambientIntensity: 0, environment: { ...studioEnv, background: true }, toneMapping: { operator: 'aces' as const, exposure: 0 } },
+        assets: [environmentAsset(STUDIO_ID, studio.width, studio.height)],
+        options: { environments: new Map([[STUDIO_ID, studio]]) },
+      },
       /** Named but not decoded: drawn without it, and the evaluator says so. */
       {
         name: 'env-not-loaded',
@@ -384,6 +467,41 @@ async function run(crateBase64: string, studioHdrBase64?: string): Promise<Model
         options: {},
       },
     );
+  }
+
+  /**
+   * F2: the same studio light from the OpenEXR copy of the map. The gate's metallic scene, lit by
+   * the EXR instead of the `.hdr`, must look the same (the files hold the same light).
+   */
+  if (studioExrBase64 !== undefined) {
+    const EXR_ID = 'asset-studio-exr';
+    const decoded = await parseEnvironmentAsset(fromBase64(studioExrBase64), EXR_ID);
+    if (!decoded.ok) throw new Error(`studio EXR: ${decoded.message}`);
+    const metal = cases.find((c) => c.name === 'model-placed-metal')!;
+    cases.push({
+      name: 'model-placed-metal-env-exr',
+      scene: { ...metal.scene, environment: { assetId: EXR_ID, intensity: 1, background: false } },
+      assets: [...metal.assets, { ...environmentAsset(EXR_ID, decoded.environment.width, decoded.environment.height), mimeType: 'image/x-exr' }],
+      options: { ...metal.options, environments: new Map([[EXR_ID, decoded.environment]]) },
+    });
+  }
+
+  /**
+   * F4: the compressed crates, parsed by the app's own `parseModelAsset` — which, for Draco, fetches
+   * the decoder the build bundles — and drawn in the plain crate's scene.
+   */
+  if (compressed !== undefined) {
+    for (const [kind, b64] of [['draco', compressed.draco], ['meshopt', compressed.meshopt]] as const) {
+      const id = `asset-crate-${kind}`;
+      const p = await parseModelAsset(fromBase64(b64), id);
+      if (!p.ok) throw new Error(`${kind} crate: ${p.message}`);
+      cases.push({
+        name: `model-crate-${kind}`,
+        scene: sceneWith([object('crate', { primitive: 'model', modelAssetId: id })]),
+        assets: [crateAsset(p.model, id)],
+        options: { models: new Map([[id, p.model]]) },
+      });
+    }
   }
 
   for (const c of cases) {
@@ -406,9 +524,84 @@ async function run(crateBase64: string, studioHdrBase64?: string): Promise<Model
         corner: Array.from(pixels.subarray(0, 4)),
         orangeLit: orangeLit(pixels),
         halves: halves(pixels, node.width, node.height),
+        ...clipping(pixels),
       });
     } catch (error) {
-      results.push({ name: c.name, ok: false, detail: error instanceof Error ? error.message : String(error), width: 0, height: 0, coverage: 0, counts: classify(new Uint8ClampedArray()), skipped: [], drawCalls: 0, warnings: [], meshes: 0, triangles: 0, centre: [], corner: [], orangeLit: [0, 0], halves: [0, 0] });
+      results.push({ name: c.name, ok: false, detail: error instanceof Error ? error.message : String(error), width: 0, height: 0, coverage: 0, counts: classify(new Uint8ClampedArray()), skipped: [], drawCalls: 0, warnings: [], meshes: 0, triangles: 0, centre: [], corner: [], orangeLit: [0, 0], halves: [0, 0], clipped: 0, meanLum: 0 });
+    }
+  }
+  return results;
+}
+
+/** R8.8: one render of `animated-rig.glb` at a frame of clip "Bend". */
+export interface AnimatedFrameResult {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly detail: string;
+  /** Centroid of the orange (arm) pixels, x as a fraction of the width; −1 if none. */
+  readonly armX: number;
+  /** Centroid of the blue (flag) pixels, y as a fraction of the height; −1 if none. */
+  readonly flagY: number;
+  readonly arm: number;
+  readonly flag: number;
+  readonly skipped: readonly string[];
+  /** FNV-1a of the RGBA bytes: equal pictures, equal hash (same runtime, same session). */
+  readonly hash: string;
+}
+
+const RIG_ID = 'asset-animated-rig';
+
+function fnv(bytes: Uint8ClampedArray): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i += 1) h = Math.imul(h ^ bytes[i]!, 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+
+/**
+ * R8.8 goldens: the rig at frames of clip "Bend" (30 fps, 2 s, looping), rendered through the
+ * shipping runtime. Orange is the skinned arm, blue the morph-target flag, as in `classify`. The
+ * cases render out of order on one runtime on purpose — 30, then 0, then 15, then 30 again — so a
+ * pose that depended on what was drawn before would show as two hashes for frame 30.
+ */
+async function runAnimated(rigBase64: string): Promise<AnimatedFrameResult[]> {
+  const parsed = await parseModelAsset(fromBase64(rigBase64), RIG_ID);
+  const fail = (name: string, detail: string): AnimatedFrameResult => ({ name, ok: false, detail, armX: -1, flagY: -1, arm: 0, flag: 0, skipped: [], hash: '' });
+  if (!parsed.ok) return [fail('parse', parsed.message)];
+  const model = parsed.model;
+  const asset: DocumentAsset = { ...crateAsset(model, RIG_ID), name: 'animated-rig.glb', hash: 'rig', model: { container: 'glb', meshes: model.meshes.length, triangles: model.triangles, materials: 2, textures: 0, boundsMin: [...model.boundsMin], boundsMax: [...model.boundsMax] } };
+  const models: Scene3DModelSource = new Map([[RIG_ID, model]]);
+  // Framed to hold the rest pose and the full bend: the arm reaches x −1 at 90°, the flag 1.2 m right.
+  const scene = (animated: boolean): Scene3D => ({
+    ...sceneWith([object('rig', { primitive: 'model', modelAssetId: RIG_ID, ...(animated ? { animation: { clip: 0, speed: 1, offsetFrames: 0, loop: true } } : {}) })], [0.2, 1.2, 6]),
+    cameras: [{ id: 'cam', name: 'cam', camera: { ...DEFAULT_CAMERA, target: [0.2, 1, 0] }, transform: transform([0.2, 1.2, 6]) }],
+  });
+  const cases: { name: string; animated: boolean; frame: number }[] = [
+    { name: 'bend-30', animated: true, frame: 30 },
+    { name: 'bend-0', animated: true, frame: 0 },
+    { name: 'bend-15', animated: true, frame: 15 },
+    { name: 'bend-30-again', animated: true, frame: 30 },
+    { name: 'bend-60', animated: true, frame: 60 },
+    { name: 'no-clip', animated: false, frame: 30 },
+  ];
+  const results: AnimatedFrameResult[] = [];
+  for (const c of cases) {
+    try {
+      const { node, skipped } = nodeFor(scene(c.animated), [asset], { models }, c.frame);
+      const { pixels } = await renderNode(node);
+      let arm = 0, armX = 0, flag = 0, flagY = 0;
+      for (let y = 0; y < node.height; y += 1) {
+        for (let x = 0; x < node.width; x += 1) {
+          const i = (y * node.width + x) * 4;
+          if ((pixels[i + 3] ?? 0) <= 8) continue;
+          const r = LIN[pixels[i]!]!, g = LIN[pixels[i + 1]!]!, b = LIN[pixels[i + 2]!]!;
+          if (r > 0.02 && r > g * 2 && b < g) { arm += 1; armX += x; }
+          else if (b > 0.02 && b > r * 2 && b > g * 1.5) { flag += 1; flagY += y; }
+        }
+      }
+      const area = node.width * node.height;
+      results.push({ name: c.name, ok: true, detail: '', armX: arm ? armX / arm / node.width : -1, flagY: flag ? flagY / flag / node.height : -1, arm: arm / area, flag: flag / area, skipped, hash: fnv(pixels) });
+    } catch (error) {
+      results.push(fail(c.name, error instanceof Error ? error.message : String(error)));
     }
   }
   return results;
@@ -416,12 +609,13 @@ async function run(crateBase64: string, studioHdrBase64?: string): Promise<Model
 
 declare global {
   interface Window {
-    __scene3dModel?: { run: (crateBase64: string, studioHdrBase64?: string) => Promise<ModelSceneResult[]>; images: () => Record<string, string> };
+    __scene3dModel?: { run: (crateBase64: string, studioHdrBase64?: string, studioExrBase64?: string, compressed?: CompressedCrates) => Promise<ModelSceneResult[]>; runAnimated: (rigBase64: string) => Promise<AnimatedFrameResult[]>; images: () => Record<string, string> };
   }
 }
 
 window.__scene3dModel = {
   run,
+  runAnimated,
   /** Re-runs with images captured. Not used by the assertions; for diagnosing a failure by eye. */
   images: () => debugImages ?? {},
 };

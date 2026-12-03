@@ -11,7 +11,9 @@ import { addLayer, createProject, DEFAULT_AUDIO_ANALYSIS, DEFAULT_BINDING_MAPPIN
 import { audioCommands, makeBinding, nextBindingId, nextClipId } from '../../apps/motionforge/src/commands/audioCommands.js';
 
 function baseProject(): ProjectDocument {
-  const project = createProject({ name: 'Audio' });
+  const created = createProject({ name: 'Audio' });
+  // A fixed composition id, so clips can name it (schema v10).
+  const project = { ...created, compositions: created.compositions.map((c, i) => (i === 0 ? { ...c, id: 'comp-under-test' as typeof c.id } : c)) };
   return addLayer(project, {
     ids: { next: () => 'layer-1' } as never,
     name: 'Solid 1',
@@ -24,6 +26,7 @@ const clip = (overrides: Partial<Parameters<typeof audioCommands.addAudioClip>[1
   id: 'clip-1',
   assetId: 'asset-audio-1',
   name: 'tone.wav',
+  compositionId: 'comp-under-test',
   startFrame: 0,
   gain: 1,
   muted: false,
