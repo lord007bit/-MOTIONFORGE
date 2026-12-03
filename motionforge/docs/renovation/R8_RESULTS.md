@@ -185,12 +185,18 @@ Local (Chromium 147, SwiftShader), on the final tree:
 
 | Targeted e2e on the final tree (after the UX track, BUG-69–71) | `r8-ux`, `stage12-spacing-focus`, `layout-contracts`, `node-graph`, `stage12-keyboard`, `journeys` (J1–J8), `r4-*` graph/timeline/palette, `r8-reflow`, `r8-wcag`, `stage12-accessibility`, `app`, `stage4-inspector`, `inspector-layout`, `r7-export`, `ux-r4`, `ux-r5`, `viewport-repaint`: all pass. `r8-wcag` "axe … panels and dialogs" failed twice under two workers (two SwiftShader 3D views at once) and passed alone: the known contention flake. The full suite runs in CI |
 
-CI: the browser job runs on `[ci browser]`. **Journeys J1–J8 passed in four consecutive CI runs**
-(`4fa2743`, `5bc0537`, `8893507`, `90fc194`), which meets the acceptance criterion "all journeys
-green 3× consecutively". In the two red runs every failure was outside the journeys and was
-fixed: BUG-70 (`5bc0537`), and the 422 px dock (`8893507`). Each suite ran four times in CI (R8.5),
-and the flakes and races it showed were fixed: BUG-70's test, J4 and J7. The whole suite was
-green on `90fc194` and on the commit that records it (below).
+CI: the browser job runs on `[ci browser]`. **Journeys J1–J8 passed in five consecutive CI runs**
+(`4fa2743`, `5bc0537`, `8893507`, `90fc194`, `92d18ae`), which meets the acceptance criterion "all
+journeys green 3× consecutively". In the three red runs every failure was outside the journeys and was
+fixed:
+- BUG-70 (`5bc0537`);
+- the 422 px dock (`8893507`);
+- an `audio-layer` test that ran out of Playwright's default 30 s while its own waits allowed more
+  (`92d18ae`, a docs-only commit on code that had just passed). The file now has a 90 s budget.
+
+Each suite ran five times in CI (R8.5), and the flakes and races it showed were fixed: BUG-70's
+test, J4, J7 and the audio budget. The whole suite was green on `90fc194`; the final commit's run
+is listed below.
 
 ## Known gaps and limits (not R8 defects)
 
@@ -219,3 +225,5 @@ green on `90fc194` and on the commit that records it (below).
 | `5bc0537` | R8.2 accessibility closure (BUG-61–66, BUG-68), R8.1 cohesion (BUG-67), the J3 commit-on-Enter fix. CI: typecheck job green; browser job 305 passed, 14 skipped, **2 failed** (`stage12-spacing-focus` 320 × 256, dark and light: a focused field 0.5 px past the window), which is BUG-70. Every journey passed |
 | `8893507` | R8.4 report, R8.6 docs, R8.7 release checklist and 1.0.0-rc.1, the UX track, BUG-69, BUG-70, BUG-71, J4/J7 test fixes (PR #7). CI: typecheck job green; browser job **9 failed** (`audio-layer` ×2, `particle-layer`, `r5-effects` ramp, `scene3d-layer`, `selection` ×3, `text-layer` fallback). All of them came from the 422 px default dock shrinking the 1280 × 720 centre, which the next commit reverts to 372 px |
 | `90fc194` | UX-06 split inside the 372 px dock, the BUG-70 test focuses instead of waiting for stability, PR #7 references. **CI green**: typecheck, unit, layers and build; browser job e2e **313 passed, 14 skipped, 0 failed** (32.4 min), GPU **109 passed** |
+| `92d18ae` | Records the CI above (docs only). CI: browser job e2e 312 passed, 14 skipped, **1 failed** (`audio-layer` "playback follows the transport…": the 30 s test budget ran out during setup on a slow runner; the same code passed on `90fc194`); GPU 109 passed; every journey passed |
+| *next* | `audio-layer` gets a budget that covers its own waits (90 s; 180 s for the 600 s-file analysis) |

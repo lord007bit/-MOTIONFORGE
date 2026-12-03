@@ -156,6 +156,13 @@ async function inkAtFrame(page: Page, frame: number): Promise<number> {
 }
 
 test.describe('Stage 9 — audio', () => {
+  /**
+   * R8.5: a budget that covers the waits these tests declare. Setup alone allows 20 s for the first
+   * frame and 30 s for analysis, and playback 15 s more, inside Playwright's default 30 s per test;
+   * on a slow SwiftShader runner the test ran out of time wherever it happened to be (CI on
+   * `92d18ae`: clicking "Particle system" in setup). The waits themselves still bound each step.
+   */
+  test.describe.configure({ timeout: 90_000 });
   test('a generated signal imports through the real decode path', async ({ page }) => {
     await setUp(page);
     await importTone(page);
@@ -652,6 +659,7 @@ test.describe('Stage 9 — audio', () => {
    * register rather than pretended otherwise.
    */
   test('a maximum-length asset is analysed in full, with no truncation warning', async ({ page }) => {
+    test.setTimeout(180_000); // the analysis of a 600 s file is allowed 120 s below
     await setUp(page);
     await page.evaluate(() => {
       const sampleRate = 22050;
