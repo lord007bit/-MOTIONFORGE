@@ -36,6 +36,7 @@ import type {
   SimulationSettings,
 } from '@mf/doc';
 import { SIM_LIMITS } from '@mf/doc';
+import { NumberField as SharedNumberField } from '@mf/ui';
 import { effectCommands } from '../../commands/effectCommands.js';
 import styles from './Panels.module.css';
 
@@ -101,11 +102,12 @@ const FORCE_KINDS: readonly { readonly value: ForceKind; readonly label: string 
 ];
 
 /**
- * A number field that commits on change and shows the clamped value.
+ * The panel's numeric field: the shared `@mf/ui` field (R8.1), with the hint as its description.
  *
- * `step="any"` rather than a step of 1: lifetimes are seconds and a step of 1 would make every
- * lifetime 1 s or 2 s with no way to author 1.4. The clamp is applied on the way in, so an
- * empty field cannot write `NaN` into the document.
+ * This was a field of its own that committed on every keystroke, so typing `1.25` made four undo
+ * entries (`1`, `1.`, `1.2`, `1.25`). The shared field commits once, on Enter or blur, clamps on
+ * commit (so an empty field still cannot write `NaN`), steps with the arrow keys and scrubs on its
+ * label, like every other number in the inspector.
  */
 function NumberField(props: {
   readonly label: string;
@@ -117,23 +119,16 @@ function NumberField(props: {
   readonly hint?: string;
 }): React.ReactElement {
   return (
-    <label className={styles['paramRow']} title={props.hint}>
-      <span className={styles['paramLabel']}>{props.label}</span>
-      <input
-        className={styles['numInput']}
-        type="number"
-        step="any"
-        min={props.min}
-        max={props.max}
-        value={props.value}
-        data-testid={props.testId}
-        onChange={(event) => {
-          const parsed = Number.parseFloat(event.target.value);
-          if (!Number.isFinite(parsed)) return;
-          props.onCommit(Math.min(props.max, Math.max(props.min, parsed)));
-        }}
-      />
-    </label>
+    <SharedNumberField
+      label={props.label}
+      value={props.value}
+      min={props.min}
+      max={props.max}
+      precision={3}
+      testId={props.testId}
+      onCommit={props.onCommit}
+      {...(props.hint ? { title: props.hint } : {})}
+    />
   );
 }
 
@@ -456,10 +451,10 @@ export function ParticlePanel(props: ParticlePanelProps): React.ReactElement | n
                 data-testid={`particle-force-remove-${force.id}`}
                 onClick={() => run('Remove force field', (doc) => effectCommands.removeParticleForce(doc, layer.id as string, force.id))}
               >
-                ✕
+                ×
               </button>
             </div>
-            <div className={styles['rowActions']}>
+            <div className={styles['forceControls']}>
               <ForceControls
                 force={force}
                 onPatch={(patch) => {

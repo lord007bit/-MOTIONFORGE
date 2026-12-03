@@ -47,7 +47,7 @@
   border: 1px solid transparent;
   border-radius: 2px;
   color: var(--mf-text-secondary);
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   cursor: pointer;
 }
 .transportButton:hover { background: var(--mf-surface-3); color: var(--mf-text-primary); }
@@ -71,7 +71,11 @@
   letter-spacing: 0.05em;
 }
 .frameInput {
-  width: 6ch;
+  box-sizing: border-box;
+  min-height: 24px; /* SC 2.5.8 (R8.2): it was 21 px */
+  /* UX-12 (R8): it was 6ch, which with the number input's spin buttons left room for two digits, so
+     frame 299 read "29". Digits (monospace, so 1ch each) + padding 8 + border 2 + spin buttons 18. */
+  width: calc(var(--frame-digits, 3) * 1ch + 28px);
   flex: 0 0 auto;
   padding: 1px 4px;
   background: var(--mf-surface-sunken);
@@ -170,7 +174,7 @@
   top: 5px;
   left: 3px;
   font-family: var(--mf-font-mono);
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
   white-space: nowrap;
 }
@@ -194,6 +198,9 @@
   left: 168px;
   right: 0;
   bottom: 0;
+  /* 12 px. SC 2.5.8's "equivalent" exception covers it: the Current frame field (24 px) scrolls the
+     view to any frame (the view follows the playhead, BUG-06) and "Zoom timeline to fit" shows the
+     whole composition. A 24 px bar was tried in R8.2 and left short docks no room for a track. */
   height: 12px;
   background: var(--mf-surface-2);
   border-top: 1px solid var(--mf-border-subtle);
@@ -236,7 +243,7 @@
   background: transparent;
   border: none;
   color: var(--mf-text-tertiary);
-  font-size: 9px;
+  font-size: var(--mf-font-size-2xs);
   cursor: pointer;
   padding: 0;
   flex: 0 0 auto;
@@ -255,7 +262,7 @@
 }
 .trackCount {
   font-family: var(--mf-font-mono);
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
   min-width: 2ch;
   text-align: right;
@@ -311,7 +318,7 @@
 .barHandle[data-edge='out'] { right: -4px; border-radius: 0 3px 3px 0; }
 .barSlip {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  font-size: 10px; color: var(--mf-text-primary); pointer-events: none; white-space: nowrap;
+  font-size: var(--mf-font-size-2xs); color: var(--mf-text-primary); pointer-events: none; white-space: nowrap;
 }
 
 /* --- keyframes ----------------------------------------------------- */
@@ -415,3 +422,9 @@
 }
 .transportIcon { width: 12px; height: 12px; display: block; fill: currentColor; }
 .transportDivider { width: 1px; height: 16px; background: var(--mf-border-subtle); }
+
+/* R8.2: at 320 px the transport wraps onto more rows instead of clipping the frame field, the
+   marker button and the zoom controls. The track area below keeps its own 2-D scrolling. */
+@media (max-width: 520px) {
+  .transport { height: auto; min-height: 32px; flex-wrap: wrap; row-gap: 4px; padding-block: 4px; }
+}

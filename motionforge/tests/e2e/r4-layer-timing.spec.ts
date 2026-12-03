@@ -130,10 +130,10 @@ test('the Inspector sets in / out exactly, and a precomp slips by keyboard, poin
   await solidKeyedAtZero(page);
   const section = page.locator('section[data-section="timing"]');
   await section.locator('button[aria-expanded]').first().click();
-  const inField = page.getByRole('textbox', { name: 'In frame', exact: true });
+  const inField = page.getByRole('spinbutton', { name: 'In frame', exact: true });
   await inField.fill('5');
   await inField.press('Enter');
-  const outField = page.getByRole('textbox', { name: 'Out frame', exact: true });
+  const outField = page.getByRole('spinbutton', { name: 'Out frame', exact: true });
   await outField.fill('99');
   await outField.press('Enter');
   expect(await timing(page)).toEqual({ in: 5, out: 100, start: null });
@@ -169,7 +169,7 @@ test('the Inspector sets in / out exactly, and a precomp slips by keyboard, poin
   expect(slipped.start).toBeLessThan((before.start ?? 0) + 11);
 
   // The Inspector field sets it exactly.
-  const startField = page.getByRole('textbox', { name: 'Content starts at frame', exact: true });
+  const startField = page.getByRole('spinbutton', { name: 'Content starts at frame', exact: true });
   if (!(await startField.isVisible())) await section.locator('button[aria-expanded]').first().click();
   await startField.fill('12');
   await startField.press('Enter');

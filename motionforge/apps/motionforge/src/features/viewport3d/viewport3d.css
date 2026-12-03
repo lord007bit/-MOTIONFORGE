@@ -44,7 +44,7 @@
   background: var(--mf-surface, #15171c);
   color: inherit;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   text-transform: capitalize;
   cursor: pointer;
 }
@@ -68,7 +68,7 @@
 }
 
 .vp3d__btnLabel {
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
 }
 
 .vp3d__body {
@@ -110,14 +110,14 @@
 
 .vp3d__overlayTitle {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--mf-font-size-md);
   font-weight: 600;
 }
 
 .vp3d__overlayDetail {
   margin: 0;
   max-width: 42ch;
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   color: var(--mf-text-muted, #9aa1ad);
 }
 
@@ -125,7 +125,7 @@
   position: absolute;
   left: 10px;
   bottom: 8px;
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-muted, #9aa1ad);
   pointer-events: none;
 }
@@ -162,7 +162,7 @@
 
 .vp3d__axisName {
   min-width: 12px;
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   font-weight: 700;
   text-align: center;
 }
@@ -193,7 +193,7 @@
 
 .vp3d__panelTitle {
   margin: 12px 0 6px;
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -224,7 +224,7 @@
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   text-align: left;
   cursor: pointer;
 }
@@ -243,12 +243,12 @@
 .vp3d__itemKind {
   flex: none;
   color: var(--mf-text-muted, #9aa1ad);
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
 }
 
 .vp3d__empty {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   color: var(--mf-text-muted, #9aa1ad);
 }
 
@@ -260,7 +260,7 @@
 .vp3d__field {
   display: grid;
   gap: 3px;
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
 }
 
 .vp3d__field input[type='text'],
@@ -274,7 +274,7 @@
   background: var(--mf-surface, #15171c);
   color: inherit;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
 }
 
 .vp3d__field--check {
@@ -290,7 +290,7 @@
   background: none;
   color: var(--mf-danger, #c05050);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   cursor: pointer;
 }
 
@@ -414,7 +414,7 @@ polyline.vp3d__handle.is-hot {
 
 .vp3d__textures legend {
   padding: 0 4px;
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
 }
 
 .vp3d__textureRow {

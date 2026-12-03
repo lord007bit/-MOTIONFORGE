@@ -13,6 +13,12 @@
   background: var(--mf-viewport-surround);
   overflow: auto;
 }
+/* The view takes focus for keyboard pan and zoom (R8.2). Its ring is drawn inside: the dock clips
+   anything outside it. */
+.viewportWrap:focus-visible {
+  border-radius: 0;
+  box-shadow: inset 0 0 0 2px var(--mf-accent);
+}
 .artboard {
   position: relative;
   background: #000;
@@ -103,7 +109,7 @@
 .selectionLabel {
   fill: #4b8ef0; /* --mf-accent (dark); 5.9:1 on the halo */
   font-family: var(--mf-font-mono);
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
   paint-order: stroke;
@@ -158,7 +164,7 @@
   border: 1px solid transparent;
   border-radius: 2px;
   color: var(--mf-text-tertiary);
-  font-size: 12px;
+  font-size: var(--mf-font-size-sm);
   line-height: 1;
   cursor: pointer;
 }
@@ -198,7 +204,9 @@
   flex-direction: column;
   align-items: center;
   gap: var(--mf-space-2);
-  max-width: 380px;
+  /* Never wider than the stage (R8.2: at 320 px the card was cut off at both sides). */
+  max-width: min(380px, 100%);
+  box-sizing: border-box;
   padding: var(--mf-space-4) var(--mf-space-5);
   border: 1px solid var(--mf-border-subtle);
   border-radius: var(--mf-radius-md);
@@ -219,6 +227,13 @@
 }
 .emptyCompositionActions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: var(--mf-space-2);
   margin-top: var(--mf-space-1);
+}
+
+/* R8.2: at 320 px the viewport toolbar wraps; the composition size readout yields first. */
+@media (max-width: 520px) {
+  .viewportToolbar { height: auto; min-height: 32px; flex-wrap: wrap; row-gap: 2px; padding-block: 2px; }
 }

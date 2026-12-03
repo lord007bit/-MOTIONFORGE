@@ -96,6 +96,9 @@
   /* ---------- typography ---------- */
   --mf-font-sans: 'Inter', 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
   --mf-font-mono: 'SF Mono', 'JetBrains Mono', 'Roboto Mono', ui-monospace, 'Menlo', monospace;
+  /* Dense annotations only: ruler and axis ticks, port and stale tags, key glyphs (R8.1: these
+     were 36 literal 8, 9 and 10 px sizes; the scale is closed now, `unit/typography-scale`). */
+  --mf-font-size-2xs: 10px;
   --mf-font-size-xs: 11px;
   --mf-font-size-sm: 12px;
   --mf-font-size-md: 13px;

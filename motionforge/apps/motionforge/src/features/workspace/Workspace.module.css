@@ -137,7 +137,10 @@
     /* The drawer is allowed to be wider than its grid track, since it no longer takes one. */
     width: min(var(--right-w), 82vw);
   }
-  .leftArea { left: var(--mf-toolstrip-w); }
+  /* 0, not the rail's width: the drawer's containing block is its grid area (column 2), which
+     already starts after the rail. The old 44 px here left a 44 px gap (R8.2 found it at 320 px,
+     where it pushed the drawer off the screen). */
+  .leftArea { left: 0; }
   .rightArea { right: 0; }
   .leftArea[data-open='false'],
   .rightArea[data-open='false'] { display: none; }
@@ -189,7 +192,13 @@
   display: grid;
   /* Timeline, then the 1 px seam, then the graph. Sizes are shares of the dock, so the three
      always sum to it and nothing can be clipped by a height that was measured against the window. */
-  grid-template-rows: minmax(96px, 1fr) 1px minmax(140px, var(--graph-h));
+  /* UX-06 (R8): the timeline's minimum holds its transport (32), ruler and marker strip (24 + 18),
+     scrollbar (12) and two 25 px layer rows; the track list scrolls for more. It was 96 px, and
+     because a graph track sized `minmax(140px, var(--graph-h))` grows to its maximum before a `1fr`
+     track gets anything, the default layout left the timeline at 96 px: its controls, but not one
+     whole layer row. Keep this 134 in step with LOGICAL_MIN and DEFAULT_LAYOUT (useWorkspaceLayout.ts;
+     unit test workspace-layout-defaults), or CSS silently shrinks the graph instead. */
+  grid-template-rows: minmax(134px, 1fr) 1px minmax(140px, var(--graph-h));
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -245,7 +254,8 @@
 .noticeBody { min-width: 0; }
 .noticeMessage { color: var(--mf-text-primary); font-weight: 500; }
 .noticeDetail { color: var(--mf-text-tertiary); margin-top: 2px; white-space: pre-wrap; }
-.noticeDismiss { width: 20px; height: 20px; flex: 0 0 auto; }
+/* 24 px: the SC 2.5.8 minimum (R8.2; it was 20 px). */
+.noticeDismiss { width: 24px; height: 24px; flex: 0 0 auto; }
 
 /* Zoom/short windows: dock heights must not force focus to scroll the fixed shell.
    Keep the composition region and menu onscreen; scroll the dock's own contents. */
@@ -256,3 +266,30 @@
   .railArea { overflow-y: auto; }
 }
 .bottomStack > :last-child { overflow: auto; }
+
+/*
+ * R8.2: below 520 px (320 px phones, 400 % zoom) the shell is a vertical page, not a fixed frame.
+ * The bars take the height their wrapped rows need, the stage keeps a usable 260 px, and the bottom
+ * dock (the timeline, whose track area is 2-D content and scrolls on its own, over the graph) keeps
+ * 540 px. The
+ * page scrolls vertically to reach all of it; it never scrolls sideways (`overflow-x: clip`).
+ * The docks stay drawers (the 960 px rule above), sized to the window.
+ */
+@media (max-width: 520px) {
+  .shell {
+    height: auto;
+    min-height: 100%;
+    grid-template-rows: auto auto auto;
+    overflow: visible;
+    overflow-x: clip;
+  }
+  /* Fixed track sizes, not `--bottom-h`: App sets that inline from the stored layout clamped to the
+     window height, which at 640 px tall left the timeline's tracks no height at all. */
+  .body {
+    grid-template-rows: minmax(260px, auto) var(--bottom-split) 540px;
+  }
+  /* An absolutely positioned grid item with a grid column measures from that grid area, so column
+     2 already starts after the rail. Both drawers fill column 2. */
+  .leftArea,
+  .rightArea { grid-column: 2; left: 0; right: 0; width: auto; }
+}

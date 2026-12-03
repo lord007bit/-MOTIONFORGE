@@ -763,6 +763,8 @@ export function TimelineEditor({ document, composition, onCommand, snapPx = SNAP
           <input
             type="number"
             className={styles.frameInput}
+            // UX-12 (R8): wide enough for the composition's last frame, whatever its digit count.
+            style={{ ['--frame-digits' as string]: String(Math.max(3, String(Math.max(0, totalDuration - 1)).length)) }}
             value={playhead}
             min={0}
             max={totalDuration - 1}

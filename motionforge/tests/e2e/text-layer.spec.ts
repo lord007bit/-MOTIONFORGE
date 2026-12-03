@@ -150,9 +150,14 @@ test.describe('Stage 7 text layers', () => {
     await setUpTextLayer(page);
 
     await page.getByTestId('text-size').fill('48');
+
+    await page.getByTestId('text-size').press('Enter'); // the shared field commits on Enter (R8.1)
     await page.getByTestId('text-leading').fill('1.5');
+    await page.getByTestId('text-leading').press('Enter'); // the shared field commits on Enter (R8.1)
     await page.getByTestId('text-tracking').fill('0.05');
+    await page.getByTestId('text-tracking').press('Enter'); // the shared field commits on Enter (R8.1)
     await page.getByTestId('text-word-spacing').fill('0.2');
+    await page.getByTestId('text-word-spacing').press('Enter'); // the shared field commits on Enter (R8.1)
     let layer = (await readDoc(page)).layers[0]!;
     expect(layer.text!.fontSize).toBe(48);
     expect(layer.text!.lineHeight).toBeCloseTo(1.5, 5);
@@ -188,6 +193,7 @@ test.describe('Stage 7 text layers', () => {
 
     // Out-of-range numbers are clamped on the way into the document, not stored raw.
     await page.getByTestId('text-size').fill('99999');
+    await page.getByTestId('text-size').press('Enter'); // the shared field commits on Enter (R8.1)
     layer = (await readDoc(page)).layers[0]!;
     expect(layer.text!.fontSize).toBe(4096);
   });
@@ -221,8 +227,11 @@ test.describe('Stage 7 text layers', () => {
     await page.getByTestId('kinetic-preset').selectOption('rise');
     await page.getByTestId('kinetic-order').selectOption('reverse');
     await page.getByTestId('kinetic-stagger').fill('4');
+    await page.getByTestId('kinetic-stagger').press('Enter'); // the shared field commits on Enter (R8.1)
     await page.getByTestId('kinetic-duration').fill('20');
+    await page.getByTestId('kinetic-duration').press('Enter'); // the shared field commits on Enter (R8.1)
     await page.getByTestId('kinetic-delay').fill('6');
+    await page.getByTestId('kinetic-delay').press('Enter'); // the shared field commits on Enter (R8.1)
     kinetic = (await readDoc(page)).layers[0]!.text!.kinetic!;
     expect(kinetic.preset).toBe('rise');
     expect(kinetic.order).toBe('reverse');
@@ -317,6 +326,7 @@ test.describe('Stage 7 text layers', () => {
     await setUpTextLayer(page);
     await page.getByTestId('text-content').fill('Persisted');
     await page.getByTestId('text-size').fill('144');
+    await page.getByTestId('text-size').press('Enter'); // the shared field commits on Enter (R8.1)
     /**
      * Save through the toolbar button and wait for the confirmation.
      *

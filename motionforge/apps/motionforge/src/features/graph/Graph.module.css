@@ -34,7 +34,7 @@
 
 .subtitle {
   font-family: var(--mf-font-mono);
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
 }
 
@@ -64,7 +64,7 @@
 .axisLabel {
   fill: var(--mf-text-tertiary);
   font-family: var(--mf-font-mono);
-  font-size: 9px;
+  font-size: var(--mf-font-size-2xs);
 }
 
 .curve { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -105,7 +105,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
   font-family: var(--mf-font-mono);
 }
@@ -113,7 +113,7 @@
 .hoverReadout {
   margin-left: auto;
   font-family: var(--mf-font-mono);
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-secondary);
 }
 
@@ -155,4 +155,8 @@
 .viewButton[aria-pressed='true'] { background: var(--mf-accent-soft, var(--mf-surface-3)); color: var(--mf-text-primary); }
 .viewButton:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: -1px; }
 .easingSelect { font-size: var(--mf-font-size-xs); padding: 1px 4px; max-width: 170px; }
+/* SC 2.5.8 (R8.2): 24 px targets whatever the row does. They reached 24 px only by stretching in an
+   unwrapped header; at 320 px the header wraps and they fell to 19 and 21 px. Frame selected and
+   Fit were 21 px everywhere. */
+.viewButton, .easingSelect, .fitButton { box-sizing: border-box; min-height: 24px; }
 .speedKey { pointer-events: none; stroke: var(--mf-surface-sunken); stroke-width: 1; }

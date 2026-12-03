@@ -237,6 +237,15 @@ the same shared sandbox. So read it as "no regression visible", not as a measure
 one sRGB encode per 3D layer (BUG-45) and, only for scenes with an environment map, a prefiltered
 environment (R6.7). The reference scenes have no environment map.
 
+## R8 check: the release candidate, and the same-session 3D comparison
+
+In [`PERFORMANCE_REPORT.md`](PERFORMANCE_REPORT.md) (2026-12-03): the full harness on SwiftShader,
+every budget met (scene (d)'s scrub p95 reached the 150 ms limit in one of four runs), and the 3D
+comparison R6 could not make, measured against a fresh R5 worktree, alternating, in the same
+session: (e) +6.3 % and (f) +1.2 % on the median of three runs; −4.3 % to +0.3 % and −5.6 % to
+−1.5 % after removing the host's drift; run-to-run noise 14–29 %. No hardware adapter was
+available (owner item D11).
+
 ## Defects found while building the harness
 
 - **`corepack pnpm run perf` ran nothing.** `vitest.perf.config.ts` used `mergeConfig`, which *concatenates*

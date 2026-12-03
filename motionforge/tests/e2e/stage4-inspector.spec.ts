@@ -119,10 +119,11 @@ test.describe('Stage 4 inspector', () => {
     layer = await readLayer(page);
     expect(layer.effects!.find((e) => e.id === 'fx-2')!.params['gamma']).toBeCloseTo(2.2, 5);
     // The readout agrees with the document rather than with the last drag position.
-    await expect(panel.getByTestId('param-value-fx-2-gamma')).toHaveText('2.2');
+    await expect(panel.getByTestId('param-value-fx-2-gamma')).toHaveValue('2.2'); // the shared field shows it (R8.1)
 
     // ---- parameter edit through the number field ----------------------
     await panel.getByRole('spinbutton', { name: 'Levels Input black value' }).fill('0.25');
+    await panel.getByRole('spinbutton', { name: 'Levels Input black value' }).press('Enter');
     layer = await readLayer(page);
     expect(layer.effects!.find((e) => e.id === 'fx-2')!.params['inLow']).toBeCloseTo(0.25, 5);
 
@@ -130,6 +131,7 @@ test.describe('Stage 4 inspector', () => {
     // Input white (1). Until R4.6 this asserted 1, a black point equal to the white point, which
     // the validator rejects: the saved project failed to load (BUG-28).
     await panel.getByRole('spinbutton', { name: 'Levels Input black value' }).fill('5');
+    await panel.getByRole('spinbutton', { name: 'Levels Input black value' }).press('Enter');
     layer = await readLayer(page);
     expect(layer.effects!.find((e) => e.id === 'fx-2')!.params['inLow']).toBeCloseTo(0.99, 10);
 
@@ -247,11 +249,14 @@ test.describe('Stage 4 inspector', () => {
     expect(layer.fill!.a).toBeCloseTo(0.5, 5);
 
     await panel.getByTestId('stroke-width').fill('4');
+
+    await panel.getByTestId('stroke-width').press('Enter'); // the shared field commits on Enter (R8.1)
     layer = await readLayer(page);
     expect(layer.stroke?.width).toBe(4);
 
     // Zero width removes the stroke rather than storing a zero-width one.
     await panel.getByTestId('stroke-width').fill('0');
+    await panel.getByTestId('stroke-width').press('Enter'); // the shared field commits on Enter (R8.1)
     layer = await readLayer(page);
     expect(layer.stroke).toBeUndefined();
   });

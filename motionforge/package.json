@@ -1,7 +1,7 @@
 {
   "name": "motionforge",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0-rc.1",
   "description": "MOTIONFORGE — browser-based motion graphics, compositing and 3D environment (WebGPU, Chromium)",
   "type": "module",
   "packageManager": "pnpm@9.15.9",

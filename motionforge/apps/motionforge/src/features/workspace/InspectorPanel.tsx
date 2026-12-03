@@ -438,10 +438,13 @@ export function InspectorPanel({
 
 export interface DiagnosticsPanelProps {
   readonly rows: readonly { readonly label: string; readonly value: string; readonly ok?: boolean }[];
+  /** Per-browser preferences shown under the environment rows (BUG-69, R8). */
+  readonly keepNotices?: boolean;
+  readonly onKeepNoticesChange?: (keep: boolean) => void;
 }
 
 /** Honest reporting of the runtime environment: the "no fake claims" surface. */
-export function DiagnosticsPanel({ rows }: DiagnosticsPanelProps) {
+export function DiagnosticsPanel({ rows, keepNotices, onKeepNoticesChange }: DiagnosticsPanelProps) {
   return (
     <Panel title="Environment" labelledBy="diagnostics-panel-title">
       <div className={styles['devGrid']}>
@@ -452,6 +455,24 @@ export function DiagnosticsPanel({ rows }: DiagnosticsPanelProps) {
           </div>
         ))}
       </div>
+      {onKeepNoticesChange && (
+        <>
+          <h3 className={styles['sectionTitle']}>Preferences</h3>
+          {/*
+            BUG-69 (R8): an informational notice fades after a few seconds, which is a time limit
+            (SC 2.2.1). This turns it off: every notice then stays until it is dismissed.
+          */}
+          <label className={styles['prefRow']}>
+            <input
+              type="checkbox"
+              checked={keepNotices ?? false}
+              onChange={(event) => { onKeepNoticesChange(event.target.checked); }}
+              data-testid="pref-keep-notices"
+            />
+            <span>Keep notifications until I dismiss them</span>
+          </label>
+        </>
+      )}
     </Panel>
   );
 }

@@ -818,6 +818,7 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     await page.locator('[data-node-id]').nth(1).click({ position: { x: 60, y: 8 } });
     await expect(inspector.getByTestId('graph-view-on-canvas'), 'the output node has no image of its own to view').toHaveCount(0);
     await inspector.locator('#param-opacity').fill('0');
+    await inspector.locator('#param-opacity').press('Enter'); // the shared field commits on Enter (R8.1)
     await expect.poll(centreGreen, { timeout: 20_000 }).toBeLessThan(40);
 
     // View the solid node: green again, and the document still names the output node.
@@ -975,10 +976,13 @@ test.describe('J4 · 3D layer → pick, gizmo, animate, import glTF → preview 
     };
     await seek(10);
     const field = tree.getByRole('spinbutton', { name: 'textured-crate Position X', exact: true });
-    await field.fill(String(dragged + 1.5));
+    // Type a value with three decimals and expect exactly it: typing the full-precision sum and
+    // rounding both sides failed whenever the dragged value fell on a rounding edge (…775).
+    const typed = Number((dragged + 1.5).toFixed(3));
+    await field.fill(String(typed));
     await field.press('Enter');
     await expect.poll(async () => (await doc()).compositions[0]!.tracks.find((t) => t.property === path)?.keys.map((k) => [k.frame, Number(k.value.toFixed(3))]))
-      .toEqual([[0, Number(dragged.toFixed(3))], [10, Number((dragged + 1.5).toFixed(3))]]);
+      .toEqual([[0, Number(dragged.toFixed(3))], [10, typed]]);
 
     // The preview at frames 0 and 10.
     const preview = page.locator('canvas[data-render-status]');
@@ -1400,6 +1404,7 @@ test.describe('J5 · text, mask, effect stack and track matte → WebM and MP4 �
     const text = await addAndSelect('Text');
     await page.getByTestId('text-content').fill('MMMM');
     await page.getByTestId('text-size').fill('96');
+    await page.getByTestId('text-size').press('Enter'); // the shared field commits on Enter (R8.1)
     await setNumber('X', 20);
     await setNumber('Y', 50);
 
@@ -1561,12 +1566,26 @@ test.describe('J7 · crash recovery and two-tab guard', () => {
     await expect(intruder.getByTestId('project-conflict-warning')).toContainText('Another tab owns');
     const before = await projectRecords(back);
     await intruder.getByRole('button', { name: 'Layers panel', exact: true }).click();
+    const intruderRows = await layersPanel(intruder).getByRole('row').count();
     await addFromMenu(intruder, 'Rectangle');
+    await expect(layersPanel(intruder).getByRole('row'), 'the intruder holds an edit it could write').toHaveCount(intruderRows + 1);
+    const intruderLayer = await intruder.evaluate(() => {
+      const d = (window as unknown as { __mfDocument: { compositions: { layers: { id: string }[] }[] } }).__mfDocument;
+      return d.compositions[0]!.layers.map((l) => l.id);
+    });
     await intruder.getByRole('button', { name: 'Save project' }).click();
     await expect(intruder.getByText(/could not be written: Another tab owns/)).toBeVisible();
     // The edit's autosave runs after its debounce and is refused with the same sentence.
     await expect(intruder.getByText(/Autosave failed \(Another tab owns/).first()).toBeVisible({ timeout: 15_000 });
-    expect(await projectRecords(back), 'the second tab wrote nothing').toEqual(before);
+    // What "wrote nothing" means: the saved project is untouched and no record (project or
+    // journal) holds the intruder's new layer. Comparing every record byte for byte also caught the
+    // *owner* journaling its own recovered state on its debounce, which is correct and timing-bound.
+    const after = await projectRecords(back);
+    const saved = (records: typeof after) => records.find((r) => r.key.startsWith('project:'));
+    expect(saved(after), 'the second tab did not overwrite the saved project').toEqual(saved(before));
+    const added = intruderLayer.filter((id) => !JSON.stringify(before).includes(id));
+    expect(added, 'the intruder has exactly one layer the owner does not').toHaveLength(1);
+    expect(JSON.stringify(after), 'no record holds the intruder\'s layer').not.toContain(added[0]!);
 
     // 4. The owner saves what it recovered.
     await back.getByRole('button', { name: 'Save project' }).click();

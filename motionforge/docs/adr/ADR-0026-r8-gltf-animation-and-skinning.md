@@ -52,7 +52,9 @@ frame.
    - a clip select listing the file's clips by name and length, plus "None (at rest)";
    - speed, a "start at frame" offset, and loop.
 
-   These are native controls, so they are keyboard-operable. One `setModelAnimation` command
+   All are keyboard-operable. The clip select and the loop box are native controls; speed and
+   "start at frame" are `@mf/ui`'s `NumberField` (since R8.1, BUG-67: they first committed on
+   every keystroke, one undo entry per character). One `setModelAnimation` command
    changes them; it clamps values to the schema's limits and is undoable.
 
 ## Consequences

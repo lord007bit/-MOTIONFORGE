@@ -78,3 +78,22 @@
 .actions { display: flex; align-items: center; gap: var(--mf-space-1); flex: 0 0 auto; }
 .saveState { font-size: var(--mf-font-size-xs); color: var(--mf-text-tertiary); white-space: nowrap; min-width: 8ch; text-align: right; }
 .saveState[data-dirty='true'] { color: var(--mf-warning-text); }
+
+/* R8.2: at 320 px the bar wraps onto a second row rather than clipping its actions, and it stays
+   on screen while the page scrolls under it, so the menus are always one press away (and a drawer
+   taking focus cannot scroll them away: `e2e/stage12-reflow`). */
+@media (max-width: 520px) {
+  .topBar {
+    position: sticky;
+    top: 0;
+    height: auto;
+    min-height: var(--mf-topbar-h);
+    flex-wrap: wrap;
+    row-gap: var(--mf-space-1);
+    padding-block: var(--mf-space-1);
+    overflow: visible;
+  }
+  .brand { height: auto; }
+  .projectBlock { order: 3; flex: 1 1 100%; justify-content: flex-start; }
+  .actions { margin-left: auto; }
+}

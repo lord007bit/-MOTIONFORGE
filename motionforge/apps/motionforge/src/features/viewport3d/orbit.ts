@@ -108,6 +108,33 @@ export function dolly(state: OrbitState, delta: number): OrbitState {
   return { ...state, distance: clamp(state.distance * factor, MIN_DISTANCE, MAX_DISTANCE) };
 }
 
+/** One keyboard orbit step (R8.2): 15°. */
+const KEY_ORBIT_RAD = (15 * Math.PI) / 180;
+/** One keyboard zoom step: the same ratio as one 100-unit wheel notch. */
+const KEY_DOLLY = 100;
+
+/**
+ * The keyboard alternative to orbit, pan and dolly (R8.2; WCAG 2.2 SC 2.1.1 and 2.5.7).
+ *
+ * On the focused 3D canvas: arrows orbit by 15°, Shift+arrows pan by a tenth of the view height
+ * (the view moves the way the arrow points), `+` / `=` zoom in and `-` / `_` zoom out by one
+ * wheel notch. Built on the same functions the pointer uses, so a key and a drag can never
+ * disagree about the geometry. Any other key returns `null`, so the canvas leaves Tab, Escape and
+ * the application's shortcuts alone.
+ */
+export function orbitKey(state: OrbitState, key: string, shift: boolean, viewportHeight: number, fovDeg = 45): OrbitState | null {
+  const step = viewportHeight / 10;
+  switch (key) {
+    case 'ArrowLeft': return shift ? pan(state, step, 0, viewportHeight, fovDeg) : orbit(state, -1, 0, KEY_ORBIT_RAD);
+    case 'ArrowRight': return shift ? pan(state, -step, 0, viewportHeight, fovDeg) : orbit(state, 1, 0, KEY_ORBIT_RAD);
+    case 'ArrowUp': return shift ? pan(state, 0, step, viewportHeight, fovDeg) : orbit(state, 0, 1, KEY_ORBIT_RAD);
+    case 'ArrowDown': return shift ? pan(state, 0, -step, viewportHeight, fovDeg) : orbit(state, 0, -1, KEY_ORBIT_RAD);
+    case '+': case '=': return dolly(state, -KEY_DOLLY);
+    case '-': case '_': return dolly(state, KEY_DOLLY);
+    default: return null;
+  }
+}
+
 /** The camera position implied by an orbit state. */
 export function positionFrom(state: OrbitState): [number, number, number] {
   const cosE = Math.cos(state.elevation);

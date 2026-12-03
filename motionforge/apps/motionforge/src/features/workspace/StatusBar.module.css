@@ -17,3 +17,9 @@
 .bar :global(.mf-status-item) { display: inline-flex; align-items: center; gap: var(--mf-space-2); white-space: nowrap; }
 .bar :global(.mf-status-label) { color: var(--mf-text-tertiary); }
 .bar :global(.mf-status-value) { color: var(--mf-text-secondary); font-variant-numeric: tabular-nums; }
+
+/* R8.2: at 320 px the status items wrap instead of being cut off at the right edge. */
+@media (max-width: 520px) {
+  .bar { height: auto; min-height: var(--mf-statusbar-h); flex-wrap: wrap; row-gap: var(--mf-space-1); padding-block: var(--mf-space-1); overflow: visible; }
+  .left, .right { flex-wrap: wrap; row-gap: var(--mf-space-1); overflow: visible; }
+}

@@ -89,8 +89,16 @@ test.describe('the inspector lays its own content out', () => {
       return els.map((el) => ({
         text: el.textContent ?? '',
         width: el.clientWidth,
-        /** A name that wrapped has more than one line in it. */
-        lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '16')),
+        /**
+         * A name that wrapped has more than one line in it: count the text's line boxes. (Box
+         * height over line height miscounts since R8.2 gave the label a 24 px minimum height,
+         * the SC 2.5.8 target size, for one 16 px line.)
+         */
+        lines: (() => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+        })(),
         /** A name that was clipped lost ink, which `textContent` cannot see. */
         clipped: el.scrollWidth > el.clientWidth + 1,
       }));
@@ -126,7 +134,11 @@ test.describe('the inspector lays its own content out', () => {
         .map((el) => ({
           text: el.textContent ?? '',
           clipped: el.scrollWidth > el.clientWidth + 1,
-          lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight || '16')),
+          lines: (() => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+          })(),
         })));
     for (const label of tree) {
       expect(label.clipped, `tree label ${label.text} is clipped`).toBe(false);

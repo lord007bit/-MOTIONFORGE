@@ -72,6 +72,7 @@ import { audioCommands, nextClipId } from './commands/audioCommands.js';
 import { buildDemo, type DemoId } from './app/demos.js';
 import type { TestSignalKind } from './app/test-signal.js';
 import type { ThemeName } from './platform/theme.js';
+import { APP_CONFIG } from './app/config.js';
 import workspace from './features/workspace/Workspace.module.css';
 
 const ids = createIdSource();
@@ -1051,6 +1052,12 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     [document, composition, selectedLayerId, playheadFrame, history],
   );
 
+  /** One undo entry per effect-slider drag (R8.1), through the same gesture as a scrub. */
+  const effectsGesture = useMemo(() => ({
+    begin: (label: string) => { const current = boot.session.current(); if (current) history.beginGesture(label, current); },
+    end: () => { const current = boot.session.current(); if (current) history.endGesture(current); },
+  }), [history, boot]);
+
   /** Open and close the gesture around a scrub. One undo entry per completed drag. */
   const beginPropertyScrub = useCallback(() => {
     if (document) history.beginGesture('Scrub property', document);
@@ -1352,7 +1359,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
 
     out.push({
       id: 'properties',
-      title: selectedLayer ? 'Transform' : 'Composition',
+      // UX-11 (R8): not "Composition", which the identity line right above already says.
+      title: selectedLayer ? 'Transform' : 'Overview',
       defaultOpen: true,
       content: (
         <>
@@ -1459,6 +1467,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
             onCommand={(label, fn) => {
               if (document) history.run(label, keyAnimatedChanges(document, fn(document), playheadFrame));
             }}
+            onGesture={effectsGesture}
             chrome="bare"
           />
         ),
@@ -1812,6 +1821,8 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
                     { label: 'Workers', value: boot.capabilities.webWorkers ? 'Available' : 'Missing', ok: boot.capabilities.webWorkers },
                     { label: 'Offscreen', value: boot.capabilities.offscreenCanvas ? 'Available' : 'Missing', ok: boot.capabilities.offscreenCanvas },
                   ]}
+                  keepNotices={store.keepNotices}
+                  onKeepNoticesChange={store.setKeepNotices}
                 />
               )}
               {activePanel === 'export' && (
@@ -2263,7 +2274,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
         onRun={runCommand}
         context={{ hasProject: document !== null, dirty }}
       />
-      <AboutDialog open={dialog === 'about'} onClose={() => { setDialog(null); }} version="0.1.0-stage1" />
+      <AboutDialog open={dialog === 'about'} onClose={() => { setDialog(null); }} version={APP_CONFIG.version} />
 
     </div>
   );

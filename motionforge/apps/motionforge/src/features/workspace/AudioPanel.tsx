@@ -29,6 +29,7 @@ import type {
   ProjectDocument,
 } from '@mf/doc';
 import { AUDIO_LIMITS } from '@mf/doc';
+import { NumberField } from '@mf/ui';
 import { FEATURE_LABELS, gridKeyFor, sampleGrid, featureKey, type FeatureGrid } from '@mf/audio';
 import { useDispatch } from '../../app/coordination/store.js';
 import { audioCommands, makeBinding, nextBindingId } from '../../commands/audioCommands.js';
@@ -408,7 +409,11 @@ function WaveformCanvas(props: WaveformProps): JSX.Element {
   );
 }
 
-/** A small numeric field that commits on blur, used throughout this panel. */
+/**
+ * The panel's numeric field: the shared `@mf/ui` field (R8.1) plus the panel's visible hint line.
+ * It was a field of its own, which differed from the rest of the inspector in ways a user notices:
+ * no arrow-key stepping, no scrubbing, no Escape to abandon an edit.
+ */
 function Field(props: {
   readonly label: string;
   readonly value: number;
@@ -420,27 +425,20 @@ function Field(props: {
   readonly hint?: string;
 }): JSX.Element {
   return (
-    <label className={styles['paramRow']}>
-      <span>{props.label}</span>
-      <input
-        type="number"
-        className={styles['fieldInput']}
-        data-testid={props.testId}
-        defaultValue={props.value}
-        min={props.min}
-        max={props.max}
+    <div className={styles['audioField']}>
+      <NumberField
+        label={props.label}
+        value={props.value}
+        precision={3}
         step={props.step ?? 1}
-        onBlur={(e) => {
-          const parsed = Number(e.currentTarget.value);
-          if (Number.isFinite(parsed)) props.onCommit(parsed);
-          else e.currentTarget.value = String(props.value);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-        }}
+        testId={props.testId}
+        onCommit={props.onCommit}
+        {...(props.min !== undefined ? { min: props.min } : {})}
+        {...(props.max !== undefined ? { max: props.max } : {})}
+        {...(props.hint ? { title: props.hint } : {})}
       />
       {props.hint ? <small className={styles['hintLine']}>{props.hint}</small> : null}
-    </label>
+    </div>
   );
 }
 

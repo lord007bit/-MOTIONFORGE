@@ -15,6 +15,7 @@ import {
   dolly,
   frameSphere,
   orbit,
+  orbitKey,
   pan,
   positionFrom,
   preset,
@@ -216,5 +217,57 @@ describe('position and direction are consistent', () => {
       close(d[1], toTarget[1] / length, 1e-9);
       close(d[2], toTarget[2] / length, 1e-9);
     }
+  });
+});
+
+/**
+ * R8.2 (WCAG 2.2 SC 2.1.1 Keyboard, 2.5.7 Dragging Movements): orbit, pan and zoom were drag and
+ * wheel only. On the focused 3D canvas, arrows orbit 15°, Shift+arrows pan a tenth of the view,
+ * and + / − zoom by the same ratio as a wheel notch. Other keys are not navigation (null), so the
+ * canvas does not swallow Tab, Escape or the app's shortcuts.
+ */
+describe('keyboard navigation of the 3D view (R8.2)', () => {
+  const s = DEFAULT_ORBIT;
+  const deg = (r: number) => (r * 180) / Math.PI;
+
+  it('arrows orbit by 15 degrees, left/right around and up/down over', () => {
+    expect(deg(orbitKey(s, 'ArrowLeft', false, 400)!.azimuth - s.azimuth)).toBeCloseTo(15, 6);
+    expect(deg(orbitKey(s, 'ArrowRight', false, 400)!.azimuth - s.azimuth)).toBeCloseTo(-15, 6);
+    expect(deg(orbitKey(s, 'ArrowUp', false, 400)!.elevation - s.elevation)).toBeCloseTo(15, 6);
+    expect(deg(orbitKey(s, 'ArrowDown', false, 400)!.elevation - s.elevation)).toBeCloseTo(-15, 6);
+    expect(orbitKey(s, 'ArrowLeft', false, 400)!.distance).toBe(s.distance);
+  });
+
+  it('elevation stops short of the poles however often Up is pressed', () => {
+    let state = s;
+    for (let i = 0; i < 20; i += 1) state = orbitKey(state, 'ArrowUp', false, 400)!;
+    expect(state.elevation).toBeLessThan(Math.PI / 2);
+    expect(state.elevation).toBeGreaterThan(Math.PI / 2 - 0.01);
+  });
+
+  it('Shift+arrows pan the target by a tenth of the view height; the angles stay', () => {
+    const moved = orbitKey(s, 'ArrowRight', true, 400)!;
+    expect(moved.azimuth).toBe(s.azimuth);
+    expect(moved.elevation).toBe(s.elevation);
+    const shift = Math.hypot(...moved.target.map((v, i) => v - s.target[i]!));
+    const viewHeightWorld = 2 * s.distance * Math.tan((45 * Math.PI) / 360);
+    expect(shift).toBeCloseTo(viewHeightWorld / 10, 6);
+    // Left and right are opposite.
+    const back = orbitKey(moved, 'ArrowLeft', true, 400)!;
+    back.target.forEach((v, i) => { expect(v).toBeCloseTo(s.target[i]!, 9); });
+  });
+
+  it('+ and − zoom in and out by one wheel notch, and undo each other', () => {
+    const closer = orbitKey(s, '+', false, 400)!;
+    const further = orbitKey(s, '-', false, 400)!;
+    expect(closer.distance).toBeLessThan(s.distance);
+    expect(further.distance).toBeGreaterThan(s.distance);
+    expect(orbitKey(closer, '-', false, 400)!.distance).toBeCloseTo(s.distance, 9);
+    expect(orbitKey(s, '=', false, 400)!.distance).toBe(closer.distance); // + without Shift
+    expect(closer.distance).toBeCloseTo(dolly(s, -100).distance, 9);
+  });
+
+  it('other keys are not navigation', () => {
+    for (const key of ['Tab', 'Escape', 'Enter', 'a', ' ', 'Delete']) expect(orbitKey(s, key, false, 400)).toBeNull();
   });
 });

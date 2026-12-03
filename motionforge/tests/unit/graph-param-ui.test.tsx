@@ -144,6 +144,7 @@ describe('node inspector keyframing (R5.1 UI)', () => {
     expect(stop.getAttribute('aria-pressed')).toBe('true');
     expect(stop.textContent).toBe('◇');
     fireEvent.change(input, { target: { value: '0.5' } });
+    fireEvent.blur(input); // the shared field commits on blur or Enter (R8.1)
     expect(animation.onKey).toHaveBeenCalledWith('src', 'opacity', 0.5);
     expect(onEdit).not.toHaveBeenCalled();
   });
@@ -158,8 +159,30 @@ describe('node inspector keyframing (R5.1 UI)', () => {
     const onEdit = openSolidNode(undefined);
     expect(screen.queryByRole('button', { name: /Animate/ })).toBeNull();
     expect(screen.queryByTestId('graph-param-animation-hint')).toBeNull();
-    fireEvent.change(document.getElementById('param-opacity') as HTMLInputElement, { target: { value: '0.5' } });
+    const input = document.getElementById('param-opacity') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '0.5' } });
+    fireEvent.blur(input);
     expect(onEdit).toHaveBeenCalled();
+  });
+
+  it('a value typed key by key is one edit, made on Enter, not one per keystroke (R8.1, BUG-67)', () => {
+    const onEdit = openSolidNode(undefined);
+    const input = document.getElementById('param-opacity') as HTMLInputElement;
+    for (const typed of ['0', '0.', '0.4', '0.45']) fireEvent.change(input, { target: { value: typed } });
+    expect(onEdit, 'nothing is written while typing').not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape abandons a typed value', () => {
+    const onEdit = openSolidNode(undefined);
+    const input = document.getElementById('param-opacity') as HTMLInputElement;
+    const before = input.value;
+    fireEvent.change(input, { target: { value: '0.3' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input.value).toBe(before);
+    fireEvent.blur(input);
+    expect(onEdit).not.toHaveBeenCalled();
   });
 });
 
