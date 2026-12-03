@@ -1,4 +1,4 @@
-import { skipReasonFor, type SkipEntry } from './features/workspace/skip-presentation.js';
+import { skipNoticeFor, type SkipEntry } from './features/workspace/skip-presentation.js';
 import { ProjectConflictNotice } from './features/workspace/ProjectConflictNotice.js';
 import { DepthPlacementPanel } from './features/workspace/DepthPlacementPanel.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1367,7 +1367,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
           onBeginScrub={beginPropertyScrub}
           onEndScrub={endPropertyScrub}
           layerGraph={selectedGraph ? { id: selectedGraph.id, name: selectedGraph.name, nodes: selectedGraph.nodes.length } : null}
-          skipReason={skipReasonFor(previewSkips, selectedLayerId)}
+          skipReason={skipNoticeFor(previewSkips, selectedLayerId)}
           onCreateGraph={() => { runCommand('graph.createForLayer'); }}
           onDetachGraph={() => { runCommand('graph.detachFromLayer'); }}
           chrome="bare"

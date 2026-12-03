@@ -183,7 +183,7 @@ describe('evaluation: a model draws once parsed, and says so until then', () => 
     const { node, skipped } = nodeOf(doc);
     expect(node).toBeDefined();
     expect(node!.objects.find((o) => o.primitive === 'model')!.model ?? null).toBeNull();
-    expect(skipped).toEqual([{ layerId, reason: 'the model for “textured-crate” is not loaded, so that object draws nothing' }]);
+    expect(skipped).toEqual([{ layerId, reason: 'the model for “textured-crate” is not loaded, so that object draws nothing', drawn: true }]); // the layer is drawn; the note is about one object (BUG-58)
   });
 
   it('with the parsed model the object carries it, and nothing is reported', async () => {

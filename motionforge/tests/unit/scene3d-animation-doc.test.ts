@@ -119,6 +119,8 @@ describe('evaluating a model object with a clip', () => {
     const { object, skipped } = sceneNode(doc, 10, new Map([['asset-crate-v8', rig]]));
     expect(object.animation).toBeUndefined();
     expect(JSON.stringify(skipped)).toContain('the animation chosen for');
+    // BUG-58: the layer is drawn, so this is a note, not an omission.
+    expect(skipped.filter((s) => s.reason.includes('animation chosen')).map((s) => (s as { drawn?: boolean }).drawn)).toEqual([true]);
   });
 
   it('no clip chosen (every pre-v11 project): no animation on the IR', () => {

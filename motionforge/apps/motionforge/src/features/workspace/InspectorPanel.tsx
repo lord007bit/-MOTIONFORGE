@@ -188,10 +188,10 @@ export function InspectorPanel({
         ) : null}
       </dl>
       {parent?.blockedReason ? <p id="inspector-parent-why" className={styles['rowMeta']}>{parent.blockedReason}</p> : null}
-      {/* Same wording the viewport caption and export queue use (skip-presentation.ts). */}
+      {/* Same wording the viewport caption and export queue use (skip-presentation.ts, `skipNoticeFor`). */}
       {skipReason ? (
         <p className={styles['skipNotice']} role="status" data-testid="inspector-skip-reason">
-          Not drawn on this frame: {skipReason}
+          {skipReason}
         </p>
       ) : null}
       {/*

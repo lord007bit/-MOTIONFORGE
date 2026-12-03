@@ -68,3 +68,33 @@ describe('BUG-47: 3D continuations publish in request order', () => {
     expect(new Set(submitted).size).toBe(2);
   });
 });
+
+describe('BUG-58: the preview keeps a drawn layer\'s note a note', () => {
+  it('the evaluator\'s `drawn` survives the merge with the 3D runtime\'s outcome', async () => {
+    const ids = sequentialIdSource(0);
+    const base = createProject({ name: 'Notes', ids });
+    const created = create3dLayer(base, primaryComposition(base)!.id as string, ids)!;
+    const layerId = created.layerId!;
+    // An environment map that has not decoded: the scene still draws, lit by its lights only.
+    const doc = {
+      ...created.doc,
+      compositions: created.doc.compositions.map((c) => ({ ...c, layers: c.layers.map((l) => (l.id === layerId ? { ...l, scene: { ...l.scene!, environment: { assetId: 'asset-not-decoded', intensity: 1, background: false } } } : l)) })),
+    } as ProjectDocument;
+    const snapshots: { skippedLayers: readonly { layerId: string; reason: string; drawn?: true }[] }[] = [];
+    let resolveRender: ((o: Outcome) => void) | null = null;
+    const client = { render: vi.fn() } as unknown as RendererClient;
+    const loop = createPreviewLoop({
+      client,
+      onSnapshot: (s) => { snapshots.push(s as never); },
+      render3d: (nodes) => new Promise<Outcome>((resolve) => {
+        const node = nodes[0]!;
+        resolveRender = () => resolve({ renders: new Map([[layerId, { width: node.width, height: node.height, pixels: new Uint8ClampedArray(node.width * node.height * 4), contentHash: 'c' } as Scene3DRender]]), skipped: [] });
+      }),
+    });
+    loop.present(doc, 0);
+    resolveRender!({ renders: new Map(), skipped: [] });
+    await flush();
+    const last = snapshots.at(-1)!.skippedLayers;
+    expect(last).toEqual([{ layerId, reason: 'the environment map is not loaded, so the scene is lit by its lights only', drawn: true }]);
+  });
+});

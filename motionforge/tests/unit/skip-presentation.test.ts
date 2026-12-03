@@ -3,7 +3,7 @@
  * the inspector (`skip-presentation.ts`).
  */
 import { describe, expect, it } from 'vitest';
-import { EXPORT_NOTE_ID, reportableSkips, skipLine, skipReasonFor, skipSummary } from '../../apps/motionforge/src/features/workspace/skip-presentation.js';
+import { EXPORT_NOTE_ID, reportableSkips, skipLine, skipNoticeFor, skipReasonFor, skipSummary } from '../../apps/motionforge/src/features/workspace/skip-presentation.js';
 
 const names: Record<string, string> = { a: 'Title', b: 'Sparks', c: 'Logo', d: 'Backdrop' };
 const nameOf = (id: string) => names[id];
@@ -33,5 +33,26 @@ describe('skip presentation', () => {
     expect(skipReasonFor(skips, 'a')).toBe('missing');
     expect(skipReasonFor(skips, 'b')).toBeNull();
     expect(skipReasonFor(skips, null)).toBeNull();
+  });
+});
+
+/**
+ * BUG-58: a note about a layer that **is** drawn (an environment map not loaded yet, a model's
+ * missing clip, a missing font drawn in Noto Sans) was summarised as "1 layer is not drawn". The
+ * evaluator now marks those entries `drawn: true`, and the caption tells the two apart.
+ */
+describe('notes about drawn layers are not omissions (BUG-58)', () => {
+  it('a drawn layer\'s note is a note; an omission is still "not drawn"; both can appear', () => {
+    const note = { layerId: 'a', reason: 'It is drawn in Noto Sans.', drawn: true as const };
+    expect(skipSummary([note], nameOf)).toBe('1 note — “Title”: It is drawn in Noto Sans.');
+    expect(skipSummary([note, { layerId: 'b', reason: 'r' }, { ...note, layerId: 'c' }], nameOf)).toBe('1 layer is not drawn — “Sparks”: r. 2 notes — “Title”: It is drawn in Noto Sans.; “Logo”: It is drawn in Noto Sans.');
+  });
+
+  it('the inspector says "Not drawn" only for an omission; a drawn layer\'s note reads "On this frame"', () => {
+    const note = { layerId: 'a', reason: 'It is drawn in Noto Sans.', drawn: true as const };
+    expect(skipNoticeFor([note], 'a')).toBe('On this frame: It is drawn in Noto Sans.');
+    expect(skipNoticeFor([note, { layerId: 'a', reason: 'the 3D render failed' }], 'a')).toBe('Not drawn on this frame: the 3D render failed');
+    expect(skipNoticeFor([{ layerId: 'b', reason: 'r' }], 'b')).toBe('Not drawn on this frame: r');
+    expect(skipNoticeFor([note], 'b')).toBeNull();
   });
 });

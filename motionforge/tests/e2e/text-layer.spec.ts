@@ -240,13 +240,30 @@ test.describe('Stage 7 text layers', () => {
     expect((await readDoc(page)).layers[0]!.text!.kinetic?.preset).toBe('rise');
   });
 
-  test('a missing font is named in the panel instead of rendering nothing', async ({ page }) => {
+  test('a missing font is named, and the text is drawn in Noto Sans instead of not at all [R8.3]', async ({ page }) => {
     await setUpTextLayer(page);
+    const preview = page.locator('canvas[data-render-status]');
+    const inkNow = () => page.evaluate(() => {
+      const c = document.querySelector('canvas[data-render-status]') as HTMLCanvasElement;
+      const s = document.createElement('canvas');
+      s.width = c.width;
+      s.height = c.height;
+      const ctx = s.getContext('2d')!;
+      ctx.drawImage(c, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i]! - d[0]!) + Math.abs(d[i + 1]! - d[1]!) + Math.abs(d[i + 2]! - d[2]!) > 60) n += 1;
+      return n;
+    });
+    await expect(preview).toHaveAttribute('data-render-status', 'ready', { timeout: 20_000 });
+    await expect.poll(inkNow, { timeout: 20_000 }).toBeGreaterThan(50);
+    const inkInRealFont = await inkNow();
     /**
      * Point the layer at a font that cannot exist, the way an imported project from
-     * another machine would. The layer must draw nothing *and say so* — the alternative,
-     * an empty canvas with a healthy-looking inspector, is the failure this stage is most
-     * likely to ship.
+     * another machine would. Before R8.3 the layer drew nothing and said so; now it is drawn
+     * in the bundled Noto Sans (deterministic, so preview and export agree), and every surface
+     * still names the missing font. The viewport caption calls it a note, not an omission
+     * (BUG-58).
      */
     await page.getByTestId('text-font-select').evaluate((el) => {
       const select = el as HTMLSelectElement;
@@ -262,6 +279,14 @@ test.describe('Stage 7 text layers', () => {
     expect(layer.text!.fontId).toBe('not-installed-anywhere');
     await expect(page.getByTestId('text-font-problem')).toBeVisible({ timeout: 7_000 });
     await expect(page.getByTestId('text-font-problem')).toContainText('not-installed-anywhere');
+    await expect(page.getByTestId('text-font-problem')).toContainText('It is drawn in Noto Sans until the font is available.');
+    const caption = page.getByTestId('viewport-skipped-layers');
+    await expect(caption).toContainText('1 note — ');
+    await expect(caption).toContainText('drawn in Noto Sans');
+    await expect(caption).not.toContainText('not drawn');
+    await expect(preview).toHaveAttribute('data-render-status', 'ready', { timeout: 20_000 });
+    // The text is still there: about as much ink as in the font it had (same face, in fact).
+    await expect.poll(inkNow, { timeout: 20_000 }).toBeGreaterThan(inkInRealFont * 0.5);
   });
 
   test('imports a font file from disk and selects it', async ({ page }) => {
