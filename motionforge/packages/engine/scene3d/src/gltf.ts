@@ -25,10 +25,11 @@
  *
  * Static meshes (triangle lists; strips and fans are converted by the loader), the node hierarchy
  * baked into each mesh's matrix, metallic-roughness PBR factors, emissive, double-sidedness, and
- * the base-colour, normal and roughness maps embedded in the file. Postponed, and reported rather
- * than silently dropped where the file declares them: animations, skins, morph targets, cameras,
- * lights, points and lines, the metalness and occlusion maps, alpha masking and KTX2/Basis texture
- * compression.
+ * the base-colour, normal and roughness maps embedded in the file; since R8.8 the animation clips
+ * with the node hierarchy, skins and morph targets they drive (`Scene3DModelIr.rig`, played by
+ * `animation.ts`). Postponed, and reported rather than silently dropped where the file declares
+ * them: cameras, lights, points and lines, the metalness and occlusion maps, alpha masking and
+ * KTX2/Basis texture compression.
  *
  * ## Compressed geometry (R6 follow-up F4)
  *
@@ -42,11 +43,11 @@
  * scale integer UVs back to the image, and ignoring it — as R6.5 did, silently — draws the texture
  * at the wrong scale.
  */
-import { DoubleSide, Matrix4, Vector3, type BufferAttribute, type InterleavedBufferAttribute, type Mesh } from 'three';
+import { DoubleSide, InterpolateDiscrete, Matrix4, Vector3, type AnimationClip, type BufferAttribute, type InterleavedBufferAttribute, type Mesh, type Object3D, type Skeleton, type SkinnedMesh } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { inThreadDracoLoader, type DracoModuleLoader } from './draco.js';
-import type { Scene3DMaterialIr, Scene3DModelIr, Scene3DModelMeshIr, Scene3DTextureIr } from '@mf/ir';
+import type { Scene3DChannelIr, Scene3DClipIr, Scene3DMaterialIr, Scene3DModelIr, Scene3DModelMeshIr, Scene3DModelRigIr, Scene3DRigMeshIr, Scene3DRigNodeIr, Scene3DSkinIr, Scene3DTextureIr } from '@mf/ir';
 
 /** The import caps (plan §R6.5). Chosen so a capped model stays well inside a laptop GPU's memory. */
 export const MODEL_LIMITS: ModelLimits = Object.freeze({
@@ -60,6 +61,13 @@ export const MODEL_LIMITS: ModelLimits = Object.freeze({
   maxTextures: 16,
   /** Longest texture side; larger images are downscaled on import, which the result reports. */
   maxTextureSide: 4096,
+  /**
+   * Joints in one skin (R8.8). Skinning runs on the CPU every frame a clip plays; 128 covers a
+   * full humanoid with fingers (65 joints in a Mixamo rig) with room to spare.
+   */
+  maxJointsPerSkin: 128,
+  /** Morph targets on one mesh (R8.8): facial rigs use a few dozen; most props use none. */
+  maxMorphTargets: 16,
 });
 
 export interface ModelLimits {
@@ -68,6 +76,8 @@ export interface ModelLimits {
   readonly maxMeshes: number;
   readonly maxTextures: number;
   readonly maxTextureSide: number;
+  readonly maxJointsPerSkin: number;
+  readonly maxMorphTargets: number;
 }
 
 /** Extensions the loader handles with no extra setup and whose effect we either keep or can ignore. */
@@ -197,6 +207,10 @@ export function inspectModel(bytes: Uint8Array, limits: ModelLimits = MODEL_LIMI
   let droppedPrimitives = 0;
   for (const mesh of list(json['meshes'])) {
     for (const primitive of list(mesh['primitives'])) {
+      const targets = Array.isArray(primitive['targets']) ? primitive['targets'].length : 0;
+      if (targets > limits.maxMorphTargets) {
+        return { ok: false, message: `A mesh in the model has ${String(targets)} morph target${targets === 1 ? '' : 's'}; the limit is ${String(limits.maxMorphTargets)}. Remove unused shape keys and export again.` };
+      }
       const mode = typeof primitive['mode'] === 'number' ? primitive['mode'] : 4;
       if (mode < 4) {
         droppedPrimitives += 1;
@@ -220,9 +234,15 @@ export function inspectModel(bytes: Uint8Array, limits: ModelLimits = MODEL_LIMI
     return { ok: false, message: `The model has ${String(meshes)} separate meshes; the limit is ${String(limits.maxMeshes)}. Join meshes that share a material and export again.` };
   }
 
+  for (const skin of list(json['skins'])) {
+    const joints = Array.isArray(skin['joints']) ? skin['joints'].length : 0;
+    if (joints > limits.maxJointsPerSkin) {
+      return { ok: false, message: `A skin in the model has ${String(joints)} joints; the limit is ${String(limits.maxJointsPerSkin)}. Simplify its skeleton and export again.` };
+    }
+  }
+
+  // Animations, skins and morph targets are read since R8.8 (`Scene3DModelIr.rig`).
   const ignored: string[] = [];
-  if (list(json['animations']).length > 0) ignored.push('animations');
-  if (list(json['skins']).length > 0) ignored.push('skinning');
   if (list(json['cameras']).length > 0) ignored.push('cameras');
   if (droppedPrimitives > 0) ignored.push('points and lines');
   const extensionsUsed = Array.isArray(json['extensionsUsed']) ? (json['extensionsUsed'] as unknown[]) : [];
@@ -384,6 +404,27 @@ export async function parseModel(bytes: Uint8Array, assetId: string, options: Mo
   }
 
   gltf.scene.updateMatrixWorld(true);
+  const animated = gltf.animations.length > 0;
+  // The rig (R8.8): every node of the scene, parents first; read only when the file has a clip to play.
+  const nodeIndex = new Map<Object3D, number>();
+  const rigNodes: Scene3DRigNodeIr[] = [];
+  if (animated) {
+    gltf.scene.traverse((object) => {
+      if (object === gltf.scene) return;
+      const parent = object.parent && object.parent !== gltf.scene ? nodeIndex.get(object.parent) ?? -1 : -1;
+      nodeIndex.set(object, rigNodes.length);
+      rigNodes.push({
+        name: object.name,
+        parent,
+        translation: [object.position.x, object.position.y, object.position.z],
+        rotation: [object.quaternion.x, object.quaternion.y, object.quaternion.z, object.quaternion.w],
+        scale: [object.scale.x, object.scale.y, object.scale.z],
+      });
+    });
+  }
+  const rigMeshes: Scene3DRigMeshIr[] = [];
+  const skins: Scene3DSkinIr[] = [];
+  const skinIndex = new Map<Skeleton, number>();
   const meshes: Scene3DModelMeshIr[] = [];
   const lo = new Vector3(Infinity, Infinity, Infinity);
   const hi = new Vector3(-Infinity, -Infinity, -Infinity);
@@ -408,6 +449,7 @@ export async function parseModel(bytes: Uint8Array, assetId: string, options: Mo
       hi.max(point);
     }
     triangles += Math.floor((indices ? indices.length : positions.length / 3) / 3);
+    if (animated) rigMeshes.push(rigMesh(mesh, positions.length / 3, nodeIndex, skins, skinIndex));
     const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as unknown as GltfMaterialLike | undefined;
     const index = material ? (gltf.parser.associations.get(material as never) as { materials?: number } | undefined)?.materials : undefined;
     const slot = index !== undefined ? slots[index] : undefined;
@@ -426,10 +468,12 @@ export async function parseModel(bytes: Uint8Array, assetId: string, options: Mo
       }),
     });
   });
+  const clips = animated ? readClips(gltf.animations, gltf.scene, nodeIndex) : [];
   disposeLoaded(gltf.scene);
 
   if (meshes.length === 0) return { ok: false, message: 'The model contains no meshes that can be drawn.' };
-  if (morphs) warnings.push('Morph targets were not imported; the model is shown in its base shape.');
+  // Without a clip there is nothing to drive morph weights, so the base shape is drawn, as before R8.8.
+  if (morphs && !animated) warnings.push('Morph targets were not imported; the model is shown in its base shape.');
   if (mixedTransforms > 0) warnings.push(`${String(mixedTransforms)} material${mixedTransforms === 1 ? ' places' : 's place'} its maps with different texture transforms; the base colour’s is used for all of them.`);
   if (otherTexCoord > 0) warnings.push(`${String(otherTexCoord)} texture transform${otherTexCoord === 1 ? ' selects' : 's select'} a second UV set, which is not imported; ${otherTexCoord === 1 ? 'it is' : 'they are'} not applied.`);
   if (downscaled > 0) warnings.push(`${String(downscaled)} texture${downscaled === 1 ? ' was' : 's were'} larger than ${String(limits.maxTextureSide)} px and ${downscaled === 1 ? 'was' : 'were'} downscaled.`);
@@ -437,7 +481,14 @@ export async function parseModel(bytes: Uint8Array, assetId: string, options: Mo
 
   return {
     ok: true,
-    model: { assetId, meshes, boundsMin: [lo.x, lo.y, lo.z], boundsMax: [hi.x, hi.y, hi.z], triangles },
+    model: {
+      assetId,
+      meshes,
+      boundsMin: [lo.x, lo.y, lo.z],
+      boundsMax: [hi.x, hi.y, hi.z],
+      triangles,
+      ...(animated ? { rig: { nodes: rigNodes, meshes: rigMeshes, skins, clips } satisfies Scene3DModelRigIr } : {}),
+    },
     inspection: checked.inspection,
     warnings,
   };
@@ -703,6 +754,99 @@ function transformUvs(uvs: Float32Array, t: TextureTransform | null): Float32Arr
     uvs[i + 1] = 1 - v;
   }
   return uvs;
+}
+
+/**
+ * A drawn mesh's rig entry (R8.8): its node, its skin (joints and weights, four per vertex, the
+ * weights normalised) and its morph targets as offsets.
+ */
+function rigMesh(mesh: Mesh, vertices: number, nodeIndex: ReadonlyMap<Object3D, number>, skins: Scene3DSkinIr[], skinIndex: Map<Skeleton, number>): Scene3DRigMeshIr {
+  const geometry = mesh.geometry;
+  let skin = -1;
+  let joints: Uint16Array | null = null;
+  let weights: Float32Array | null = null;
+  const skinned = mesh as Partial<SkinnedMesh>;
+  const jointAttr = geometry.getAttribute('skinIndex') as BufferAttribute | InterleavedBufferAttribute | undefined;
+  const weightAttr = geometry.getAttribute('skinWeight') as BufferAttribute | InterleavedBufferAttribute | undefined;
+  if (skinned.isSkinnedMesh === true && skinned.skeleton && jointAttr && weightAttr) {
+    const skeleton = skinned.skeleton;
+    let index = skinIndex.get(skeleton);
+    if (index === undefined) {
+      const inverseBindMatrices = new Float32Array(skeleton.bones.length * 16);
+      skeleton.boneInverses.forEach((m, j) => inverseBindMatrices.set(m.elements, j * 16));
+      index = skins.length;
+      skins.push({ joints: skeleton.bones.map((bone) => nodeIndex.get(bone) ?? -1), inverseBindMatrices });
+      skinIndex.set(skeleton, index);
+    }
+    skin = index;
+    joints = new Uint16Array(vertices * 4);
+    weights = new Float32Array(vertices * 4);
+    for (let v = 0; v < vertices; v += 1) {
+      const w = [weightAttr.getX(v), weightAttr.getY(v), weightAttr.getZ(v), weightAttr.getW(v)];
+      const sum = w[0]! + w[1]! + w[2]! + w[3]!;
+      joints.set([jointAttr.getX(v), jointAttr.getY(v), jointAttr.getZ(v), jointAttr.getW(v)], v * 4);
+      weights.set(sum > 0 ? w.map((x) => x / sum) : [1, 0, 0, 0], v * 4);
+    }
+  }
+  const base = geometry.getAttribute('position') as BufferAttribute | InterleavedBufferAttribute;
+  const baseNormals = geometry.getAttribute('normal') as BufferAttribute | InterleavedBufferAttribute | undefined;
+  const asOffsets = (targets: readonly (BufferAttribute | InterleavedBufferAttribute)[] | undefined, from: BufferAttribute | InterleavedBufferAttribute | undefined): Float32Array[] =>
+    (targets ?? []).map((target) => {
+      const out = readVec(target, 3, false);
+      // glTF targets are offsets; three keeps them so (`morphTargetsRelative`). Convert if not.
+      if (!geometry.morphTargetsRelative && from) for (let i = 0; i < out.length; i += 1) out[i] = out[i]! - from.getComponent(Math.floor(i / 3), i % 3);
+      return out;
+    });
+  const morphPositions = asOffsets(geometry.morphAttributes['position'] as (BufferAttribute | InterleavedBufferAttribute)[] | undefined, base);
+  const normalTargets = geometry.morphAttributes['normal'] as (BufferAttribute | InterleavedBufferAttribute)[] | undefined;
+  return {
+    node: nodeIndex.get(mesh) ?? -1,
+    skin,
+    joints,
+    weights,
+    morphPositions,
+    morphNormals: normalTargets && normalTargets.length === morphPositions.length ? asOffsets(normalTargets, baseNormals) : null,
+    morphWeights: morphPositions.map((_, i) => mesh.morphTargetInfluences?.[i] ?? 0),
+  };
+}
+
+const TRACK_PATHS: Readonly<Record<string, Scene3DChannelIr['path']>> = { position: 'translation', quaternion: 'rotation', scale: 'scale', morphTargetInfluences: 'weights' };
+
+/**
+ * The file's clips as channels on rig nodes (R8.8). three's loader has already decoded the keys
+ * (meshopt, quantized and normalised outputs included) and named each track after its target
+ * node — or, for morph weights, after each drawn mesh of the node; the names are made unique by
+ * the loader, so a name finds its node. Values keep glTF's layout, CUBICSPLINE's tangents included.
+ */
+function readClips(animations: readonly AnimationClip[], scene: Object3D, nodeIndex: ReadonlyMap<Object3D, number>): Scene3DClipIr[] {
+  const byName = new Map<string, number>();
+  scene.traverse((object) => {
+    const index = nodeIndex.get(object);
+    if (index === undefined) return;
+    if (object.name && !byName.has(object.name)) byName.set(object.name, index);
+    byName.set(object.uuid, index);
+  });
+  return animations.map((clip, i) => {
+    const channels: Scene3DChannelIr[] = [];
+    let duration = 0;
+    for (const track of clip.tracks) {
+      const dot = track.name.lastIndexOf('.');
+      const node = byName.get(track.name.slice(0, dot));
+      const path = TRACK_PATHS[track.name.slice(dot + 1)];
+      if (node === undefined || path === undefined || track.times.length === 0) continue;
+      // The loader marks a CUBICSPLINE track on its interpolant factory (`getInterpolation()` cannot say).
+      const cubic = (track as unknown as { createInterpolant?: { isInterpolantFactoryMethodGLTFCubicSpline?: boolean } }).createInterpolant?.isInterpolantFactoryMethodGLTFCubicSpline === true;
+      channels.push({
+        node,
+        path,
+        interpolation: cubic ? 'CUBICSPLINE' : track.getInterpolation() === InterpolateDiscrete ? 'STEP' : 'LINEAR',
+        times: Float32Array.from(track.times),
+        values: Float32Array.from(track.values),
+      });
+      duration = Math.max(duration, track.times[track.times.length - 1]!);
+    }
+    return { name: clip.name || `Clip ${String(i + 1)}`, duration, channels };
+  });
 }
 
 function readVec(attribute: BufferAttribute | InterleavedBufferAttribute, size: 2 | 3, flipV: boolean): Float32Array {

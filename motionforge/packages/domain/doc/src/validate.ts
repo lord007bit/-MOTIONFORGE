@@ -25,6 +25,7 @@ import { SIM_LIMITS } from './sim-schema.js';
 import { MAX_SOLID_SIZE } from './solid.js';
 import { validateProjectAudio } from './audio-schema.js';
 import { validateExportPresets } from './export-preset-schema.js';
+import { MODEL_ANIMATION_LIMITS } from './scene3d-schema.js';
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -882,6 +883,23 @@ export function validateProjectDocument(raw: unknown): ValidationResult {
         if (typeof modelAssetId !== 'string' || modelAssetId.length === 0) {
           issues.push({ path, message: 'a model object must name its model asset' });
           return;
+        }
+        // The clip to play (v11, R8.8): strict here, where the scene reader would repair.
+        if (object['animation'] !== undefined) {
+          const at = `$.compositions[${String(ci)}].layers[${String(li)}].scene.objects[${String(oi)}].animation`;
+          const animation = object['animation'];
+          if (!isRecord(animation)) {
+            issues.push({ path: at, message: 'must be an object (schema v11)' });
+          } else {
+            const { maxClip, maxSpeed, maxOffsetFrames } = MODEL_ANIMATION_LIMITS;
+            const clip = animation['clip'];
+            if (typeof clip !== 'number' || !Number.isInteger(clip) || clip < 0 || clip > maxClip) issues.push({ path: `${at}.clip`, message: `must be a clip index from 0 to ${String(maxClip)}` });
+            const speed = animation['speed'];
+            if (typeof speed !== 'number' || !Number.isFinite(speed) || Math.abs(speed) > maxSpeed) issues.push({ path: `${at}.speed`, message: `must be a number from −${String(maxSpeed)} to ${String(maxSpeed)}` });
+            const offset = animation['offsetFrames'];
+            if (typeof offset !== 'number' || !Number.isFinite(offset) || Math.abs(offset) > maxOffsetFrames) issues.push({ path: `${at}.offsetFrames`, message: `must be a number of frames within ±${String(maxOffsetFrames)}` });
+            if (typeof animation['loop'] !== 'boolean') issues.push({ path: `${at}.loop`, message: 'must be true or false' });
+          }
         }
         const asset = (document.assets ?? []).find((a) => a.id === modelAssetId);
         if (!asset) {

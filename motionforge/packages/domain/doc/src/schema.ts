@@ -71,11 +71,17 @@
  * would drop the field and draw a tone-mapped scene clipped. The OpenEXR environment maps of the
  * same follow-up (F2) need no schema change: an environment asset is the same record whatever its
  * file format, with `mimeType` `image/x-exr`.
+ *
+ * **v11 (R8.8).** glTF animation: a model object may name a clip of its model to play, with speed,
+ * offset and loop (`SceneObject.animation`, `ModelAnimation`). Optional and absent from every v10
+ * document, so v10→v11 changes only the version; absent means the model is drawn at rest, which is
+ * all v10 could draw. The version changes because a v10 reader would drop the field and draw an
+ * animated model frozen.
  */
 import type { CompositionId, LayerId, ProjectId } from '@mf/core';
 import type { NodeGraph } from './graph-schema.js';
 
-export const CURRENT_SCHEMA_VERSION = 10;
+export const CURRENT_SCHEMA_VERSION = 11;
 
 /**
  * The longest timeline the document allows, in frames: 24 hours at 100 fps. Bounds a layer's time

@@ -34,7 +34,7 @@ import type {
   Scene3DRender,
   Scene3DTextureIr,
 } from '@mf/ir';
-import type { CameraDescription, Scene3D, SceneObject, SceneLight, SceneCamera, Scene3DProperty } from '@mf/doc';
+import type { CameraDescription, ModelAnimation, Scene3D, SceneObject, SceneLight, SceneCamera, Scene3DProperty } from '@mf/doc';
 import { parseScene3dPath, scene3dTrackPath } from '@mf/doc';
 import type { Track } from '@mf/anim';
 import { sampleTrack } from '@mf/anim';
@@ -60,6 +60,27 @@ export interface Scene3DEvalOptions {
   readonly models?: ReadonlyMap<string, Scene3DModelIr> | undefined;
   /** Decoded HDR environments by asset id (R6.7). A scene whose map is absent is lit without it, reported. */
   readonly environments?: ReadonlyMap<string, Scene3DEnvironmentIr> | undefined;
+  /** The composition's frame rate, which turns frames into a model clip's seconds (R8.8). */
+  readonly fpsNumerator: number;
+  readonly fpsDenominator: number;
+  /** Where the layer's own frame 0 sits in the composition (`Layer.startFrame`); clips run in layer time. */
+  readonly startFrame?: number;
+}
+
+/**
+ * A model clip's time at a layer frame (R8.8): `(frame − offsetFrames) / fps × speed` seconds,
+ * wrapped into `[0, duration)` when looping, held in `[0, duration]` otherwise. Integer frame
+ * arithmetic first, one division last, so frame 40 is the same time however it is reached.
+ */
+export function modelClipTime(animation: ModelAnimation, layerFrame: number, fpsNumerator: number, fpsDenominator: number, duration: number): number {
+  if (!(duration > 0) || !(fpsNumerator > 0) || !(fpsDenominator > 0)) return 0;
+  const seconds = ((layerFrame - animation.offsetFrames) * fpsDenominator * animation.speed) / fpsNumerator;
+  if (!Number.isFinite(seconds)) return 0;
+  if (animation.loop) {
+    const wrapped = seconds % duration;
+    return wrapped < 0 ? wrapped + duration : wrapped;
+  }
+  return Math.min(duration, Math.max(0, seconds));
 }
 
 /**
@@ -191,8 +212,14 @@ function missingModels(scene: Scene3D, options: Scene3DEvalOptions): string[] {
   }
   for (const object of scene.objects) {
     if (object.primitive !== 'model') continue;
-    if (object.modelAssetId !== undefined && options.models?.has(object.modelAssetId)) continue;
-    out.push(`the model for “${object.name}” is not loaded, so that object draws nothing`);
+    const model = object.modelAssetId !== undefined ? options.models?.get(object.modelAssetId) : undefined;
+    if (!model) {
+      out.push(`the model for “${object.name}” is not loaded, so that object draws nothing`);
+      continue;
+    }
+    if (object.animation && !model.rig?.clips[object.animation.clip]) {
+      out.push(`the animation chosen for “${object.name}” is not in its model, so it is shown at rest`);
+    }
   }
   return out;
 }
@@ -235,12 +262,21 @@ function buildObject(
     const model = object.modelAssetId !== undefined ? options.models?.get(object.modelAssetId) ?? null : null;
     const lo = model?.boundsMin ?? [-0.5, -0.5, -0.5];
     const hi = model?.boundsMax ?? [0.5, 0.5, 0.5];
+    const clip = object.animation ? model?.rig?.clips[object.animation.clip] : undefined;
     return {
       id: object.id,
       primitive: 'model',
       /** The bounds, so picking and the outline need no model data (and work before it loads). */
       geometry: { minX: lo[0], minY: lo[1], minZ: lo[2], maxX: hi[0], maxY: hi[1], maxZ: hi[2] },
       model,
+      ...(object.animation && clip
+        ? {
+            animation: {
+              clip: object.animation.clip,
+              time: modelClipTime(object.animation, options.frame - (options.startFrame ?? 0), options.fpsNumerator, options.fpsDenominator, clip.duration),
+            },
+          }
+        : {}),
       material: buildMaterial(object.material, options, object.id),
       position: resolveTransform(object.transform.position, 'position', 'object', object.id, options),
       rotationDeg: resolveTransform(object.transform.rotationDeg, 'rotation', 'object', object.id, options),

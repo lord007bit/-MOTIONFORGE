@@ -31,13 +31,18 @@
  * migration assigns them to the first composition; `the v9 → v10 migration` below checks that is the
  * only change.
  *
+ * `v10-project.json` (R8.8) is the v9 project saved by the v10 app with what v10 added: a fourth
+ * audio clip that belongs to the second composition, and two export presets. Its 3D layer's model
+ * object has no `animation` (v11), which the lossless test checks survives as absent.
+ *
  * The visual-preservation reference is `golden/manifest.json`: SHA-256 of the RGBA8 frames the
  * evaluator of the fixture's own era rendered — the **v4** evaluator for v1–v4 (captured before any
  * v5 change), the **v5** evaluator for v5 (captured at 23a3527, before any R4 change) and the **v6**
  * evaluator for v6 (captured at e49110a, R4 signed off, before any R5 change) and the **v7** evaluator
  * for v7 (captured at 3ee6b71, before any v8 change) and the **v8** evaluator for v8 (captured at
  * 38986f4, R6 signed off, before any v9 change) and the **v9** evaluator for v9 (captured at 6529a9e
- * plus the R7 export work, before any v10 change; v10 changes no evaluator code). A migrated document
+ * plus the R7 export work, before any v10 change; v10 changes no evaluator code) and the **v10**
+ * evaluator for v10 (captured at 4d7520d, R7 complete, before any v11 change). A migrated document
  * must reproduce every one of them exactly.
  */
 import { createHash } from 'node:crypto';
@@ -95,7 +100,7 @@ const golden = JSON.parse(readFileSync('tests/fixtures/schema/golden/manifest.js
 };
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
-describe(`schema fixtures for every prior version (v1–v9 → v${String(CURRENT_SCHEMA_VERSION)})`, () => {
+describe(`schema fixtures for every prior version (v1–v10 → v${String(CURRENT_SCHEMA_VERSION)})`, () => {
   it('has a fixture and golden frames for every version before the current one', () => {
     for (let v = 1; v < CURRENT_SCHEMA_VERSION; v += 1) {
       expect(() => fixture(v), `v${String(v)} fixture`).not.toThrow();
@@ -103,7 +108,7 @@ describe(`schema fixtures for every prior version (v1–v9 → v${String(CURRENT
     }
   });
 
-  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+  for (const v of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     it(`v${String(v)} opens, migrates to v${String(CURRENT_SCHEMA_VERSION)} and validates`, () => {
       const r = deserializeProject(fixture(v));
       expect(r.ok).toBe(true);
@@ -136,8 +141,8 @@ describe(`schema fixtures for every prior version (v1–v9 → v${String(CURRENT
     });
   }
 
-  // v5 → v6 (R4.3), v6 → v7 (R5), v7 → v8 (R6.5) and v8 → v9 (F3) only add optional fields, so all are version-only.
-  for (const v of [5, 6, 7, 8]) {
+  // v5 → v6 (R4.3), v6 → v7 (R5), v7 → v8 (R6.5), v8 → v9 (F3) and v10 → v11 (R8.8) only add optional fields, so all are version-only.
+  for (const v of [5, 6, 7, 8, 10]) {
     it(`v${String(v)} → v${String(CURRENT_SCHEMA_VERSION)} is lossless: the document is identical apart from the version number`, () => {
       const raw = JSON.parse(fixture(v)) as Record<string, unknown>;
       const migrated = JSON.parse(serializeProject(open(v))) as Record<string, unknown>;
@@ -145,6 +150,14 @@ describe(`schema fixtures for every prior version (v1–v9 → v${String(CURRENT
       expect({ ...migrated, schemaVersion: v }).toEqual(raw);
     });
   }
+
+  it('the v10 fixture exercises what v11 must preserve (per-composition audio, export presets, a model object with no clip)', () => {
+    const doc = open(10);
+    expect(doc.audio!.clips.map((c) => c.compositionId)).toEqual(['comp-main', 'comp-main', 'comp-main', 'comp-pre']);
+    expect((doc.exportPresets ?? []).map((p) => p.name)).toEqual(['Web MP4', 'Half-size ZIP']);
+    const object = doc.compositions.flatMap((c) => c.layers).find((l) => l.scene)!.scene!.objects[0]!;
+    expect([object.primitive, 'animation' in object]).toEqual(['model', false]);
+  });
 
   it('the v9 fixture exercises what v10 must preserve (tone mapping, and audio clips with no composition)', () => {
     const raw = JSON.parse(fixture(9)) as { audio: { clips: Record<string, unknown>[] } };

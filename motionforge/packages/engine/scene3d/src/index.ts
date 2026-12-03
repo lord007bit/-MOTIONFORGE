@@ -14,3 +14,4 @@ export * from './gltf.js';
 export * from './hdr.js';
 export * from './exr.js';
 export * from './draco.js';
+export * from './animation.js';

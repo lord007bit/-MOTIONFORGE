@@ -68,9 +68,10 @@ describe('inspectModel: limits and refusals, without decoding', () => {
   it('refuses a model with nothing to draw, and reports what it will not keep', () => {
     const lines = patchGlbJson(crate(), (j) => { for (const m of j['meshes'] as { primitives: Record<string, unknown>[] }[]) for (const p of m.primitives) p['mode'] = 1; });
     expect(refuse(lines)).toMatch(/no triangle meshes/);
-    const animated = patchGlbJson(crate(), (j) => { j['animations'] = [{ channels: [], samplers: [] }]; j['skins'] = [{ joints: [0] }]; });
+    // Animations and skins are read since R8.8 (`unit/scene3d-animation`); cameras are still not.
+    const animated = patchGlbJson(crate(), (j) => { j['animations'] = [{ channels: [], samplers: [] }]; j['skins'] = [{ joints: [0] }]; j['cameras'] = [{ type: 'perspective', perspective: { yfov: 1, znear: 0.1 } }]; });
     const r = inspectModel(animated);
-    expect(r.ok && r.inspection.ignored).toEqual(['animations', 'skinning']);
+    expect(r.ok && r.inspection.ignored).toEqual(['cameras']);
   });
 });
 

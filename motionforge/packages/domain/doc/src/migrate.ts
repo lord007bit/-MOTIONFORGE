@@ -244,6 +244,19 @@ export const MIGRATIONS: readonly Migration[] = Object.freeze([
       return { ...input, audio: { ...audio, clips }, schemaVersion: 10 };
     },
   },
+  {
+    from: 10,
+    to: 11,
+    describe: 'Version only: v11 lets a model object play one of its model\'s animation clips, absent from v10 projects (schema v11, R8.8).',
+    migrate(input) {
+      /**
+       * A v10 model object has no `animation`, and its absence means exactly what v10 drew: the
+       * model at rest. Nothing is written; `schema-fixtures.test.ts` asserts the migrated document is
+       * identical apart from `schemaVersion`.
+       */
+      return { ...input, schemaVersion: 11 };
+    },
+  },
 ] satisfies readonly Migration[]);
 
 export type MigrationOutcome =

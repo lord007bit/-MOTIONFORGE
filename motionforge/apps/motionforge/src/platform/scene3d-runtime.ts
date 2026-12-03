@@ -457,6 +457,8 @@ export function hashSceneNode(node: Scene3DNode): string {
        * paused preview would keep the empty frame drawn before the model finished parsing (R6.5).
        */
       o.primitive === 'model' ? [o.model?.assetId ?? null, o.model ? o.model.meshes.length : -1] : null,
+      // The clip and its time (R8.8): the pose is a function of these and the model, so they sign it.
+      o.animation ? [o.animation.clip, o.animation.time] : null,
       o.geometry,
       { ...o.material, baseColorTexture: texture(o.material.baseColorTexture), normalTexture: texture(o.material.normalTexture), roughnessTexture: texture(o.material.roughnessTexture) },
       o.position,

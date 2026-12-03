@@ -270,6 +270,60 @@ export const DEFAULT_CAMERA: CameraDescription = Object.freeze({
  * the 3D model in the convention every 3D tool uses means an imported habit (and an imported
  * file, later) is not silently reflected.
  */
+/**
+ * Which of a model's clips plays, and how (v11, R8.8). Time comes from the layer: at the layer's
+ * own frame `f`, the clip is at `(f − offsetFrames) / fps × speed` seconds, wrapped into the clip
+ * when `loop` is on and held at its first or last pose otherwise. So the pose is a function of the
+ * document and the frame, nothing else.
+ */
+export interface ModelAnimation {
+  /** Index of the clip in the model file (the order the file lists them in). */
+  readonly clip: number;
+  /** 1 plays the clip as authored; 0.5 at half speed; a negative speed plays it backwards. */
+  readonly speed: number;
+  /** The layer frame where the clip's start sits: 10 starts it ten frames in. */
+  readonly offsetFrames: number;
+  readonly loop: boolean;
+}
+
+export const MODEL_ANIMATION_LIMITS = Object.freeze({ maxClip: 1023, maxSpeed: 10, maxOffsetFrames: 1_000_000 });
+
+export const DEFAULT_MODEL_ANIMATION: ModelAnimation = Object.freeze({ clip: 0, speed: 1, offsetFrames: 0, loop: true });
+
+/**
+ * Read a model object's animation, repairing what can be repaired. `null` when there is none, or
+ * when its clip is not a clip index (nothing sensible to play).
+ */
+export function readModelAnimation(value: unknown, report: (path: string, message: string) => void, path: string): ModelAnimation | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    report(path, 'not an object; the model is drawn at rest');
+    return null;
+  }
+  const a = value as Record<string, unknown>;
+  const clip = a['clip'];
+  if (typeof clip !== 'number' || !Number.isInteger(clip) || clip < 0 || clip > MODEL_ANIMATION_LIMITS.maxClip) {
+    report(`${path}.clip`, `must be a clip index from 0 to ${String(MODEL_ANIMATION_LIMITS.maxClip)}; the model is drawn at rest`);
+    return null;
+  }
+  const number = (key: string, fallback: number, limit: number): number => {
+    const raw = a[key];
+    if (raw === undefined) return fallback;
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+      report(`${path}.${key}`, `is not a number; using ${String(fallback)}`);
+      return fallback;
+    }
+    if (Math.abs(raw) > limit) report(`${path}.${key}`, `limited to ±${String(limit)}`);
+    return Math.min(limit, Math.max(-limit, raw));
+  };
+  return {
+    clip,
+    speed: number('speed', DEFAULT_MODEL_ANIMATION.speed, MODEL_ANIMATION_LIMITS.maxSpeed),
+    offsetFrames: number('offsetFrames', DEFAULT_MODEL_ANIMATION.offsetFrames, MODEL_ANIMATION_LIMITS.maxOffsetFrames),
+    loop: a['loop'] !== false,
+  };
+}
+
 export interface SceneObjectTransform {
   readonly position: readonly [number, number, number];
   readonly rotationDeg: readonly [number, number, number];
@@ -291,6 +345,11 @@ export interface SceneObject {
    * kept (and ignored) on a model object, so the shape stays uniform.
    */
   readonly modelAssetId?: string;
+  /**
+   * The model's animation clip to play (v11, R8.8). Model objects only; absent means the model is
+   * drawn at rest, exactly as before v11.
+   */
+  readonly animation?: ModelAnimation;
   readonly geometry: GeometryParameters;
   readonly material: MaterialDescription;
   readonly transform: SceneObjectTransform;
@@ -634,11 +693,13 @@ export function validateScene3D(
       report(`obj.${id}.modelAssetId`, 'a model object must name its model asset; drawn as a box');
     }
     const isModel = primitive === 'model' && modelAssetId !== null;
+    const animation = isModel ? readModelAnimation(o['animation'], report, `obj.${id}.animation`) : null;
     objects.push({
       id,
       name: typeof o['name'] === 'string' ? o['name'] : id,
       primitive: isModel ? 'model' : isPrimitiveKind(primitive) ? primitive : 'box',
       ...(isModel ? { modelAssetId } : {}),
+      ...(animation ? { animation } : {}),
       geometry: readGeometry(o['geometry'], `obj.${id}.geometry`),
       material: readMaterial(o['material']),
       transform: readTransform(o['transform']),

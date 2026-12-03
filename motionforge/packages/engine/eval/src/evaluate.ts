@@ -1028,6 +1028,9 @@ function evaluateComposition(composition: Composition, ctx: EvalContext, depth: 
         renders: ctx.scene3dRenders ?? undefined,
         models: ctx.models ?? undefined,
         environments: ctx.environments ?? undefined,
+        fpsNumerator: ctx.fpsNumerator,
+        fpsDenominator: ctx.fpsDenominator,
+        startFrame: layer.startFrame ?? 0,
       });
       if (built.node === null) {
         ctx.skipped.push({ layerId: layer.id as string, reason: built.reason });

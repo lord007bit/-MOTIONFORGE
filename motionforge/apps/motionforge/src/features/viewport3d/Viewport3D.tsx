@@ -59,12 +59,14 @@ import {
   addSceneObject,
   removeSceneObject,
   setActiveCamera,
+  setModelAnimation,
   setTargetTransform,
   targetById,
   updateSceneObject,
   type Scene3DTargetRef,
 } from '../../commands/scene3dCommands';
 import { keyAnimatedChanges } from '../../commands/propertyCommands';
+import { ModelAnimationFields } from './ModelAnimationFields';
 import { shownTargetTransform } from '../../commands/scene3dShown';
 import {
   DEFAULT_ORBIT,
@@ -1293,6 +1295,17 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
                     {selectedModelAsset && shownNode?.objects.find((o) => o.id === selectedObject.id)?.model === null ? ' The model is still loading, or could not be read.' : ''}
                   </p>
                 )}
+                {selectedObject.primitive === 'model' && selectedModelAsset && (() => {
+                  const parsed = props.models?.get(selectedModelAsset.id);
+                  return (
+                    <ModelAnimationFields
+                      clips={parsed?.rig?.clips ?? []}
+                      loaded={parsed !== undefined}
+                      animation={selectedObject.animation ?? null}
+                      onChange={(animation) => run(animation ? 'Set animation' : 'Remove animation', setModelAnimation(doc, layer.id, selectedObject.id, animation))}
+                    />
+                  );
+                })()}
                 {selectedObject.primitive !== 'model' && (<>
                 <label className="vp3d__field">
                   <span>Roughness</span>
