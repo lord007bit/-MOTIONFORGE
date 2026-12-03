@@ -331,7 +331,7 @@ export function toolbarNodePosition(view: ViewTransform, viewport: { readonly wi
   const blockWidth = columns * NODE_WIDTH + (columns - 1) * 28;
   const blockHeight = 2 * NODE_HEIGHT + 28;
   // BUG-71 (R8): but never starts above or left of the visible canvas. On a canvas shorter than the
-  // block (the default layout's is ~215 px) the centred first row began under the editor's toolbar,
+  // block (the default layout's is ~207 px) the centred first row began under the editor's toolbar,
   // which covered the first node's output port. A row that does not fit goes below instead, where
   // panning or "Fit graph to view" reaches it.
   const topLeft = toWorld(view, 0, 0);

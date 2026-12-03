@@ -12,6 +12,8 @@ performance validation and release readiness"). R1–R7 are signed off; R7's com
 - local browser: Chromium 147 headless with a SwiftShader (software) WebGPU adapter. CI uses
   Playwright's pinned Chromium.
 
+**Pull requests.** R8.8, R8.3 and R8.5 merged with R7 in PR #6 (`4fa2743`); R8.2, R8.1, R8.4, R8.6, R8.7 and the UX track are PR #7.
+
 **Status.** **R8 is complete**: R8.1–R8.8 and the UX track are done and recorded below, CI is
 green on the final tree (see Verification), and no P0/P1 defect is open. The release candidate is
 **1.0.0-rc.1**. Four items need the owner and block only the release tag: D10–D13 in plan §15
@@ -30,7 +32,7 @@ and the `v1.0.0-rc.1` tag).
 | R8.4 | **Performance validation**: [`PERFORMANCE_REPORT.md`](PERFORMANCE_REPORT.md). Full harness on SwiftShader (the only adapter available; a hardware adapter is owner item D11): every R1 budget met; scene (d)'s 2D scrub p95 reached the 150 ms limit in one of four runs (116–150 ms). The **same-session 3D comparison** R6 could not make: R5 (`47805e9`, its own worktree) and HEAD alternated three times in one session: (e) +6.3 %, (f) +1.2 % on the median of three medians; −4.3 %/+0.3 % and −1.5 %/−5.6 % after removing the host's drift; one tree's own run-to-run spread 14–29 %. No regression |
 | R8.6 | **Documentation**: `README.md` (status, supported browsers, schema v11, accessibility, limitations, licences), `docs/ARCHITECTURE.md` (document shape, the v1→v11 migration table, package rows, §9 limitations), a [user guide](../USER_GUIDE.md), a [CHANGELOG](../../CHANGELOG.md); the plan marked **Completed** with links to every stage report; plan §15 lists the four open owner items D10–D13 |
 | R8.7 | **Release checklist** (below): version **1.0.0-rc.1** in both `package.json` files and the app (`APP_CONFIG.version`, shown in About, written as each package's producer; About had a literal "0.1.0-stage1"), held equal by `unit/release-version`; [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) (MIT; Draco Apache-2.0; Noto OFL-1.1); the supported-browser statement and the known limitations (KTX2 included) in the README |
-| UX track | The R1 inventory's R8 issues: **UX-06** (the timeline showed no whole layer row with the graph open) fixed: the timeline minimum is 176 px and the default bottom dock 422 px (176 + 1 + a 245 px graph whose canvas keeps the node editor's 200 px), with `unit/workspace-layout-defaults` holding CSS and defaults equal. The first attempt left the dock at 372 px, and CSS silently shrank the graph to a 173 px canvas: `e2e/node-graph` caught it, and that test now checks the canvas, not the row. **Trade-off:** at 1024 × 768 the viewport is about 180 px tall with the default docks (≈ 510 px at 1600 × 1000); drag the dock splitter or hide the graph (`Mod+4`) for more; **UX-07** (a notice over the viewport) closed by design, its fade made switchable (**BUG-69**, SC 2.2.1); **UX-10** not reproduced; **UX-11** ("Composition" twice) and **UX-12** (the frame field clipped three digits) fixed. **BUG-70** (a scrolled-to control's focus ring cut at the window edge, found by CI) fixed. **BUG-71** ("Add node" placed a node under the graph toolbar on a short canvas, exposed by the UX-06 change) fixed. Release-reference screenshots: [`r8-ux/`](../evidence/renovation/r8-ux/), 32 images |
+| UX track | The R1 inventory's R8 issues: **UX-06** (the timeline showed no whole layer row with the graph open) **partly fixed**: the default 372 px dock is split 134 px timeline (two whole layer rows; the track list scrolls for more) and a 237 px graph row (a ~207 px canvas, above the node editor's 200 px). `unit/workspace-layout-defaults` keeps CSS and defaults equal, checks the floor on the canvas and not the row, and caps the dock at 372 px. Two larger docks were measured and rejected. 380 px with a 176 px timeline let CSS shrink the graph to a 173 px canvas (`e2e/node-graph` failed). 422 px (`8893507`) cost the 1280 × 720 centre 50 px: the 3D canvas fell to 80 px and nine CI specs failed. Three whole rows by default would need a taller window or a smaller graph; drag the splitter for more; **UX-07** (a notice over the viewport) closed by design, its fade made switchable (**BUG-69**, SC 2.2.1); **UX-10** not reproduced; **UX-11** ("Composition" twice) and **UX-12** (the frame field clipped three digits) fixed. **BUG-70** (a scrolled-to control's focus ring cut at the window edge, found by CI) fixed. **BUG-71** ("Add node" placed a node under the graph toolbar on a short canvas, exposed by the UX-06 change) fixed. Release-reference screenshots: [`r8-ux/`](../evidence/renovation/r8-ux/), 32 images |
 
 ## Every R8 defect, with its test
 
@@ -140,14 +142,14 @@ remove button. They now take a full-width line under the row title, always visib
 | Accessibility | WCAG 2.2 AA checklist above: every criterion met except the four SC 2.5.7 exceptions, each with a keyboard or numeric alternative, awaiting D10 |
 | Performance | [`PERFORMANCE_REPORT.md`](PERFORMANCE_REPORT.md): every budget met on SwiftShader; hardware: D11 |
 | Open defects | None. Plan §3.1 lists BUG-01–71, every one marked fixed, the Critical and High ones included |
-| Tag | `v1.0.0-rc.1` on the merge commit of PR #6, after the owner's review: D13 |
+| Tag | `v1.0.0-rc.1` on the merge commit of PR #7, after the owner's review: D13 |
 
 ## Testing
 
 | Layer | Added or changed in R8 |
 |---|---|
-| Unit | `scene3d-animation*`, `scene3d-hash` (R8.8), `model-animation-fields` (rewritten for R8.1), `skip-presentation`, `preview-loop-notes`, `preview-loop-3d-order` (R8.3), `scene3d-orbit` (R8.2), `graph-param-ui` (+2, R8.1), `typography-scale` (new, R8.1), `release-version` (new, R8.7), `graph-toolbar-placement` (new, BUG-71), `workspace-layout-defaults` (176 px timeline; node-card floor on the canvas) |
-| e2e | `r8-animation`; `text-layer` (R8.3); `journeys` J1, J7 (R8.5); `r8-reflow` (10), `r8-keyboard` (4), `r8-wcag` (11) (R8.2); `r8-cohesion` (5) (R8.1); `r8-ux` (6) (UX track, BUG-69, BUG-70; UX-06 also checks that the export form scrolls to *Start export* at 1024 × 768). Updated for commit-on-Enter and the `spinbutton` role: `text-layer`, `journeys` J5, `stage4-inspector`, `r4-layer-timing`, `r7-export`. `inspector-layout` counts a label's line boxes instead of dividing its height by the line height, which miscounted a one-line label once R8.2 gave it a 24 px minimum height |
+| Unit | `scene3d-animation*`, `scene3d-hash` (R8.8), `model-animation-fields` (rewritten for R8.1), `skip-presentation`, `preview-loop-notes`, `preview-loop-3d-order` (R8.3), `scene3d-orbit` (R8.2), `graph-param-ui` (+2, R8.1), `typography-scale` (new, R8.1), `release-version` (new, R8.7), `graph-toolbar-placement` (new, BUG-71), `workspace-layout-defaults` (134 px timeline; node-card floor on the canvas; dock capped at 372 px) |
+| e2e | `r8-animation`; `text-layer` (R8.3); `journeys` J1, J7 (R8.5); `r8-reflow` (10), `r8-keyboard` (4), `r8-wcag` (11) (R8.2); `r8-cohesion` (5) (R8.1); `r8-ux` (6) (UX track, BUG-69, BUG-70; UX-06 checks two whole rows, the third scrolled into view, and that the export form scrolls to *Start export* at 1024 × 768). Updated for commit-on-Enter and the `spinbutton` role: `text-layer`, `journeys` J5, `stage4-inspector`, `r4-layer-timing`, `r7-export`. `inspector-layout` counts a label's line boxes instead of dividing its height by the line height, which miscounted a one-line label once R8.2 gave it a 24 px minimum height |
 | GPU | `scene3d-model` animated rig goldens (R8.8) |
 
 **Mutations** (each find matches exactly once, and each command was run unmutated and passed;
@@ -165,7 +167,8 @@ remove button. They now take a full-width line under the row title, always visib
 | `inspector-layout` line count (`inspector-lines.json`) | 2/2 |
 | UX track (`r8-ux.json`): timeline minimum, keep-notices ignored, "Composition" title, 6ch frame field | 4/4 |
 | BUG-70 scroll margin and the R8.7 version (`r8-ux-2.json`) | 2/2 |
-| Layout defaults (by hand): the old 372 px dock, and a 195 px graph row | 2/2 (each fails `workspace-layout-defaults`) |
+| Layout defaults (by hand): the 422 px dock, the old 96/275 split, a 195 px graph row | 3/3 (each fails `workspace-layout-defaults`) |
+| BUG-70 without the scroll margin, after the test moved from `scrollIntoViewIfNeeded` to focus (it timed out under parallel load) | 1/1 |
 
 ## Verification
 
@@ -175,7 +178,7 @@ Local (Chromium 147, SwiftShader), on the final tree:
 |---|---|
 | `tsc -p tsconfig.check.json` | clean |
 | `lint:layers` | no violations (321 modules) |
-| `vitest run` | **2393 passed**, 168 files |
+| `vitest run` | **2394 passed**, 168 files |
 | `pnpm run build` | OK |
 | Scorecards (stage 3, stage 12), `check-links`, model and HDRI fixture checks, `check-test-timers` | pass |
 | Full e2e at `5bc0537` (`playwright test`) | **291 passed**, 25 skipped (capture tools and opt-in specs), 5 failed: `gpu-unavailable`, `persistence` :218 and :269, `remediation-recording` (the same local-only failures as R7), and J3 "view a graph node on the canvas", which filled the node graph's opacity without committing it. That spec now presses Enter, as the shared field requires, and J3 passes 5/5 |
@@ -192,8 +195,8 @@ runs are listed under Commits.
   hardware adapter is owner item D11 ([`PERFORMANCE_REPORT.md`](PERFORMANCE_REPORT.md)).
 - MotionForge itself has no declared licence (owner item D12); third-party notices are complete.
 - The export-memory measurement (R7.6) was not repeated: no R8 change touches that path.
-- At 1024 × 768 the default docks leave the viewport about 180 px tall (UX-06 trade-off above).
-  A window-height-aware default layout is a candidate for after 1.0.
+- UX-06 is partly fixed: two whole layer rows by default, not three (above). A window-height-aware
+  default layout is a candidate for after 1.0.
 - `e2e/journeys` J4 and J7 had test-only races, found while rerunning the journeys on this tree.
   J4 typed a full-precision value and compared both sides rounded, which fails on a rounding edge.
   J7 compared every IndexedDB record, which also caught the owner tab journaling its own
@@ -210,3 +213,4 @@ runs are listed under Commits.
 | `3622f90` | R8.3 and BUG-58/59 |
 | `4fa2743` | R8.5 journeys and timer conditions (CI green, browser job included: R8.5 run 1 of 3) |
 | `5bc0537` | R8.2 accessibility closure (BUG-61–66, BUG-68), R8.1 cohesion (BUG-67), the J3 commit-on-Enter fix. CI: typecheck job green; browser job 305 passed, 14 skipped, **2 failed** (`stage12-spacing-focus` 320 × 256, dark and light: a focused field 0.5 px past the window), which is BUG-70. Every journey passed |
+| `8893507` | R8.4 report, R8.6 docs, R8.7 release checklist and 1.0.0-rc.1, the UX track, BUG-69, BUG-70, BUG-71, J4/J7 test fixes (PR #7). CI: typecheck job green; browser job **9 failed** (`audio-layer` ×2, `particle-layer`, `r5-effects` ramp, `scene3d-layer`, `selection` ×3, `text-layer` fallback). All of them came from the 422 px default dock shrinking the 1280 × 720 centre, which the next commit reverts to 372 px |

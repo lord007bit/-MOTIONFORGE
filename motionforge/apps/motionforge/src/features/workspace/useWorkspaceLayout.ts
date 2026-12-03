@@ -45,12 +45,12 @@ const STORAGE_KEY = 'mf.workspace.layout.v1';
 /**
  * The bottom dock's row geometry, as CSS sees it.
  *
- * `Workspace.module.css` declares `minmax(176px, 1fr) 1px minmax(140px, var(--graph-h))` (176 px since
- * R8, UX-06: the transport, ruler, marker strip, scrollbar and three layer rows). These are
+ * `Workspace.module.css` declares `minmax(134px, 1fr) 1px minmax(140px, var(--graph-h))` (134 px since
+ * R8, UX-06: the transport, ruler, marker strip and scrollbar, 84 px, plus two 25 px layer rows). These are
  * exported so a unit test can check that `DEFAULT_LAYOUT.bottomHeight` is large enough to hold them
  * *plus* `graphHeight` — a check that used to be an e2e failure about a 173 px canvas.
  */
-export const LOGICAL_MIN = Object.freeze({ timeline: 176, seam: 1 });
+export const LOGICAL_MIN = Object.freeze({ timeline: 134, seam: 1 });
 
 export const LEFT_MIN = 200;
 export const RIGHT_MIN = 240;
@@ -84,20 +84,25 @@ const BOTTOM_MAX_FRACTION = 0.6;
  * arithmetic is now checked in `useWorkspaceLayout`'s test rather than discovered by a canvas
  * measuring 173.
  *
- * The dock was therefore 372 px: enough for a 275 px graph and a 96 px timeline. **R8 (UX-06)**
- * found that a 96 px timeline shows its transport and ruler but not one whole layer row, and raised
- * the timeline minimum to 176 px. 372 px could then hold only a 195 px graph row, whose canvas (the
- * row less its ~30 px header) measured 165–173 px, below the 200 px the node-graph editor needs, and
- * CSS had again shrunk it silently. The dock is now **422 px = 176 + 1 + 245**: three whole layer
- * rows, and a 245 px graph row whose canvas is about 215 px. The cost is 50 px of viewport height. The audit's complaint was a *340 px dock holding 476 px of content* — the
- * failure was that content was clipped, not that the dock was tall. Splitting the dock between a
+ * The dock is therefore 372 px. Until R8 it held a 275 px graph and a 96 px timeline, which shows the
+ * transport and ruler but not one whole layer row (UX-06). **R8 keeps the 372 px dock and splits it
+ * differently: a 134 px timeline (two whole layer rows; the track list scrolls for more) and a
+ * 237 px graph row, whose canvas (the row less its ~30 px header) is about 207 px, above the node
+ * editor's 200 px.** Two larger docks were tried and rejected on measurement:
+ * - 380 px with a 176 px timeline (three rows): CSS shrank the graph to a 173 px canvas, and
+ *   `e2e/node-graph` failed.
+ * - 422 px with a 245 px graph: at the default 1280 × 720 window the centre lost 50 px. The 3D
+ *   canvas fell to 80 px, and nine CI specs failed, including viewport clicks and pixel counts.
+ *
+ * The audit's complaint was a *340 px dock holding 476 px of content* — the
+, not that the dock was tall. Splitting the dock between a
  * timeline and a graph that both fit is the fix that was always intended.
  */
 export const DEFAULT_LAYOUT: WorkspaceLayout = {
   leftWidth: 244,
   rightWidth: 300,
-  bottomHeight: 422,
-  graphHeight: 245,
+  bottomHeight: 372,
+  graphHeight: 237,
   leftOpen: true,
   rightOpen: true,
   bottomOpen: true,

@@ -587,7 +587,7 @@ nothing in TypeScript.
 **That table is the Stage 2 suite and is kept as the historical record.** The tree at Stage 11 +
 Correction Stage 2 ran four suites (historical counts below; **current measured results are in
 `docs/renovation/R1_BASELINE.md`** and each stage's results report, and CI output is authoritative from R1 onwards; at
-R8 the unit and integration run was 168 files and 2 393 tests, and the e2e suite lists 327 tests in 63 files, see
+R8 the unit and integration run was 168 files and 2 394 tests, and the e2e suite lists 327 tests in 63 files, see
 `docs/renovation/R8_RESULTS.md`):
 
 | Suite | Command | Count (2026-11-02) |

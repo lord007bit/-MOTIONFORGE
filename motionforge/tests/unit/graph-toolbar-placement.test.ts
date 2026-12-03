@@ -3,7 +3,7 @@
  *
  * The button lays nodes out as two rows of four around the centre of the view. That was written for
  * a tall canvas; when the canvas is shorter than two card rows (≈ 248 px, which the default layout's
- * ~215 px canvas is) the first row started above the canvas's top edge, under the editor's toolbar,
+ * ~207 px canvas is) the first row started above the canvas's top edge, under the editor's toolbar,
  * and the toolbar covered the first node's output port. The grid must start inside the view; a row
  * that does not fit goes below, where panning or *Fit graph to view* reaches it.
  */

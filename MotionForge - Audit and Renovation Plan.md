@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **COMPLETED.** R1–R8 done (R1–R6 merged, R6 in PR #5; R7 and R8 in PR #6). Release candidate **1.0.0-rc.1**. Decisions D1–D9 resolved; **D10–D13 open for the owner** (§15): the SC 2.5.7 exceptions, a hardware-adapter measurement, a licence for MotionForge, and the `v1.0.0-rc.1` tag. Stage reports: [R1](motionforge/docs/renovation/R1_BASELINE.md), [R2](motionforge/docs/renovation/R2_RESULTS.md), [R3](motionforge/docs/renovation/R3_RESULTS.md), [R4](motionforge/docs/renovation/R4_RESULTS.md), [R5](motionforge/docs/renovation/R5_RESULTS.md), [R6](motionforge/docs/renovation/R6_RESULTS.md), [R7](motionforge/docs/renovation/R7_RESULTS.md), [R8](motionforge/docs/renovation/R8_RESULTS.md); [performance report](motionforge/docs/renovation/PERFORMANCE_REPORT.md); [UX inventory](motionforge/docs/renovation/UX_INVENTORY.md). |
+| Status | **COMPLETED.** R1–R8 done (R1–R7 merged: R6 in PR #5, R7 with R8.8, R8.3 and R8.5 in PR #6; the rest of R8 in PR #7). Release candidate **1.0.0-rc.1**. Decisions D1–D9 resolved; **D10–D13 open for the owner** (§15): the SC 2.5.7 exceptions, a hardware-adapter measurement, a licence for MotionForge, and the `v1.0.0-rc.1` tag. Stage reports: [R1](motionforge/docs/renovation/R1_BASELINE.md), [R2](motionforge/docs/renovation/R2_RESULTS.md), [R3](motionforge/docs/renovation/R3_RESULTS.md), [R4](motionforge/docs/renovation/R4_RESULTS.md), [R5](motionforge/docs/renovation/R5_RESULTS.md), [R6](motionforge/docs/renovation/R6_RESULTS.md), [R7](motionforge/docs/renovation/R7_RESULTS.md), [R8](motionforge/docs/renovation/R8_RESULTS.md); [performance report](motionforge/docs/renovation/PERFORMANCE_REPORT.md); [UX inventory](motionforge/docs/renovation/UX_INVENTORY.md). |
 | Authority | The single authoritative plan for the MotionForge renovation. Where it conflicts with an earlier planning document (§16), this document wins. |
 | Audited revision | `main` @ `5ec10bcc4e93600f5005414d12da3fdf66711038` (single commit, clean tree) |
 | Audit method | *(The audit itself, 2026-11.)* Read-only code inspection. No dependencies installed, no tests run, nothing measured. Every finding is labelled **Confirmed** (established by reading the code path) or **Suspected** (needs a reproduction). |
@@ -682,7 +682,7 @@ Each stage ends with a **completion checkpoint**:
 
 **Completion checkpoint.** Release candidate tag (owner-approved), final reports, plan marked complete.
 
-**Status: Completed** (PR #6). Results: [`R8_RESULTS.md`](motionforge/docs/renovation/R8_RESULTS.md), [`PERFORMANCE_REPORT.md`](motionforge/docs/renovation/PERFORMANCE_REPORT.md), release reference screenshots [`r8-ux/`](motionforge/docs/evidence/renovation/r8-ux/). The release candidate is 1.0.0-rc.1; its tag waits for the owner (D13), as do D10–D12.
+**Status: Completed** (R8.8, R8.3, R8.5 merged in PR #6; R8.1, R8.2, R8.4, R8.6, R8.7 and the UX track in PR #7). Results: [`R8_RESULTS.md`](motionforge/docs/renovation/R8_RESULTS.md), [`PERFORMANCE_REPORT.md`](motionforge/docs/renovation/PERFORMANCE_REPORT.md), release reference screenshots [`r8-ux/`](motionforge/docs/evidence/renovation/r8-ux/). The release candidate is 1.0.0-rc.1; its tag waits for the owner (D13), as do D10–D12.
 
 **Risks.** Accessibility findings that require redesign (the UX tracks in earlier stages mitigate this).
 
@@ -844,7 +844,7 @@ Verification for every cleanup step: typecheck, all tests, build, link check, `g
 | D10 | Approve the four WCAG SC 2.5.7 (Dragging movements) exceptions: the 2D view's free pan offset, the 3D view's free orbit angle, a graph node's exact position, a dock's exact size. Each has a keyboard path (so SC 2.1.1 is met) and a single-pointer alternative for the common case. | Approve: none of the four changes the document except the node position, which has no visual meaning. Details: [`R8_RESULTS.md`](motionforge/docs/renovation/R8_RESULTS.md#r82--wcag-22-aa-checklist). |
 | D11 | Hardware-adapter performance. Every measurement is SwiftShader (D7); plan §11.5 sets hardware targets when a hardware adapter is measured. | Run `corepack pnpm run perf:profile` once on a machine with a hardware WebGPU adapter and record it in [`PERFORMANCE_REPORT.md`](motionforge/docs/renovation/PERFORMANCE_REPORT.md); set targets from it. |
 | D12 | A licence for MotionForge itself. The repository declares none; third-party notices are in [`THIRD_PARTY_NOTICES.md`](motionforge/THIRD_PARTY_NOTICES.md) (MIT, Apache-2.0 for Draco, OFL-1.1 for Noto). | Choose before any public release. Any common licence is compatible with the shipped dependencies. |
-| D13 | Tag the release candidate `v1.0.0-rc.1` after reviewing R8. | Tag the merge commit of the R8 pull request. |
+| D13 | Tag the release candidate `v1.0.0-rc.1` after reviewing R8. | Tag the merge commit of PR #7, the last R8 pull request. |
 
 ---
 
