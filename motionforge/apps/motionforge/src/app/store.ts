@@ -17,6 +17,7 @@ import type { BootContext } from './bootstrap.js';
 import { buildTestSignal, writeWav } from './test-signal.js';
 import { modelMimeType, parseModelAsset } from '../platform/models.js';
 import { parseEnvironmentAsset, environmentMimeType } from '../platform/environments.js';
+import { APP_CONFIG } from './config.js';
 
 export interface Notice {
   readonly id: number;
@@ -51,10 +52,13 @@ export interface AppStore {
   readonly projectsLoading: boolean;
   readonly assets: readonly StoredAsset[];
   readonly notice: Notice | null;
+  /** Notices stay until dismissed instead of fading (BUG-69, SC 2.2.1). Persisted per browser. */
+  readonly keepNotices: boolean;
   readonly activity: string | null;
 
   notify(tone: Notice['tone'], message: string, detail?: string): void;
   dismissNotice(): void;
+  setKeepNotices(keep: boolean): void;
 
   refreshProjects(): Promise<void>;
   refreshAssets(): Promise<void>;
@@ -155,6 +159,14 @@ export function useAppStore(boot: BootContext): AppStore {
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [assets, setAssets] = useState<readonly StoredAsset[]>([]);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [keepNotices, setKeepNoticesState] = useState<boolean>(() => {
+    try { return window.localStorage.getItem(APP_CONFIG.keepNoticesStorageKey) === '1'; } catch { return false; }
+  });
+  const setKeepNotices = useCallback((keep: boolean) => {
+    setKeepNoticesState(keep);
+    // A browser that refuses storage still honours the choice for this session.
+    try { window.localStorage.setItem(APP_CONFIG.keepNoticesStorageKey, keep ? '1' : '0'); } catch { /* session only */ }
+  }, []);
   const [activity, setActivity] = useState<string | null>(null);
   /**
    * Audio grids, keyed by asset id.
@@ -203,10 +215,11 @@ export function useAppStore(boot: BootContext): AppStore {
    * first one's schedule.
    */
   useEffect(() => {
-    if (!notice || notice.tone === 'error') return;
+    // BUG-69 (R8): the fade is a time limit (SC 2.2.1), so it can be turned off in Appearance.
+    if (!notice || notice.tone === 'error' || keepNotices) return;
     const timer = window.setTimeout(() => { setNotice(null); }, NOTICE_LIFETIME_MS);
     return () => { window.clearTimeout(timer); };
-  }, [notice]);
+  }, [notice, keepNotices]);
 
   // Session failures surface as notices: one place decides how errors look.
   useEffect(() => {
@@ -738,6 +751,8 @@ export function useAppStore(boot: BootContext): AppStore {
     projectsLoading,
     assets,
     notice,
+    keepNotices,
+    setKeepNotices,
     activity,
     notify,
     dismissNotice,
@@ -765,7 +780,7 @@ export function useAppStore(boot: BootContext): AppStore {
     acceptRecovery,
     declineRecovery,
     setActivity,
-  }), [boot, snapshot, projects, projectsLoading, assets, notice, activity, notify, dismissNotice, refreshProjects, refreshAssets, newProject, openDocument, openProject, saveProject, renameProject, duplicateProject, deleteProject, exportProject, importPackage, importImage, importModel, importEnvironment, importAudio, createTestTone, audioGrids, refreshAudioGrids, registerDecodedAudio, audioSources, audioBusy, acceptRecovery, declineRecovery]);
+  }), [boot, snapshot, projects, projectsLoading, assets, notice, keepNotices, setKeepNotices, activity, notify, dismissNotice, refreshProjects, refreshAssets, newProject, openDocument, openProject, saveProject, renameProject, duplicateProject, deleteProject, exportProject, importPackage, importImage, importModel, importEnvironment, importAudio, createTestTone, audioGrids, refreshAudioGrids, registerDecodedAudio, audioSources, audioBusy, acceptRecovery, declineRecovery]);
 }
 
 /** Convenience selector hooks — keep components from depending on the whole store. */

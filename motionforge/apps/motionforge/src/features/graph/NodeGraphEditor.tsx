@@ -57,6 +57,7 @@ import {
   zoomAbout,
   type PreviewState,
   type ViewTransform,
+  toolbarNodePosition,
 } from './editor-state.js';
 import { createElementId } from './ids.js';
 import { clampPosition, type Endpoint } from './commands.js';
@@ -813,35 +814,17 @@ export function NodeGraphEditor({ graph, onEdit, onTransaction, animation, canva
            */
           const rect = wrapRef.current?.getBoundingClientRect();
           if (!rect) return;
-          const centre = toWorld(view, viewport.width / 2, viewport.height / 2);
           /**
-           * A grid, not a cascade.
-           *
-           * Cards are 176 px wide and ~96 px tall; a 28 px cascade put the second node
-           * on top of the first, so a click aimed at one landed on the other and the
-           * graph looked like it had one node when it had four. Stepping by the card
-           * size in world units guarantees a visible gap at any zoom.
+           * A grid, not a cascade: cards step by their own size plus a gap, so a click aimed at
+           * one node never lands on another, two rows of four centred on the view and, since
+           * BUG-71, never starting above the canvas (`toolbarNodePosition`).
            */
-          const columns = 4;
-          const slot = graph.nodes.length % (columns * 2);
-          const column = slot % columns;
-          const row = Math.floor(slot / columns);
-          /**
-           * Laid out **around the viewport centre and inside it**: two rows of four,
-           * centred horizontally and vertically. The earlier version started one row
-           * above centre, which put the first four nodes neatly in a line but pushed the
-           * fifth row below the fold — a user clicking "+" five times saw four nodes and
-           * had to pan to find the rest.
-           */
-          const spacingX = NODE_WIDTH + 28;
-          const spacingY = NODE_HEIGHT + 28;
-          const originX = centre.x - ((columns - 1) * spacingX) / 2;
-          const originY = centre.y - (spacingY * 2) / 2;
+          const at = toolbarNodePosition(view, viewport, graph.nodes.length);
           setCreateMenu({
             x: Math.min(viewport.width - 280, Math.max(8, viewport.width / 2 - 130)),
             y: Math.min(viewport.height - 200, Math.max(8, viewport.height / 2 - 80)),
-            worldX: Math.round(originX + column * spacingX),
-            worldY: Math.round(originY + row * spacingY),
+            worldX: at.x,
+            worldY: at.y,
           });
         }}>
           +

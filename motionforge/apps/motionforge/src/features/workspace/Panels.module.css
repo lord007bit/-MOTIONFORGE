@@ -275,6 +275,16 @@
   flex: none;
 }
 
+.prefRow {
+  display: flex;
+  align-items: center;
+  gap: var(--mf-space-2);
+  min-height: 24px; /* SC 2.5.8: the label is the target */
+  font-size: var(--mf-font-size-sm);
+  color: var(--mf-text-primary);
+  cursor: pointer;
+}
+.prefRow input { margin: 0; width: 14px; height: 14px; flex: 0 0 auto; }
 .devGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

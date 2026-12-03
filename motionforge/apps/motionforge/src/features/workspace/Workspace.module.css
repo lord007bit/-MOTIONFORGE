@@ -192,7 +192,13 @@
   display: grid;
   /* Timeline, then the 1 px seam, then the graph. Sizes are shares of the dock, so the three
      always sum to it and nothing can be clipped by a height that was measured against the window. */
-  grid-template-rows: minmax(96px, 1fr) 1px minmax(140px, var(--graph-h));
+  /* UX-06 (R8): the timeline's minimum holds its transport (32), ruler and marker strip (24 + 18), the
+     scrollbar (12) and three 24 px layer rows. It was 96 px, and because a graph track sized
+     `minmax(140px, var(--graph-h))` grows to its maximum before a `1fr` track gets anything, the
+     default layout left the timeline at 96 px: its controls, but not one whole layer row. Keep this
+     176 in step with LOGICAL_MIN and DEFAULT_LAYOUT (useWorkspaceLayout.ts; unit test
+     workspace-layout-defaults), or CSS silently shrinks the graph instead. */
+  grid-template-rows: minmax(176px, 1fr) 1px minmax(140px, var(--graph-h));
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;

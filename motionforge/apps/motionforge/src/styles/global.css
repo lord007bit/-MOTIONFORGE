@@ -24,6 +24,12 @@ h1, h2, h3, h4, p, figure { margin: 0; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
 button { font: inherit; }
 
+/* R8 (SC 2.4.11): a control that focus or scrollIntoView brings on screen stops 8 px short of the
+   scroll container's edge, so its 4 px focus ring is never cut off. Without it a control could land
+   flush with the edge, and with fractional layout (text-spacing overrides, zoom) half a pixel past
+   it, because scroll offsets are whole pixels. */
+:where(input, select, textarea, button, a[href], [tabindex]) { scroll-margin-block: 8px; }
+
 /* One focus policy for the whole application: never remove the ring, only
    choose when to show it. Mouse users do not get a ring; keyboard users do. */
 :focus { outline: none; }

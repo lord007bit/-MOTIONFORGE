@@ -312,3 +312,31 @@ export function useDebouncedCallback(callback: (...args: never[]) => void, delay
 
   return { call, flush, cancel };
 }
+
+/**
+ * Where the toolbar's "Add node" button puts the `index`-th node, in world units.
+ *
+ * Two rows of four, centred on the view and starting inside it: repeated clicks land side by side, not on top of each
+ * other (cards step by their own size plus a 28 px gap), and the fifth node is not below the fold.
+ */
+export function toolbarNodePosition(view: ViewTransform, viewport: { readonly width: number; readonly height: number }, index: number): { x: number; y: number } {
+  const columns = 4;
+  const slot = index % (columns * 2);
+  const column = slot % columns;
+  const row = Math.floor(slot / columns);
+  const spacingX = NODE_WIDTH + 28;
+  const spacingY = NODE_HEIGHT + 28;
+  const centre = toWorld(view, viewport.width / 2, viewport.height / 2);
+  // The block of eight is centred on the view (it used to be offset by half a column and a gap).
+  const blockWidth = columns * NODE_WIDTH + (columns - 1) * 28;
+  const blockHeight = 2 * NODE_HEIGHT + 28;
+  // BUG-71 (R8): but never starts above or left of the visible canvas. On a canvas shorter than the
+  // block (the default layout's is ~215 px) the centred first row began under the editor's toolbar,
+  // which covered the first node's output port. A row that does not fit goes below instead, where
+  // panning or "Fit graph to view" reaches it.
+  const topLeft = toWorld(view, 0, 0);
+  const margin = 8 / view.zoom;
+  const originX = Math.max(topLeft.x + margin, centre.x - blockWidth / 2);
+  const originY = Math.max(topLeft.y + margin, centre.y - blockHeight / 2);
+  return { x: Math.round(originX + column * spacingX), y: Math.round(originY + row * spacingY) };
+}

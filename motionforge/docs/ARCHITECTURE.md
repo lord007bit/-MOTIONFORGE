@@ -1,10 +1,11 @@
 # MOTIONFORGE — Architecture
 
-**Status:** Stages 1–12 implemented; **renovation stages R1–R8 in progress** under
-`../../MotionForge - Audit and Renovation Plan.md` (ADR-0013). WebGPU-only (ADR-0009) · **Schema:** project document **v3**
-(migrations v1→v2→v3 registered in `packages/domain/doc/src/migrate.ts`)
-**Last updated:** R1 documentation truth pass (2026-11-30). Sections below that describe an earlier stage are marked as
-historical; the renovation plan's §3 lists the current, code-verified state.
+**Status:** Stages 1–12 implemented; **renovation stages R1–R8 complete** under
+`../../MotionForge - Audit and Renovation Plan.md` (ADR-0013); version 1.0.0-rc.1. WebGPU-only (ADR-0009) ·
+**Schema:** project document **v11** (migrations v1→…→v11 registered in `packages/domain/doc/src/migrate.ts`)
+**Last updated:** R8.6 documentation pass (2026-12-03), checked against the code: the document shape, the migration
+chain, the package list and §9. Sections that describe an earlier stage are marked as historical; per-stage changes are
+in `docs/renovation/R{1..8}_*.md` and ADR-0014 to ADR-0026.
 
 **Revised 2026-11-02 (Correction Stage 2)** to describe Stages 2–11 rather than Stage 2 alone.
 The substantive additions are §1's render path and second-device section, §2's layer-kind table
@@ -172,25 +173,33 @@ no DOM, no storage, no GPU.
 ```
 ProjectDocument
 ├── kind            "motionforge.project"
-├── schemaVersion   4
+├── schemaVersion   11
 ├── id              ProjectId (branded)
 ├── createdAt / updatedAt   ISO-8601
 ├── name            string
-├── assets[]        image / video / audio manifest entries
-├── fonts[]         referenced faces and their embedding policy
-├── audio           { clips[], bindings[] }  — timeline placement and feature bindings
+├── settings        colorConfig (working space, v3)
+├── assets[]        image / video / audio / model (v8) / environment manifest entries
+├── audio           { clips[], bindings[] }  — each clip belongs to a composition (v10)
 ├── graphs[]        visual-effect graphs, each a node DAG
+├── exportPresets[] per-project export settings (v10)
 └── compositions[]
     ├── id, name
     ├── settings    width, height, fpsNumerator/Denominator, durationFrames, background
+    ├── tracks[]    scalar keyframe tracks, addressed by property path (registry, R4)
+    ├── typedTracks[]  colour / vec2 tracks (v6)
+    ├── markers[], workArea   (v6)
     └── layers[]
-        ├── id, name, kind, visible, locked, blendMode
-        ├── transform  x, y, scaleX, scaleY, rotationDeg, opacity
-        ├── tracks[]   per-property keyframes (2-D) or per-object 3-D paths
-        ├── mask       optional shape + feather + invert
+        ├── id, name, kind, visible, locked, blend, parentId
+        ├── transform  x, y, scaleX, scaleY, rotationDeg, opacity; anchor (v5)
+        ├── inPoint / outPoint / startFrame   (v5, v6)
+        ├── masks[]    shape + mode + feather + invert
         ├── effects[]  effect stack
+        ├── matte      track matte: source layer + alpha/luma mode (v7)
         └── kind payload — see the table below
 ```
+
+Fonts are not a document field: a text layer names its face, and `@mf/project-store`'s `fonts.ts` works out which faces a
+project needs and embeds their bytes in a `.mfproj` package according to each face's embedding permission.
 
 *(Corrected 2026-11-02: this diagram described a Stage 2 document containing only
 `solid | text | shape`. Nine stages of schema followed; the kinds below are the tree as built.)*
@@ -199,14 +208,15 @@ ProjectDocument
 
 | Kind | Payload | Rendered by |
 |---|---|---|
-| `solid` | colour | raster pass |
+| `solid` | colour, width, height (v5, ADR-0015) | raster pass |
 | `text` | content, font, size, tracking, leading, alignment, fill/stroke, kinetic preset | shaped in `@mf/text`, then raster |
 | `shape` | rect / ellipse / line / polygon / path | raster pass |
-| `group` | child layer ids | composite pass (own target) |
+| `group` | none: children point at it with `parentId` (R3.4, ADR-0016) | composite pass (own target) |
 | `composition-ref` | composition id | nested evaluation |
 | `image` | asset id, fit, native size | image pass (textured quad) |
 | `particle` | emitter, forces, seed, draw budget | `@mf/sim` → raster |
-| `scene3d` | objects, lights, cameras, ambient, background, shadows | `@mf/scene3d` → **image pass**, exactly like a bitmap |
+| `scene3d` | objects (primitives and imported models, each with an optional animation clip, v8/v11), lights, cameras, ambient, environment map, tone mapping (v9), background, shadows | `@mf/scene3d` → **image pass**, exactly like a bitmap |
+| any 2D kind with `graphId` | a node graph whose output replaces the layer's pixels, placed by the layer transform (v4, ADR-0014) | `@mf/graph` on the CPU → image pass |
 
 The last row is the whole 3-D integration strategy, and it is worth stating plainly: **a 3-D layer
 is an ordinary layer.** It has a 2-D transform, opacity, masks, blend mode and a place in the paint
@@ -236,15 +246,25 @@ Design decisions and their reasons:
 ### Migration infrastructure
 
 `migrateToCurrent` walks a registered chain of pure `N → N+1` functions, re-stamps the version
-after each step, and refuses gaps, backwards moves and future documents. Three migrations are
-registered: **v1→v2** (adds an empty `tracks` list to every composition), **v2→v3** (adds the project
-colour configuration and the layer/effect fields used by composition) and **v3→v4** (R2, ADR-0014: a
-graph layer's transform now places its output, so the previously inert placement is reset to identity
-and existing projects render unchanged). *(When this section was first written
-no migrations existed; corrected in R1.)* The chain, the runner and the guards exist so that
-a new version cannot become an ad-hoc `if` inside the save path. Tested: chain walking, missing step,
-throwing step, future document; and, since R2, fixture projects for every prior version
-(`tests/fixtures/schema/v{1,2,3}-project.json`) that must open, round-trip and render pixel-identically
+after each step, and refuses gaps, backwards moves and future documents. Ten migrations are
+registered, v1→v2 through v10→v11:
+
+| Step | Change | Stage, ADR |
+|---|---|---|
+| v1→v2 | an empty `tracks` list on every composition | historical (Stages 1–12) |
+| v2→v3 | the project colour configuration and the layer/effect fields used by composition | historical (Stages 1–12) |
+| v3→v4 | a graph layer's transform places its output; the inert placement is reset so projects render unchanged | R2, ADR-0014 |
+| v4→v5 | each solid's index-derived colour and 100×100 size baked into the layer (D9) | R3, ADR-0015 |
+| v5→v6 | version only: colour/vec2 tracks, markers, work area, layer time offset | R4, ADR-0017 |
+| v6→v7 | version only: track mattes and the R5 effects | R5, ADR-0020 |
+| v7→v8 | version only: model assets and model objects | R6, ADR-0022 |
+| v8→v9 | version only: scene tone mapping and exposure | R6 follow-up, ADR-0024 |
+| v9→v10 | every audio clip assigned to the first composition; export presets | R7 |
+| v10→v11 | version only: a model object's animation clip | R8.8, ADR-0026 |
+
+The chain, the runner and the guards exist so that a new version cannot become an ad-hoc `if` inside the save path.
+Tested: chain walking, missing step, throwing step, future document; and fixture projects for every prior version
+(`tests/fixtures/schema/v{1..10}-project.json`) that must open, round-trip and render pixel-identically
 (`tests/unit/schema-fixtures.test.ts`).
 
 ### The subsystem packages, added in Stages 3–11
@@ -257,11 +277,11 @@ every case: **the package that computes something cannot own a device or a clock
 | `@mf/anim` | Keyframe tracks, interpolation, easing, per-property resolution at a frame | Pure function of `(tracks, frame, fps)`. Never advances a playhead — it is *asked* for a value. |
 | `@mf/graph` | Visual-effect graph: node DAG, evaluation to pixel buffers | Executes on the CPU, which is the only path the app uses: `renderer/graph-pixels.ts` for preview **and** export, and `preview.ts` for node thumbnails. The GPU bridge (`render-bridge.ts`) is tested but has no production call site. Procedural sources (gradient, noise) are generated from the draws the compiler emits (BUG-15, R2). Does not know what a layer is. |
 | `@mf/sim` | Particle simulation: emitter, forces, integration, seeded | **Deterministic from a seed and a step index.** The GPU compute kernel exists and is tested; it has **no production call site** — the shipped path is CPU, so no "GPU-accelerated particles" claim is made anywhere. |
-| `@mf/text` | Font loading, shaping, glyph outlines, kinetic presets | Owns font bytes and their embedding policy. Refuses to substitute a face silently: an unavailable font becomes a named skip. |
+| `@mf/text` | Font loading, shaping, glyph outlines, kinetic presets | Owns font bytes and their embedding policy. Never substitutes a face silently: since R8.3 a face that is not available on this machine is drawn in the bundled Noto Sans and named as a note in the inspector, the viewport and the export queue (before R8.3 it was skipped). |
 | `@mf/audio` | Decode metadata, offline FFT, feature grids, bindings | Analysis is **offline and deterministic** — baked once from samples, never from a live audio device. Playback is not in this package. |
-| `@mf/scene3d` | three.js scene graph, geometry/material caches, `renderScene` | **Sole owner of three.js objects** (ADR-0006). Receives a device and a target; hands back pixels. Knows nothing about compositions. |
+| `@mf/scene3d` | three.js scene graph, geometry/material caches, glTF/GLB parsing with Draco and meshopt (ADR-0022, ADR-0024), HDR/EXR decoding, animation sampling and skinning (`animation.ts`, ADR-0026) | **Owns the three.js scene objects** (ADR-0006) but imports no renderer; the app's `features/viewport3d/threeRenderer.ts` is the single bridge to three's `WebGPURenderer`, enforced by `tests/integration/release-boundaries.test.ts`. A pose is a pure function of the frame. Knows nothing about compositions. |
 | `@mf/render-ref` | CPU reference rasteriser | The equivalence oracle: it must produce the same pixels as the GPU path for the same IR, which is what makes the export path testable headlessly. |
-| `@mf/export` | Job model, queue, frame source, tiling, encoders, muxer, verification | **Contains no GPU dependency.** `rasterise` is injected, so the browser passes WebGPU and Node tests pass the reference renderer. |
+| `@mf/export` | Job model, queue, frame source, tiling, encoders, in-house WebM and MP4 muxers and readers (ADR-0025), the ZIP writer, capability probing, read-back verification | **Contains no GPU dependency.** `rasterise` is injected, so the browser passes WebGPU and Node tests pass the reference renderer. |
 
 ### The three seams that matter
 
@@ -566,7 +586,9 @@ nothing in TypeScript.
 
 **That table is the Stage 2 suite and is kept as the historical record.** The tree at Stage 11 +
 Correction Stage 2 ran four suites (historical counts below; **current measured results are in
-`docs/renovation/R1_BASELINE.md`**, and CI output is authoritative from R1 onwards):
+`docs/renovation/R1_BASELINE.md`** and each stage's results report, and CI output is authoritative from R1 onwards; at
+R8 the unit and integration run was 168 files and 2 393 tests, and the e2e suite lists 327 tests in 63 files, see
+`docs/renovation/R8_RESULTS.md`):
 
 | Suite | Command | Count (2026-11-02) |
 |---|---|---|
@@ -604,16 +626,15 @@ whole document. These are verified against the tree.)*
 **Product limitations — real, and they will stay until someone decides otherwise:**
 
 1. **WebGPU is required.** No WebGL2 or CPU fallback exists for users. A CPU *reference* renderer
-   exists for testing and is not shipped: it is far too slow for preview. This is the subject of
-   open decision D-1 (`docs/audit/OWNER_DECISION_PACKET.md`), and until it is answered the product
-   makes no claim about running without WebGPU.
+   exists for testing and is not shipped: it is far too slow for preview. ADR-0009 and the
+   renovation plan keep it that way; the product makes no claim about running without WebGPU.
 2. **No video layers.** `kind: 'video'` exists in the asset manifest; nothing decodes, previews or
    exports it. A schema value is not a capability.
 3. **No expressions or modifier stage.** Property values go document → sampler → resolved. There is
    no expression language and no modifier stack.
-4. **No MP4/H.264.** No H.264 encoder exists in the target (open-source Chromium) build. MP4 export is planned in
-   renovation stage R7 with capability-detected codecs (H.264/AAC where encodable, otherwise AV1/VP9 + Opus in MP4). Export writes WebM with VP8,
-   VP9 or AV1, with optional Opus audio.
+4. **Codecs are whatever the browser encodes.** Since R7, export writes WebM (VP8, VP9, AV1, optional Opus) and MP4
+   (H.264, AV1 or VP9, with AAC or Opus) through in-house muxers (ADR-0025), choosing by `isConfigSupported`. Open-source
+   Chromium on Linux encodes neither H.264 nor AAC, so there MP4 carries AV1 or VP9 with Opus.
 5. **Depth-aware compositing is limited.** A 3-D scene normally arrives at the compositor as a flat image. Since
    Correction Stage 3 (H-10), an authored **screen-aligned depth placement** lets one 2-D layer sit between 3-D objects
    in preview and export; unsupported scene settings are refused visibly (`docs/evidence/stage3/H10_COMPLETION.md`).
@@ -622,7 +643,11 @@ whole document. These are verified against the tree.)*
 7. **One Playwright browser** (Chromium). No cross-browser verification, and none claimed.
 8. **All pixel evidence is SwiftShader.** Every throughput and golden measurement in this
    repository describes a software rasteriser on a synthetic workload. No hardware performance
-   claim is made anywhere.
+   claim is made anywhere (`docs/renovation/PERFORMANCE_REPORT.md`).
+8a. **Node graphs run on the CPU, on the main thread** (ADR-0021); an animated graph re-executes every frame. A graph
+   using a Layer Source node draws nothing and says why (ADR-0019).
+8b. **Model import limits.** KTX2/Basis textures are refused with a message (ADR-0024); a model object plays one
+   animation clip at a time; cameras and lights inside a glTF file are not imported (ADR-0026).
 
 **Architectural limitations — costs that were accepted deliberately:**
 
@@ -630,7 +655,8 @@ whole document. These are verified against the tree.)*
    One *owner* (`@mf/gpu`), two instances. Consequences: a second set of limits, a second loss
    event, and two devices that can starve each other on a software rasteriser — which is why the
    3-D viewport releases its device while an export runs.
-10. **Multi-tab coordination is absent.** Two tabs editing one project overwrite each other.
+10. **Multi-tab coordination is a write guard, not collaboration.** One tab owns a project; a second tab sees that and
+    does not save or autosave over it (`tests/e2e/project-two-tabs.spec.ts`). Nothing merges concurrent edits.
 11. **`@mf/ui` has no enforced visual-regression baseline.** Playwright screenshots are evidence,
     not a gate.
 12. **Storage quota is reported, not enforced.** A quota failure surfaces as a typed error.

@@ -52,19 +52,26 @@ with Correction Stage 2 resolutions). Below are the issues that matter for the r
 | UX-03 | No delete, duplicate, reorder, rename, lock or parenting for layers (GAP-01) | Confirmed: `journeys.spec.ts` J1 `test.fail` | `*-layers.jpg` (row has only a visibility toggle) | R3 |
 | UX-04 | Timeline rows exist only for properties that already have keys. There is no stopwatch or add-key affordance in the timeline (GAP-04) | Confirmed in code (`TimelineEditor.tsx`) | — | R4 |
 | UX-05 | The zoomed-in timeline can't scroll horizontally (BUG-06), and the visible range goes stale on resize (BUG-07) | **Fixed in R2**: scrollbar, Fit, Shift/Ctrl wheel, keyboard. e2e J8 | `r2-ux/r2-timeline-scrolled-to-end.jpg` | R2 |
-| UX-06 | At 1024×768 the bottom dock shows about 1½ timeline rows, because the curve graph takes most of the height. The export panel's size field is clipped | Confirmed visually | `light-1024x768-export.jpg` | R4 / R8 |
-| UX-07 | The "Sample project opened" toast covers the lower-right of the viewport until it is dismissed | Confirmed visually | `*-1600x1000-*.jpg`, `*-1024x768-*.jpg` | R8 |
+| UX-06 | At 1024×768 the bottom dock shows about 1½ timeline rows, because the curve graph takes most of the height. The export panel's size field is clipped | **Fixed in R8**: the timeline's minimum is 176 px (controls and three layer rows) and the default dock 422 px, so the graph keeps a 245 px row. Trade-off: at 1024 × 768 the viewport is about 180 px tall with the default docks. e2e `r8-ux` "UX-06" (1600 × 1000 and 1024 × 768) | `r8-ux/light-1024x768-layers.jpg` | R4 / R8 |
+| UX-07 | The "Sample project opened" toast covers the lower-right of the viewport until it is dismissed | **Closed in R8, by design**: an informational notice fades after 5 s (the captures are taken inside that window) and errors stay; the fade is now a time limit the user can turn off (BUG-69, SC 2.2.1). e2e `r8-ux` "BUG-69" | `r8-ux/*-1024x768-*.jpg` (inside the 5 s window) | R8 |
 | UX-08 | Shortcut labels render with a stray "+" (for example "⌘⇧+Z"), because `formatChord` replaces only the first match (BUG-08) | **Fixed in R2**: `unit/format-chord` | — | R2 |
 | UX-09 | Export is limited to WebM and one download per sequence frame. There is no MP4, ZIP, range or presets (GAP-09) | Confirmed | `*-export.jpg` | R7 |
-| UX-10 | Transport and viewport-tool icons show as small outlined boxes in these headless captures. The icons are inline SVG (`lib/icons.tsx`), so this may be a headless-rendering artefact | **Suspected**. Check in a desktop browser before changing anything | `dark-1600x1000-layers.jpg` (transport row) | R8 (verify early) |
-| UX-11 | The inspector shows "Composition" twice when nothing is selected (a target chip and a section header) | Confirmed visually | `*-layers.jpg` | R8 |
-| UX-12 | The frame field in the transport is too narrow for three digits, so frame 299 shows as "29" | Confirmed visually (found in R2) | `r2-ux/r2-timeline-scrolled-to-end.jpg` | R8 |
+| UX-10 | Transport and viewport-tool icons show as small outlined boxes in these headless captures. The icons are inline SVG (`lib/icons.tsx`), so this may be a headless-rendering artefact | **Not reproduced in R8**: every transport and tool icon draws in the R8 captures (same headless Chromium); no change made | `dark-1600x1000-layers.jpg` (R1, transport row); `r8-ux/dark-1600x1000-layers.jpg` | R8 (verify early) |
+| UX-11 | The inspector shows "Composition" twice when nothing is selected (a target chip and a section header) | **Fixed in R8**: with nothing selected the first section is "Overview"; the identity line names the composition. e2e `r8-ux` "UX-11" | `r8-ux/light-1024x768-layers.jpg` | R8 |
+| UX-12 | The frame field in the transport is too narrow for three digits, so frame 299 shows as "29" | **Fixed in R8**: the field is sized from the composition's last frame (digits + padding + the number input's spin buttons); it was 6ch, which left two digits. e2e `r8-ux` "UX-12" | `r8-ux/light-1024x768-layers.jpg` | R8 |
 
 ## R2 recapture
 
 R2 recaptured the full grid with `MF_UX_STAGE=r2` into [`docs/evidence/renovation/r2-ux/`](../evidence/renovation/r2-ux/),
 next to `r1-ux/` with the same file names. Three `r2-*.jpg` captures of the states R2 fixed come from
 `tests/e2e/ux-r2.spec.ts`. Index and before/after notes: [`R2_RESULTS.md`](R2_RESULTS.md#screenshots).
+
+## R8 recapture (the release reference)
+
+R8 recaptured the full grid with `MF_UX_STAGE=r8` into [`docs/evidence/renovation/r8-ux/`](../evidence/renovation/r8-ux/)
+after its fixes, with the same file names as `r1-ux/`. These 32 images are the **release reference** for 1.0.0-rc.1 (plan R8,
+UX track). The R8-owned issues above (UX-06, UX-07, UX-10, UX-11, UX-12) are closed with tests in `tests/e2e/r8-ux.spec.ts`;
+details in [`R8_RESULTS.md`](R8_RESULTS.md).
 
 ## How later stages use this
 

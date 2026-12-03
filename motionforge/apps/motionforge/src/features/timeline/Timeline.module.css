@@ -73,7 +73,9 @@
 .frameInput {
   box-sizing: border-box;
   min-height: 24px; /* SC 2.5.8 (R8.2): it was 21 px */
-  width: 6ch;
+  /* UX-12 (R8): it was 6ch, which with the number input's spin buttons left room for two digits, so
+     frame 299 read "29". Digits (monospace, so 1ch each) + padding 8 + border 2 + spin buttons 18. */
+  width: calc(var(--frame-digits, 3) * 1ch + 28px);
   flex: 0 0 auto;
   padding: 1px 4px;
   background: var(--mf-surface-sunken);
