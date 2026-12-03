@@ -6,7 +6,7 @@
  * label reads; the document's out point is exclusive, so Out = outPoint − 1. A field commits on Enter
  * or blur; Escape restores the shown value.
  */
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { NumberField } from '@mf/ui';
 import styles from './LayerTimingFields.module.css';
 
 export interface LayerTimingFieldsProps {
@@ -21,33 +21,23 @@ export interface LayerTimingFieldsProps {
   readonly onSetStartFrame: (frame: number) => void;
 }
 
+/**
+ * A whole-frame field: the shared `@mf/ui` number field (R8.1), rounded to a frame. It was a text
+ * input of its own; the shared one adds arrow-key stepping (Shift ×10), scrubbing on the label and
+ * the spinbutton role, and keeps Enter / blur to commit and Escape to restore.
+ */
 function FrameField({ label, value, disabled, onCommit }: { label: string; value: number; disabled: boolean; onCommit: (v: number) => void }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => { setText(String(value)); }, [value]);
-  const commit = (): void => {
-    const n = Number(text.trim());
-    if (text.trim() === '' || !Number.isFinite(n)) { setText(String(value)); return; }
-    if (Math.round(n) !== value) onCommit(Math.round(n));
-    else setText(String(value));
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
-    if (e.key === 'Enter') { e.preventDefault(); commit(); }
-    if (e.key === 'Escape') { e.preventDefault(); setText(String(value)); }
-  };
   return (
-    <label className={styles.field}>
-      <span>{label}</span>
-      <input
-        type="text"
-        inputMode="numeric"
-        aria-label={label}
-        value={text}
+    <div className={styles.field}>
+      <NumberField
+        label={label}
+        value={value}
+        precision={0}
+        step={1}
         disabled={disabled}
-        onChange={(e) => { setText(e.target.value); }}
-        onBlur={commit}
-        onKeyDown={onKeyDown}
+        onCommit={(v) => { const frame = Math.round(v); if (frame !== value) onCommit(frame); }}
       />
-    </label>
+    </div>
   );
 }
 

@@ -1,0 +1,172 @@
+# R8 results: cohesion, accessibility, final testing and release readiness
+
+Stage R8 of `MotionForge - Audit and Renovation Plan.md` (§8, "R8 — UI/UX cohesion, final testing,
+performance validation and release readiness"). R1–R7 are signed off; R7's completion is in
+[`R7_RESULTS.md`](R7_RESULTS.md).
+
+**Base:** branch `arena/97d7295c-motionforge` at `4d7520d` (R7 completion, CI green).
+
+**Environment** (same as R7):
+- Intel Xeon @ 2.60 GHz, 2 vCPU, shared sandbox;
+- Node v20.20.2;
+- local browser: Chromium 147 headless with a SwiftShader (software) WebGPU adapter. CI uses
+  Playwright's pinned Chromium.
+
+**Status.** R8.8, R8.3, R8.5, R8.2 and R8.1 are done and recorded below. R8.4 (performance
+validation), R8.6 (docs) and R8.7 (release checklist) follow in this document as they land.
+
+## Sub-stages
+
+| Task | What shipped |
+|---|---|
+| R8.8 | **glTF animation, skinning and morph targets** (rescoped from R6), schema **v11**, [ADR-0026](../adr/ADR-0026-r8-gltf-animation-and-skinning.md). Poses are computed on the CPU in float64 by our own code, as a pure function of `(model, clip, time)`. Clip time comes from the document: `(layerFrame − offsetFrames) × fpsDen × speed / fpsNum`, wrapped when looping and held at the ends otherwise. One clip per model object, with speed, offset and loop. Caps (128 joints, 16 morph targets) are refused with a sentence. The v10 fixture and its goldens were captured before any v11 change. GPU goldens of the animated rig at frames 0, 15 and 30 (SwiftShader): arm X 0.4672 / 0.4394 / 0.4253, flag Y 0.5975 / 0.5667 / 0.5375, tolerance 0.005; with no clip it hashes the same as at rest. **BUG-60** found and fixed. |
+| R8.3 | **Font fallback**: a missing font is drawn in the bundled Noto Sans (OFL-1.1) and named in a note ("… It is drawn in Noto Sans until the font is available."). **BUG-58** and **BUG-59** found and fixed. |
+| R8.5 | **Regression journeys J1–J8**: J1 and J7 completed (J7 is new: crash recovery and the two-tab guard); every fixed sleep in the e2e suites (62 sites) replaced by a condition. `tools/check-test-timers.mjs` runs in CI and refuses a new one; 19 `observeFor` calls remain, each with its reason. |
+| R8.2 | **Accessibility closure**: WCAG 2.2 AA reviewed criterion by criterion with measured tests (checklist below). Reflow at 320 px for every control; keyboard alternatives for the 3D and 2D views; scrollable dialogs reachable from the keyboard; 24 px targets. **BUG-61 to BUG-66** found and fixed. |
+| R8.1 | **Cohesion**: every numeric field that edits the document is `@mf/ui`'s `NumberField`, and an effect slider drag is one undo entry (**BUG-67**). One type scale, one focus colour, one glyph per action, light and dark measured alike. |
+
+## Every R8 defect, with its test
+
+In plan §3.1.
+
+| ID | Sev | Defect | Failing-first test | Mutations |
+|---|---|---|---|---|
+| BUG-58 | Low | A note about a layer that *is* drawn (an environment map still decoding, a model not loaded, a missing clip) was headed "N layers are not drawn" and "Not drawn on this frame". Present since R6.7; found while adding R8.3's note. | `unit/skip-presentation`, `unit/preview-loop-3d-order` "(BUG-58)", `e2e/text-layer` | in R8.3's 9/9 |
+| BUG-59 | Low | A frame whose picture did not change kept the previous frame's notes: the preview loop's signature skip returned before publishing them. Present since Stage 3; found by R8.3's e2e. | `unit/preview-loop-notes` | in R8.3's 9/9 |
+| BUG-60 | Medium | An animated model's preview did not follow the playhead: the 3D content hash (part of the frame signature) did not sign the clip and time. Found during R8.8 development, before any commit. | `unit/scene3d-hash` "(R8.8)", `e2e/r8-animation` | "hash ignores the pose", killed by both |
+| BUG-61 | Medium | At 320 px controls were clipped off screen by the shell (drawer header actions, transport, Package project, empty-composition card, playhead slider, Add layer, drawer edge). | `e2e/r8-reflow` (10 tests) | 7/7 |
+| BUG-62 | Low | A drawer opened 44 px right of the rail (an absolutely positioned grid item measures `left` from its grid area). | `e2e/r8-reflow` drawer tests | in BUG-61's |
+| BUG-63 | Medium | 3D navigation was pointer-only. | `unit/scene3d-orbit`, `e2e/r8-keyboard` | 6/6 |
+| BUG-64 | Low | The keyboard shortcuts dialog could not be scrolled from the keyboard. | `e2e/r8-keyboard` "dialog body" | 2/2 |
+| BUG-65 | Medium | At 320 px "fit" fell back to 12.5 % (too large for a 1080p frame); 2D pan and zoom were pointer-only. | `e2e/r8-keyboard` (2D view, 320) | 5/5 |
+| BUG-66 | Low | Targets under 24 px: notice dismiss (20), graph header (19/21), Frame selected / Fit (21), current-frame field (21), number field (22). | `e2e/r8-wcag` target size (1440 and 320) | 5/5 |
+| BUG-67 | Medium | Six numeric-field implementations: three committed per keystroke (several undo entries per typed value), effect sliders made one undo entry per drag step, Text fields clamped while typing (0.5 could not be typed into Leading), the node graph's number parameters committed per keystroke. | `e2e/r8-cohesion` (5), `unit/model-animation-fields`, `unit/graph-param-ui` "(R8.1, BUG-67)" | 4/4 |
+
+Each failing-first test was run against the tree before its fix and failed there. For R8.1, the
+original `TextPanel`, `ParticlePanel`, `AudioPanel`, `EffectsPanel` and `NodeGraphEditor` were
+restored one by one: Leading took 0.15 for a typed 0.5, one undo left a typed lifetime at 1.2, a
+slider drag needed several undos (71.5 after one), and the inventory listed every raw field by name.
+
+## R8.2 — WCAG 2.2 AA checklist
+
+This is an implementer review backed by measured browser tests, not an independent certification
+(as in Stage 12's [`ACCESSIBILITY_REVIEW.md`](../stage12/ACCESSIBILITY_REVIEW.md), which it updates).
+"Measured" means a test computes the criterion over the rendered page; the criteria Stage 12 left
+partial are the ones R8.2 measures.
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| 1.1.1, 1.3.1–1.3.5, 1.4.1, 1.4.2, 1.4.5 | Met (Stage 12, unchanged) | Stage 12 review; axe in every R8 state |
+| 1.4.3 Contrast (minimum) | Met | `e2e/contrast`, axe in both themes in every state R2–R8 added, and at 320 px (`e2e/r8-wcag`) |
+| 1.4.4 Resize text / 1.4.10 Reflow | **Met** (BUG-61, BUG-62, BUG-65) | `e2e/r8-reflow`: at 320 × 640 no control is cut off by a clipping box or outside the window, the page never scrolls sideways, each drawer fits between the rail and the edge, the top bar stays pinned while the page scrolls, the skip link appears on focus. The timeline, graph and canvas are 2-D work areas and scroll in two dimensions, which the criterion allows |
+| 1.4.11 Non-text contrast | **Met** for focus indicators, measured; Stage 12's curve, port, wire and seam measurements stand | `e2e/r8-wcag` "every focus stop draws a visible indicator at 3:1", both themes, against the composited backdrop |
+| 1.4.12 Text spacing | **Met**, measured | `e2e/r8-wcag` "the criterion's text spacing cuts off no text": line height 1.5, paragraph 2 em, letter 0.12 em, word 0.16 em. It found the inspector's Modified timestamp cut with an ellipsis and no other way to read it; values now wrap |
+| 1.4.13 Content on hover or focus | Met (Stage 12) | Menus are invoked and Escape-dismissable; tooltips only repeat names |
+| 2.1.1 Keyboard | **Met** (BUG-63, BUG-65) | Every pointer workflow R2–R7 added has a keyboard path; table below. `e2e/r8-keyboard`, Stage 12 keyboard suites |
+| 2.1.2 No keyboard trap, 2.1.4 Character key shortcuts | Met (Stage 12) | Unchanged; the new 2D and 3D keys act only while that view has focus |
+| 2.2.x, 2.3.1 | Met (Stage 12) | No time limits or flashing chrome |
+| 2.4.1 Bypass, 2.4.2, 2.4.3, 2.4.6 | Met | Skip link (now tested at 320 px from the keyboard), DOM order tests |
+| 2.4.7 Focus visible | **Met**, measured | `e2e/r8-wcag`: Tab through the whole editor (118 stops), both themes; every stop matches `:focus-visible` and draws an outline or ring that is not there unfocused |
+| 2.4.11 Focus not obscured (minimum) | **Met**, measured | `e2e/r8-wcag`: at 1440 and 320 px some part of every focused element is the element itself, not the sticky bar, a drawer, a scrim or a toast |
+| 2.5.1, 2.5.2, 2.5.3, 2.5.4 | Met (Stage 12) | Unchanged |
+| 2.5.7 Dragging movements | **Met with four exceptions for owner approval** | Table below |
+| 2.5.8 Target size (minimum) | **Met** (BUG-66), one equivalent | `e2e/r8-wcag` at 1440 and 320: every target is 24 × 24 or meets the spacing exception. Key diamonds, layer time bars and the 12 px timeline scrollbar use the criterion's "equivalent" exception: Key properties fields, the In / Out / Start frame fields, and the Current frame field (which scrolls the view to any frame, tested) plus Zoom to fit. A 24 px scrollbar was built and dropped: in short docks it took the track rows' room (the Layer track was hidden after Ctrl+3) |
+| 3.1.x, 3.2.x, 3.3.x | Met (Stage 12) | Unchanged |
+| 4.1.2 Name, role, value; 4.1.3 Status messages | Met | axe in every state; the shared number field is a `spinbutton` with `aria-valuenow`/`min`/`max` |
+
+### Pointer workflows and their alternatives (SC 2.1.1, 2.5.7)
+
+| Workflow (stage) | Keyboard | Single pointer, no drag |
+|---|---|---|
+| Move, scale, rotate a 2D layer on the canvas | Transform fields | Transform fields (type, or the field's arrows) |
+| Pan and zoom the 2D view (Stage 4, R8.2) | Arrows pan, `+` / `-` zoom, `0` fits (R8.2) | Zoom in / out / fit buttons. **Free pan offset: exception** |
+| Orbit, pan, dolly the 3D view (R6) | Arrows, Shift+arrows, `+` / `-`, `0` (R8.2) | Perspective / front / right / top presets, focus on selection. **Free orbit angle: exception** |
+| 3D gizmo (R6) | The nudge buttons beside the gizmo | The same buttons; the scene inspector's fields |
+| Move or trim a layer bar (R4) | Focused bar: Alt+←/→ | In / Out / Start frame fields |
+| Move keys on the timeline (R4) | Alt+←/→ on the selection | Key properties fields |
+| Curve handles in the graph editor (Stage 12) | Key properties fields | Key properties fields (tangents, time, value) |
+| Markers and the work area (R4) | Alt+←/→, F2, Delete; B / N | Set work area start / end at playhead, Clear; add a marker at the playhead, rename, delete |
+| Scrub the ruler or the audio waveform | Home / End / arrows / Page keys | A click seeks |
+| Number-field label scrub | Arrows (Shift ×10) | Type the value |
+| Effect sliders (R5) | Slider keys | The parameter's number field |
+| Wire node ports (Stage 12) | Enter on a port, then on the other | Click a port, then the other |
+| Move nodes in the graph canvas | Arrows nudge (Shift ×10) | **Exception** |
+| Resize docks (splitters) | Arrows (8 / 32 px), Home / End | View → Toggle left / right / bottom panels, Toggle graph editor, Reset panel layout. **Free size: exception** |
+
+**Exceptions for owner approval (SC 2.5.7 only; each has a keyboard path, so 2.1.1 is met):**
+1. The 2D view's free pan offset: zoom, fit and Frame selected are buttons; an arbitrary offset is a
+   drag or the arrow keys.
+2. The 3D view's free orbit angle: four presets and focus are buttons; an arbitrary angle is a drag
+   or the arrow keys. Neither view changes the document.
+3. A node's position in the graph canvas: a drag or the arrow keys. Position does not change the
+   graph's output.
+4. A dock's exact size: a drag or the arrow keys; toggling a dock and Reset panel layout are View menu items.
+
+## R8.1 — cohesion
+
+| Area | Before | After | Test |
+|---|---|---|---|
+| Numeric fields | Six implementations: `@mf/ui` `NumberField` plus local fields in Particle, Animation, Audio, layer timing and Text, raw inputs in Effects and the node graph | `NumberField` everywhere that edits the document. Draft forms checked on Apply (Composition settings, the export form) keep native number inputs inside `@mf/ui` `TextField` or the form's own row, and the Current frame field (navigation, not an edit) stays native | `e2e/r8-cohesion` inventory: no numeric input in the inspector without `mf-number-input`, over Text, Particle system, Solid (with audio and an open effect) and Rectangle |
+| Undo granularity | One entry per keystroke in three panels and the node graph; one per slider step | One per typed value; one per slider drag (`effectsGesture` in `App.tsx`, the history's gesture) | `e2e/r8-cohesion` (typed Leading, lifetime and effect radius; a slider drag), `unit/graph-param-ui` |
+| Type scale | 57 literal font sizes in six values (8–13 px); 36 of them (8, 9 and 10 px) below the scale's smallest step | Six tokens, `--mf-font-size-2xs` (10 px, dense annotations only) to `xl` (19 px); every stylesheet names one | `unit/typography-scale` |
+| Focus | Already one ring style (`--mf-focus-ring`), never measured | One accent colour on all 118 focus stops, both themes, ≥ 3:1 | `e2e/r8-wcag` focus indicator tests |
+| Icons | One glyph vocabulary (◉/○ toggle, ◆/◇ key, ▾/▸ disclosure, ↑/↓ order, × remove), with one stray (✕ for removing a force field) | × everywhere | review |
+| Light / dark parity | Both themes scanned in Stage 12's seven states | Both themes in every R8 axe, focus and contrast test | `e2e/r8-wcag`, `e2e/contrast` |
+
+A layout fix came out of the migration: the particle force controls sat in the row's `auto` column,
+and the shared field (label plus a 72–110 px input) made that column wider than the row, over the
+remove button. They now take a full-width line under the row title, always visible.
+
+## Testing
+
+| Layer | Added or changed in R8 |
+|---|---|
+| Unit | `scene3d-animation*`, `scene3d-hash` (R8.8), `model-animation-fields` (rewritten for R8.1), `skip-presentation`, `preview-loop-notes`, `preview-loop-3d-order` (R8.3), `scene3d-orbit` (R8.2), `graph-param-ui` (+2, R8.1), `typography-scale` (new, R8.1) |
+| e2e | `r8-animation`; `text-layer` (R8.3); `journeys` J1, J7 (R8.5); `r8-reflow` (10), `r8-keyboard` (4), `r8-wcag` (11) (R8.2); `r8-cohesion` (5) (R8.1). Updated for commit-on-Enter and the `spinbutton` role: `text-layer`, `journeys` J5, `stage4-inspector`, `r4-layer-timing`, `r7-export`. `inspector-layout` counts a label's line boxes instead of dividing its height by the line height, which miscounted a one-line label once R8.2 gave it a 24 px minimum height |
+| GPU | `scene3d-model` animated rig goldens (R8.8) |
+
+**Mutations** (each find matches exactly once, and each command was run unmutated and passed;
+`motionforge/tmp/mut/`, ignored by Git):
+
+| Area | Killed |
+|---|---|
+| R8.8 animation, skinning, morphs, schema v11 | 25/25 |
+| R8.3 fallback and BUG-58/59 | 9/9 |
+| R8.2 reflow (`r8-reflow.json`, plus "top bar not sticky at 320" in `r8-a11y.json`) | 7/7 (the sticky mutant survived at first; the test "the top bar stays on screen while the editor scrolls under it" was added and kills it) |
+| R8.2 3D keyboard (`r8-keyboard.json`) | 6/6 |
+| R8.2 dialogs, 2D keyboard and fit, target sizes, the scrollbar's equivalent (`r8-a11y.json`) | 12/12 |
+| R8.2 focus visible, non-text contrast, text spacing (`r8-a11y-2.json`) | 4/4 |
+| R8.1 cohesion (`r8-cohesion.json`): per-keystroke commits, no slider gesture, gesture not wired, a raw particle field | 4/4 |
+| `inspector-layout` line count (`inspector-lines.json`) | 2/2 |
+
+## Verification
+
+Local (Chromium 147, SwiftShader), on the final tree:
+
+| Check | Result |
+|---|---|
+| `tsc -p tsconfig.check.json` | clean |
+| `lint:layers` | no violations (321 modules) |
+| `vitest run` | **2380 passed**, 166 files |
+| `pnpm run build` | OK |
+| Scorecards (stage 3, stage 12), `check-links`, model and HDRI fixture checks, `check-test-timers` | pass |
+| Full e2e (`playwright test`) | **291 passed**, 25 skipped (capture tools and opt-in specs), 5 failed: `gpu-unavailable`, `persistence` :218 and :269, `remediation-recording` (the same local-only failures as R7), and J3 "view a graph node on the canvas", which filled the node graph's opacity without committing it. That spec now presses Enter, as the shared field requires, and J3 passes 5/5 |
+
+CI: the browser job runs on `[ci browser]`. R8.5 asks for each suite green three times in CI; the
+runs are listed under Commits.
+
+## Known gaps and limits (not R8 defects)
+
+- The four SC 2.5.7 exceptions above await the owner's decision.
+- No physical screen-reader session and no hardware-GPU numbers are claimed here; R8.4 names the
+  adapters it measures.
+
+## Commits
+
+| Commit | Content |
+|---|---|
+| `7a24954` | R8.8 prep: v10 fixture and goldens before any v11 change |
+| `3bba3d8` | R8.8: animation, skinning, morph targets, schema v11, ADR-0026 |
+| `81a2701` | R8.8: GPU goldens for the animated rig (CI 47033890178 / 47033883081 green) |
+| `3622f90` | R8.3 and BUG-58/59 |
+| `4fa2743` | R8.5 journeys and timer conditions (CI green, browser job included: R8.5 run 1 of 3) |

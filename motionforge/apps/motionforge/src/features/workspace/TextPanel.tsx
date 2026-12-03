@@ -26,6 +26,7 @@ import { KINETIC_ORDER_LABELS, KINETIC_PRESET_LABELS, kineticDurationFrames } fr
 import type { FontDescriptor } from '@mf/text';
 import { effectCommands } from '../../commands/effectCommands.js';
 import type { FontLibrary } from '../../app/useFontLibrary.js';
+import { NumberField } from '@mf/ui';
 import styles from './Panels.module.css';
 
 export interface TextPanelProps {
@@ -70,13 +71,6 @@ const DEFAULT_KINETIC: KineticSettings = Object.freeze({
  * inspector on every keystroke, for a sentence that reads better than "—".
  */
 const approximateClusters = (text: string): number => [...text.replace(/\s+/g, '')].length;
-
-/** Clamp a numeric field's value, rejecting empty and non-finite input. */
-function numberOr(value: string, fallback: number, min: number, max: number): number {
-  const parsed = Number.parseFloat(value);
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(Math.max(parsed, min), max);
-}
 
 function FontPicker({
   content,
@@ -305,65 +299,49 @@ export function TextPanel({ layer, fontLibrary, onCommand, onCreateTextLayer, on
           </p>
         )}
 
-        <div className={styles['paramRow']}>
-          <label className={styles['paramLabel']} htmlFor="text-size">Size</label>
-          <input
-            id="text-size"
-            className={styles['numberInput']}
-            type="number"
-            min={0.5}
-            max={4096}
-            step={1}
-            value={content.fontSize}
-            data-testid="text-size"
-            onChange={(e) => { setText({ fontSize: numberOr(e.currentTarget.value, content.fontSize, 0.5, 4096) }); }}
-          />
-        </div>
+        <NumberField
+          label="Size"
+          value={content.fontSize}
+          min={0.5}
+          max={4096}
+          step={1}
+          precision={2}
+          testId="text-size"
+          onCommit={(v) => { setText({ fontSize: v }); }}
+        />
 
-        <div className={styles['paramRow']}>
-          <label className={styles['paramLabel']} htmlFor="text-leading">Leading</label>
-          <input
-            id="text-leading"
-            className={styles['numberInput']}
-            type="number"
-            min={0.1}
-            max={20}
-            step={0.05}
-            value={content.lineHeight}
-            data-testid="text-leading"
-            onChange={(e) => { setText({ lineHeight: numberOr(e.currentTarget.value, content.lineHeight, 0.1, 20) }); }}
-          />
-        </div>
+        <NumberField
+          label="Leading"
+          value={content.lineHeight}
+          min={0.1}
+          max={20}
+          step={0.05}
+          precision={3}
+          testId="text-leading"
+          onCommit={(v) => { setText({ lineHeight: v }); }}
+        />
 
-        <div className={styles['paramRow']}>
-          <label className={styles['paramLabel']} htmlFor="text-tracking">Tracking</label>
-          <input
-            id="text-tracking"
-            className={styles['numberInput']}
-            type="number"
-            min={-0.5}
-            max={2}
-            step={0.01}
-            value={content.letterSpacing ?? 0}
-            data-testid="text-tracking"
-            onChange={(e) => { setText({ letterSpacing: numberOr(e.currentTarget.value, content.letterSpacing ?? 0, -0.5, 2) }); }}
-          />
-        </div>
+        <NumberField
+          label="Tracking"
+          value={content.letterSpacing ?? 0}
+          min={-0.5}
+          max={2}
+          step={0.01}
+          precision={3}
+          testId="text-tracking"
+          onCommit={(v) => { setText({ letterSpacing: v }); }}
+        />
 
-        <div className={styles['paramRow']}>
-          <label className={styles['paramLabel']} htmlFor="text-word-spacing">Word space</label>
-          <input
-            id="text-word-spacing"
-            className={styles['numberInput']}
-            type="number"
-            min={-0.5}
-            max={3}
-            step={0.01}
-            value={content.wordSpacing ?? 0}
-            data-testid="text-word-spacing"
-            onChange={(e) => { setText({ wordSpacing: numberOr(e.currentTarget.value, content.wordSpacing ?? 0, -0.5, 3) }); }}
-          />
-        </div>
+        <NumberField
+          label="Word space"
+          value={content.wordSpacing ?? 0}
+          min={-0.5}
+          max={3}
+          step={0.01}
+          precision={3}
+          testId="text-word-spacing"
+          onCommit={(v) => { setText({ wordSpacing: v }); }}
+        />
 
         <div className={styles['paramRow']}>
           <span className={styles['paramLabel']}>Align</span>
@@ -466,50 +444,38 @@ export function TextPanel({ layer, fontLibrary, onCommand, onCreateTextLayer, on
               </select>
             </div>
 
-            <div className={styles['paramRow']}>
-              <label className={styles['paramLabel']} htmlFor="kinetic-stagger">Gap</label>
-              <input
-                id="kinetic-stagger"
-                className={styles['numberInput']}
-                type="number"
-                min={0}
-                max={600}
-                step={1}
-                value={kinetic.stagger}
-                data-testid="kinetic-stagger"
-                onChange={(e) => { setKinetic({ stagger: Math.round(numberOr(e.currentTarget.value, kinetic.stagger, 0, 600)) }); }}
-              />
-            </div>
+            <NumberField
+              label="Gap"
+              value={kinetic.stagger}
+              min={0}
+              max={600}
+              step={1}
+              precision={0}
+              testId="kinetic-stagger"
+              onCommit={(v) => { setKinetic({ stagger: Math.round(v) }); }}
+            />
 
-            <div className={styles['paramRow']}>
-              <label className={styles['paramLabel']} htmlFor="kinetic-duration">Each takes</label>
-              <input
-                id="kinetic-duration"
-                className={styles['numberInput']}
-                type="number"
-                min={1}
-                max={3600}
-                step={1}
-                value={kinetic.duration}
-                data-testid="kinetic-duration"
-                onChange={(e) => { setKinetic({ duration: Math.round(numberOr(e.currentTarget.value, kinetic.duration, 1, 3600)) }); }}
-              />
-            </div>
+            <NumberField
+              label="Each takes"
+              value={kinetic.duration}
+              min={1}
+              max={3600}
+              step={1}
+              precision={0}
+              testId="kinetic-duration"
+              onCommit={(v) => { setKinetic({ duration: Math.round(v) }); }}
+            />
 
-            <div className={styles['paramRow']}>
-              <label className={styles['paramLabel']} htmlFor="kinetic-delay">Starts at</label>
-              <input
-                id="kinetic-delay"
-                className={styles['numberInput']}
-                type="number"
-                min={0}
-                max={3600}
-                step={1}
-                value={kinetic.delay ?? 0}
-                data-testid="kinetic-delay"
-                onChange={(e) => { setKinetic({ delay: Math.round(numberOr(e.currentTarget.value, kinetic.delay ?? 0, 0, 3600)) }); }}
-              />
-            </div>
+            <NumberField
+              label="Starts at"
+              value={kinetic.delay ?? 0}
+              min={0}
+              max={3600}
+              step={1}
+              precision={0}
+              testId="kinetic-delay"
+              onCommit={(v) => { setKinetic({ delay: Math.round(v) }); }}
+            />
 
             {/**
               * The end of the animation, derived rather than stored. It is the single most

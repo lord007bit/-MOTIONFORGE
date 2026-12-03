@@ -33,6 +33,7 @@ import {
   effectCommands,
 } from '../../commands/effectCommands.js';
 import { matteCandidates, setLayerMatte, TRACK_MATTE_MODES } from '../../commands/matteCommands.js';
+import { NumberField } from '@mf/ui';
 import styles from './Panels.module.css';
 
 export interface EffectsPanelProps {
@@ -41,6 +42,12 @@ export interface EffectsPanelProps {
   readonly layer: Layer | null;
   /** One undoable command. The caller resolves it against the live document. */
   readonly onCommand: (label: string, fn: (doc: ProjectDocument) => ProjectDocument) => void;
+  /**
+   * Opens and closes one undo entry around a slider drag (R8.1). Without it every step of a drag is
+   * its own entry, which is how effect sliders behaved until R8: dragging Blur from 0 to 20 needed
+   * twenty undos. Optional so the panel still works (one entry per step) where no history exists.
+   */
+  readonly onGesture?: { readonly begin: (label: string) => void; readonly end: () => void };
   /** See the note on `ParticlePanelProps.chrome`. These panels have no outer heading, so it only
    *  marks the section frame. */
   readonly chrome?: 'bare' | 'framed';
@@ -82,6 +89,7 @@ function EffectRow({
   count,
   disabled,
   onCommand,
+  onGesture,
   layerId,
 }: {
   readonly effect: Effect;
@@ -89,6 +97,7 @@ function EffectRow({
   readonly count: number;
   readonly disabled: boolean;
   readonly onCommand: EffectsPanelProps['onCommand'];
+  readonly onGesture: EffectsPanelProps['onGesture'];
   readonly layerId: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -206,14 +215,27 @@ function EffectRow({
                     </div>
                   );
                 }
+                const setParam = (next: number): void => {
+                  onCommand(`Set ${label} ${param.label}`, (doc) => effectCommands.setEffectParam(doc, layerId, effect.id, param.key, next));
+                };
                 return (
                   <div key={param.key}>
-                    <div className={styles['paramRow']}>
-                      <span className={styles['paramLabel']}>{param.label}</span>
-                      <span className={styles['paramValue']} data-testid={`param-value-${effect.id}-${param.key}`}>
-                        {fmt(value)}{param.unit ?? ''}
-                      </span>
-                    </div>
+                    {/* The shared field (R8.1): the name, the exact value (typed, stepped, or scrubbed
+                        on the name), committed once per edit. It replaces a name / read-out row and a
+                        raw number box that committed on every keystroke. */}
+                    <NumberField
+                      label={param.label}
+                      ariaLabel={`${label} ${param.label} value`}
+                      value={value}
+                      min={param.min}
+                      max={param.max}
+                      step={param.step}
+                      precision={3}
+                      disabled={disabled}
+                      testId={`param-value-${effect.id}-${param.key}`}
+                      {...(param.unit ? { unit: param.unit } : {})}
+                      onCommit={setParam}
+                    />
                     <div className={styles['sliderLine']}>
                       <input
                         className={styles['slider']}
@@ -224,30 +246,10 @@ function EffectRow({
                         value={value}
                         aria-label={`${label} ${param.label}`}
                         disabled={disabled}
-                        onChange={(e) => {
-                          const next = Number(e.currentTarget.value);
-                          onCommand(`Set ${label} ${param.label}`, (doc) =>
-                            effectCommands.setEffectParam(doc, layerId, effect.id, param.key, next),
-                          );
-                        }}
-                      />
-                      <input
-                        className={styles['numInput']}
-                        type="number"
-                        min={param.min}
-                        max={param.max}
-                        step={param.step}
-                        value={value}
-                        aria-label={`${label} ${param.label} value`}
-                        disabled={disabled}
-                        onChange={(e) => {
-                          const next = Number(e.currentTarget.value);
-                          if (!Number.isFinite(next)) return;
-                          const clamped = Math.min(param.max, Math.max(param.min, next));
-                          onCommand(`Set ${label} ${param.label}`, (doc) =>
-                            effectCommands.setEffectParam(doc, layerId, effect.id, param.key, clamped),
-                          );
-                        }}
+                        onPointerDown={() => { onGesture?.begin(`Set ${label} ${param.label}`); }}
+                        onPointerUp={() => { onGesture?.end(); }}
+                        onPointerCancel={() => { onGesture?.end(); }}
+                        onChange={(e) => { setParam(Number(e.currentTarget.value)); }}
                       />
                     </div>
                   </div>
@@ -647,7 +649,7 @@ function TrackMatteSection({
   );
 }
 
-export function EffectsPanel({ document, layer, onCommand, frame, onCreateShapeLayer }: EffectsPanelProps) {
+export function EffectsPanel({ document, layer, onCommand, onGesture, frame, onCreateShapeLayer }: EffectsPanelProps) {
   if (!layer) {
     return (
       <div className={styles['stackSection']} data-testid="effects-panel">
@@ -769,6 +771,9 @@ export function EffectsPanel({ document, layer, onCommand, frame, onCreateShapeL
                 step={0.01}
                 value={layer.fill?.a ?? 0}
                 aria-label="Fill opacity"
+                onPointerDown={() => { onGesture?.begin('Set fill opacity'); }}
+                onPointerUp={() => { onGesture?.end(); }}
+                onPointerCancel={() => { onGesture?.end(); }}
                 onChange={(e) => {
                   const a = Number(e.currentTarget.value);
                   const base = layer.fill ?? { r: 1, g: 1, b: 1, a: 1 };
@@ -778,30 +783,24 @@ export function EffectsPanel({ document, layer, onCommand, frame, onCreateShapeL
                 }}
               />
             </div>
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-              <span className={styles['paramLabel']}>Stroke</span>
-              <input
-                className={styles['numInput']}
-                type="number"
-                min={0}
-                step={0.5}
-                value={layer.stroke?.width ?? 0}
-                aria-label="Stroke width"
-                data-testid="stroke-width"
-                onChange={(e) => {
-                  const width = Number(e.currentTarget.value);
-                  if (!Number.isFinite(width) || width < 0) return;
-                  if (width === 0) {
-                    onCommand('Remove stroke', (doc) => effectCommands.setLayerStroke(doc, layerId, null));
-                    return;
-                  }
-                  const color = layer.stroke?.color ?? { r: 0, g: 0, b: 0, a: 1 };
-                  onCommand('Set stroke width', (doc) =>
-                    effectCommands.setLayerStroke(doc, layerId, { color, width }),
-                  );
-                }}
-              />
-            </div>
+            <NumberField
+              label="Stroke"
+              ariaLabel="Stroke width"
+              value={layer.stroke?.width ?? 0}
+              min={0}
+              step={0.5}
+              precision={2}
+              unit="px"
+              testId="stroke-width"
+              onCommit={(width) => {
+                if (width === 0) {
+                  onCommand('Remove stroke', (doc) => effectCommands.setLayerStroke(doc, layerId, null));
+                  return;
+                }
+                const color = layer.stroke?.color ?? { r: 0, g: 0, b: 0, a: 1 };
+                onCommand('Set stroke width', (doc) => effectCommands.setLayerStroke(doc, layerId, { color, width }));
+              }}
+            />
           </>
         ) : (
           <>
@@ -842,6 +841,7 @@ export function EffectsPanel({ document, layer, onCommand, frame, onCreateShapeL
               count={effects.length}
               disabled={false}
               onCommand={onCommand}
+              onGesture={onGesture}
               layerId={layerId}
             />
           ))

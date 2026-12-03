@@ -241,7 +241,7 @@ test.describe('R7 export through the application', () => {
     await expect.poll(async () => (await readDoc(page)).compositions[0]!.layers.some((l) => l.kind === 'composition-ref')).toBe(true);
     await layersPanel(page).getByRole('row').filter({ hasText: 'Composition 2' }).first().click();
     const timing = page.locator('section[data-section="timing"]');
-    const startField = page.getByRole('textbox', { name: 'Content starts at frame', exact: true });
+    const startField = page.getByRole('spinbutton', { name: 'Content starts at frame', exact: true });
     if (!(await startField.isVisible())) await timing.locator('button[aria-expanded]').first().click();
     await startField.fill('15');
     await startField.press('Enter');

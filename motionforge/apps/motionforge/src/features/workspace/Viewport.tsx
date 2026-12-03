@@ -310,7 +310,10 @@ export function Viewport({
       const availableH = el.clientHeight - 120;
       if (availableW <= 0 || availableH <= 0) return;
       const raw = Math.min(availableW / composition.settings.width, availableH / composition.settings.height);
-      const snapped = [...ZOOM_STEPS].reverse().find((z) => z <= raw) ?? 0.125;
+      // Below the smallest step (a 1080p composition in a 320 px window, R8.2) fit uses the exact
+      // ratio: falling back to the 12.5 % step made the artboard wider than the space, and the
+      // viewport scrolled sideways with nothing a keyboard user could focus to scroll it.
+      const snapped = [...ZOOM_STEPS].reverse().find((z) => z <= raw) ?? raw;
       setZoom(snapped);
       setPan({ x: 0, y: 0 });
     };
@@ -504,12 +507,41 @@ export function Viewport({
 
   const zoomBy = useCallback((dir: 1 | -1): void => {
     setFitted(false);
+    // The next step above or below the current zoom. The current zoom need not be a step: fit can
+    // go below the smallest one, and zooming out from there stays put rather than jumping in.
     setZoom((current) => {
-      const idx = ZOOM_STEPS.findIndex((z) => z >= current);
-      const nextIdx = Math.min(ZOOM_STEPS.length - 1, Math.max(0, (idx < 0 ? 0 : idx) + dir));
-      return ZOOM_STEPS[nextIdx] ?? current;
+      const next = dir > 0 ? ZOOM_STEPS.find((z) => z > current + 1e-9) : [...ZOOM_STEPS].reverse().find((z) => z < current - 1e-9);
+      return next ?? current;
     });
   }, []);
+
+  /**
+   * The keyboard alternative to drag-pan and the zoom buttons (R8.2; WCAG 2.2 SC 2.1.1, 2.5.7).
+   *
+   * On the focused view: arrows pan by 40 px (Shift: 160 px), and the view moves the way the arrow
+   * points, as the 3D view's Shift+arrows do; `+` / `=` and `-` / `_` step the zoom; `0` fits. Only
+   * when the view itself has focus, so keys meant for a control inside it are left alone.
+   */
+  const onWrapKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (event.target !== event.currentTarget || !composition) return;
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const step = event.shiftKey ? 160 : 40;
+    const moves: Record<string, [number, number]> = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+    const move = moves[event.key];
+    if (move) {
+      setFitted(false);
+      setPan((p) => ({ x: p.x + move[0], y: p.y + move[1] }));
+    } else if (event.key === '+' || event.key === '=') {
+      zoomBy(1);
+    } else if (event.key === '-' || event.key === '_') {
+      zoomBy(-1);
+    } else if (event.key === '0') {
+      setFitted(true);
+    } else {
+      return;
+    }
+    event.preventDefault();
+  };
 
   // Pan with a pointer drag. Panning moves the artboard element only; the
   // rendered pixels are untouched, so it costs no GPU work.
@@ -651,7 +683,18 @@ export function Viewport({
         )}
       </div>
 
-      <div className={styles['viewportWrap']} ref={wrapRef}>
+      <div
+        className={styles['viewportWrap']}
+        ref={wrapRef}
+        {...(composition
+          ? {
+              tabIndex: 0,
+              role: 'group',
+              'aria-label': 'Composition view. Arrow keys pan, Shift with the arrows pans further, plus and minus zoom, 0 fits.',
+              onKeyDown: onWrapKeyDown,
+            }
+          : {})}
+      >
         {!hasProject || !composition ? (
           <EmptyState
             title="No composition open"

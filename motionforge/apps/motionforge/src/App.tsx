@@ -1051,6 +1051,12 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
     [document, composition, selectedLayerId, playheadFrame, history],
   );
 
+  /** One undo entry per effect-slider drag (R8.1), through the same gesture as a scrub. */
+  const effectsGesture = useMemo(() => ({
+    begin: (label: string) => { const current = boot.session.current(); if (current) history.beginGesture(label, current); },
+    end: () => { const current = boot.session.current(); if (current) history.endGesture(current); },
+  }), [history, boot]);
+
   /** Open and close the gesture around a scrub. One undo entry per completed drag. */
   const beginPropertyScrub = useCallback(() => {
     if (document) history.beginGesture('Scrub property', document);
@@ -1459,6 +1465,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
             onCommand={(label, fn) => {
               if (document) history.run(label, keyAnimatedChanges(document, fn(document), playheadFrame));
             }}
+            onGesture={effectsGesture}
             chrome="bare"
           />
         ),

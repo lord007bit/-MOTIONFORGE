@@ -64,3 +64,25 @@ See `STAGE12_CONTINUATION_REPORT.md` and `../evidence/stage12/continuation/`:
 - Menus now focus and activate real enabled items, restore/exit focus and stay within small viewports; shortcut contrast corrected from 3.99:1.
 - Dense key targets retain raw axe findings and a narrowly verified SC 2.5.8 Equivalent-control review, not an invented clean automatic result.
 - Remaining navigation/drag-alternative and popup/panel state review still prevents complete gate-5 acceptance. Existing criterion statements about arbitrary authored content, physical assistive technology and software-only rendering limits remain unchanged.
+
+## R8.2 update (supersedes the outstanding items above)
+
+The renovation's R8.2 closes the checks this review left open, with measured browser tests. The
+criterion-by-criterion checklist is in
+[`../renovation/R8_RESULTS.md`](../renovation/R8_RESULTS.md#r82--wcag-22-aa-checklist):
+- **1.4.12 text spacing**: measured with the criterion's overrides; no text is clipped (one defect
+  found and fixed: an inspector value cut by an ellipsis).
+- **1.4.11 non-text contrast** of focus indicators and **2.4.7 focus visible**: measured on every
+  one of the editor's tab stops in both themes (≥ 3:1, one colour).
+- **2.4.11 focus not obscured**: measured over the whole tab order at 1440 and 320 px.
+- **1.4.10 reflow**: every control reachable at 320 px (BUG-61, BUG-62, BUG-65).
+- **2.5.8 target size**: measured on every visible target at 1440 and 320 px (BUG-66); the dense
+  timeline targets use the criterion's "equivalent" exception, each equivalent tested.
+- **Popup and panel states** added since Stage 12 (effects, 3D, model animation, audio, key
+  properties, still export, composition settings, the command palette): axe in both themes.
+- **2.1.1 / 2.5.7 keyboard and drag alternatives**: every pointer workflow is listed with its
+  keyboard and single-pointer paths (BUG-63, BUG-65). Four SC 2.5.7 exceptions (free 2D pan, free
+  3D orbit, node positions, exact dock sizes) await the owner's decision; each has a keyboard path.
+
+What stays as stated above: no physical screen-reader session is claimed, and arbitrary authored
+content (art, typography, audio) is the user's.

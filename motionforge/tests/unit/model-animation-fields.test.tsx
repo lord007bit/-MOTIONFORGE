@@ -33,17 +33,22 @@ describe('ModelAnimationFields', () => {
   it('speed, start frame and loop edit the chosen clip; None returns the model to rest', () => {
     const animation: ModelAnimation = { clip: 0, speed: 1, offsetFrames: 0, loop: true };
     const onChange = fields({ animation });
-    fireEvent.change(screen.getByLabelText('Speed'), { target: { value: '0.5' } });
+    const commit = (label: string, value: string): void => {
+      const input = screen.getByLabelText(label);
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+    };
+    commit('Speed', '0.5');
     expect(onChange).toHaveBeenLastCalledWith({ ...animation, speed: 0.5 });
-    fireEvent.change(screen.getByLabelText('Start at frame'), { target: { value: '12' } });
+    commit('Start at frame', '12');
     expect(onChange).toHaveBeenLastCalledWith({ ...animation, offsetFrames: 12 });
     fireEvent.click(screen.getByLabelText('Loop'));
     expect(onChange).toHaveBeenLastCalledWith({ ...animation, loop: false });
-    // A half-typed number is not a value: nothing is sent.
+    // A half-typed number is not a value: nothing is sent, and the field returns to the document's.
     onChange.mockClear();
-    fireEvent.change(screen.getByLabelText('Speed'), { target: { value: '' } });
+    commit('Speed', '');
     expect(onChange).not.toHaveBeenCalled();
-    expect((screen.getByLabelText('Speed') as HTMLInputElement).value).toBe(''); // kept while typing
+    expect((screen.getByLabelText('Speed') as HTMLInputElement).value).toBe('1');
     fireEvent.change(screen.getByLabelText('Animation clip'), { target: { value: '' } });
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
@@ -63,20 +68,22 @@ describe('ModelAnimationFields', () => {
   });
 });
 
-describe('typing in a number field', () => {
-  it('keeps the same input (focus stays) while the document follows each finished number, and follows an undo', () => {
+describe('typing in a number field (R8.1: the shared field)', () => {
+  it('sends nothing while typing and one edit on Enter, keeps focus, and follows an undo', () => {
     const onChange = vi.fn();
     const animation: ModelAnimation = { clip: 0, speed: 1, offsetFrames: 0, loop: true };
     const { rerender } = render(<ModelAnimationFields clips={CLIPS} loaded animation={animation} onChange={onChange} />);
     const input = screen.getByLabelText('Speed') as HTMLInputElement;
     input.focus();
-    fireEvent.change(input, { target: { value: '0' } });
-    rerender(<ModelAnimationFields clips={CLIPS} loaded animation={{ ...animation, speed: 0 }} onChange={onChange} />);
-    fireEvent.change(input, { target: { value: '0.5' } });
-    rerender(<ModelAnimationFields clips={CLIPS} loaded animation={{ ...animation, speed: 0.5 }} onChange={onChange} />);
-    expect(screen.getByLabelText('Speed')).toBe(input);
-    expect(document.activeElement).toBe(input);
-    expect(input.value).toBe('0.5');
+    for (const typed of ['0', '0.', '0.7', '0.75']) fireEvent.change(input, { target: { value: typed } });
+    expect(onChange, 'keystrokes are not edits').not.toHaveBeenCalled();
+    expect(input.value).toBe('0.75'); // kept while typing
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith({ ...animation, speed: 0.75 });
+    rerender(<ModelAnimationFields clips={CLIPS} loaded animation={{ ...animation, speed: 0.75 }} onChange={onChange} />);
+    expect(screen.getByLabelText('Speed')).toBe(input); // the same input: no remount
+    expect(input.value).toBe('0.75');
     rerender(<ModelAnimationFields clips={CLIPS} loaded animation={animation} onChange={onChange} />); // undo
     expect(input.value).toBe('1');
   });

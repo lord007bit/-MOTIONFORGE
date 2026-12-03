@@ -42,8 +42,8 @@
    * overflowed the dock, cutting the last characters off with no ellipsis and no scroll. The
    * measured case was `11/2/2026, 10:03:56 AM` losing `AM` at a 300 px dock width.
    *
-   * Both tracks are now bounded and both cells truncate, so the row is always exactly as wide as
-   * the panel and the full value is available in the `title` attribute.
+   * Both tracks are now bounded, so the row is always exactly as wide as the panel. Names
+   * truncate; values wrap (R8.2), so a value is never cut.
    */
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--mf-space-0) var(--mf-space-3);
@@ -64,11 +64,12 @@
   font-variant-numeric: tabular-nums;
   text-align: right;
   padding: var(--mf-space-0) 0;
-  /* Truncate rather than overflow. `nowrap` alone cuts the text at the panel edge with no cue
-     that anything was lost; the ellipsis at least says so. */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Wrap rather than truncate (R8.2, SC 1.4.12 / 1.4.10). The ellipsis said something was lost but
+     left no way to read it: with the SC 1.4.12 text spacing the Modified timestamp lost its time,
+     and it had no `title`. A long value now takes a second line; `anywhere` breaks a project name
+     with no spaces too. */
+  white-space: normal;
+  overflow-wrap: anywhere;
   min-width: 0;
 }
 /* Values rendered in the mono face line up digit-for-digit with each other. */
@@ -150,7 +151,7 @@
   background: var(--mf-surface-sunken);
 }
 .rulerTick { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--mf-border); }
-.rulerLabel { position: absolute; top: 3px; font-size: 10px; color: var(--mf-text-tertiary); font-variant-numeric: tabular-nums; transform: translateX(3px); }
+.rulerLabel { position: absolute; top: 3px; font-size: var(--mf-font-size-2xs); color: var(--mf-text-tertiary); font-variant-numeric: tabular-nums; transform: translateX(3px); }
 .playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--mf-accent); }
 .playheadCap {
   position: absolute; top: 0; left: -4px; width: 9px; height: 9px;
@@ -332,7 +333,7 @@
 .keyButton:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
 .keyButton[data-keyed='true'] { border-color: var(--mf-accent-border); color: var(--mf-accent); }
 .keyButton:disabled { color: var(--mf-text-disabled); cursor: not-allowed; }
-.keyGlyph { font-size: 9px; line-height: 1; flex: 0 0 auto; }
+.keyGlyph { font-size: var(--mf-font-size-2xs); line-height: 1; flex: 0 0 auto; }
 
 /* Numeric transform fields. Sunk background, hairline border, tabular figures so
    values stay aligned down the column while editing. */
@@ -442,7 +443,7 @@
 }
 .stackItemName:focus-visible { outline: 1px solid var(--mf-accent); outline-offset: 1px; }
 .stackItemKind {
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -460,7 +461,7 @@
   border: 1px solid transparent;
   border-radius: 2px;
   color: var(--mf-text-tertiary);
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   line-height: 1;
   cursor: pointer;
   flex: 0 0 auto;
@@ -483,9 +484,9 @@
   justify-content: space-between;
   gap: 6px;
 }
-/* The Audio panel's number fields: their height must not depend on the font. With CI's fonts they
- * drew 21 px tall, under the 24 px target (WCAG 2.5.8, BUG-57). */
-.fieldInput { min-height: 24px; box-sizing: border-box; }
+/* The Audio panel's number fields are the shared field (R8.1), whose 24 px height comes from the
+ * style, not the font (BUG-57; ui.css `.mf-number-input`), with the hint line under it. */
+.audioField { display: flex; flex-direction: column; gap: 2px; }
 .paramLabel {
   font-size: var(--mf-font-size-xs);
   color: var(--mf-text-secondary);
@@ -535,7 +536,7 @@
 .select:focus-visible { outline: none; border-color: var(--mf-accent); }
 
 .hintLine {
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
   line-height: 1.35;
 }
@@ -546,7 +547,7 @@
   border-bottom: 1px solid var(--mf-border-subtle);
 }
 .warnLine {
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-warning-text, var(--mf-text-secondary));
   line-height: 1.35;
 }
@@ -578,7 +579,7 @@
 .historySection:first-of-type { border-top: 0; }
 .historyHeading {
   margin: 0 0 var(--mf-space-2);
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -599,6 +600,18 @@
   gap: 2px;
   opacity: 0;
   transition: opacity 120ms ease;
+}
+/* A particle force field's controls (R8.1): a full-width column under the row's title and remove
+   button. They were in `.rowActions`, the row's `auto` column, which was fine for the old narrow
+   inputs; the shared number field (label plus a 72–110 px input) made that column wider than the
+   row, and it overlapped the remove button. They are also always shown: hover-only controls hide
+   them from touch and from anyone who has not found them yet. */
+.forceControls {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 .row:hover .rowActions,
 .row:focus-within .rowActions,
@@ -652,14 +665,14 @@
 .recoveryWarnings {
   margin: 0 0 var(--mf-space-2);
   padding-left: 16px;
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-warning-text, var(--mf-text-secondary));
   line-height: 1.4;
 }
 .recoveryActions { display: flex; gap: var(--mf-space-2); flex-wrap: wrap; }
 .recoveryNote {
   margin: var(--mf-space-2) 0 0;
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
   line-height: 1.35;
 }
@@ -737,7 +750,7 @@
   background: var(--mf-surface-sunken);
   border: 1px solid var(--mf-border-subtle);
   color: var(--mf-text-secondary);
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   cursor: pointer;
 }
 .segmentButton:first-child { margin-left: 0; border-radius: 2px 0 0 2px; }
@@ -867,7 +880,7 @@
 }
 
 .bindingName {
-  font-size: 12px;
+  font-size: var(--mf-font-size-sm);
   font-weight: 600;
 }
 
@@ -967,7 +980,7 @@
   border: 1px solid transparent;
   border-radius: 2px;
   color: var(--mf-text-secondary);
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   line-height: 1;
   cursor: pointer;
 }

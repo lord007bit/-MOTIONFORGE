@@ -82,3 +82,14 @@ button { font: inherit; }
 .mf-selected-row { background: var(--mf-accent-soft); box-shadow: inset 2px 0 0 var(--mf-accent); }
 
 .mf-mono { font-family: var(--mf-font-mono); font-variant-numeric: tabular-nums; }
+
+/*
+ * R8.2, reflow at 320 CSS px (WCAG 2.2 SC 1.4.10): a phone in portrait, or a 1280 px window at
+ * 400 % zoom. Below 520 px the shell stops being pinned to the window height. The page scrolls
+ * vertically (never sideways), and every bar wraps instead of clipping its controls. See
+ * `Workspace.module.css` for the region heights and `tests/e2e/r8-reflow.spec.ts` for the measure.
+ */
+@media (max-width: 520px) {
+  html, body, #root { height: auto; min-height: 100%; }
+  body { overflow-x: hidden; overflow-y: auto; }
+}

@@ -38,7 +38,7 @@
 
 .stat {
   font-family: var(--mf-font-mono);
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
   white-space: nowrap;
 }
@@ -129,7 +129,7 @@
   border-radius: 4px;
   background: var(--mf-surface-2);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   user-select: none;
   /* The whole node is a hit target for dragging, but the label and ports stop
      propagation so a click on a port never starts a node drag. */
@@ -177,7 +177,7 @@
 
 .nodeBadge {
   font-family: var(--mf-font-mono);
-  font-size: 9px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
 }
 
@@ -268,7 +268,7 @@
 
 .nodePreviewMessage {
   padding: 0 4px;
-  font-size: 9px;
+  font-size: var(--mf-font-size-2xs);
   line-height: 1.25;
   color: var(--mf-text-tertiary);
   text-align: center;
@@ -283,7 +283,7 @@
   top: 2px;
   right: 3px;
   font-family: var(--mf-font-mono);
-  font-size: 8px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
   background: var(--mf-surface-2);
   padding: 0 2px;
@@ -292,7 +292,7 @@
 
 .outputTag {
   font-family: var(--mf-font-mono);
-  font-size: 9px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-accent, #4b8ef0);
 }
 
@@ -339,7 +339,7 @@
 .viewToggle {
   width: 100%;
   height: 22px;
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-primary);
   background: var(--mf-surface-1);
   border: 1px solid var(--mf-border);
@@ -354,7 +354,7 @@
   flex: 0 0 20px;
   height: 20px;
   padding: 0;
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   line-height: 1;
   color: var(--mf-text-secondary);
   background: transparent;
@@ -366,10 +366,13 @@
 .stopwatch[aria-pressed='true'] { color: var(--mf-accent); }
 .stopwatch:focus-visible { outline: 2px solid var(--mf-accent, #4b8ef0); outline-offset: 1px; }
 .field[data-animated='true'] .fieldLabel { color: var(--mf-accent); }
+/* A number parameter is the shared field (R8.1), which brings its own label. */
+.field > :global(.mf-number) { flex: 1 1 auto; min-width: 0; }
+.field[data-animated='true'] :global(.mf-number-label) { color: var(--mf-accent); }
 
 .fieldLabel {
   flex: 0 0 84px;
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -381,7 +384,7 @@
   height: 20px;
   padding: 0 4px;
   font-family: var(--mf-font-mono);
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-primary);
   background: var(--mf-surface-1);
   border: 1px solid var(--mf-border);
@@ -399,7 +402,7 @@
 }
 
 .hint {
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   line-height: 1.4;
   color: var(--mf-text-tertiary);
   padding: 6px 8px;
@@ -409,7 +412,7 @@
   display: flex;
   gap: 5px;
   padding: 4px 8px;
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   line-height: 1.35;
   border-bottom: 1px solid var(--mf-border-subtle);
   cursor: pointer;
@@ -458,7 +461,7 @@
 .createSearch {
   height: 26px;
   padding: 0 6px;
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   color: var(--mf-text-primary);
   background: var(--mf-surface-1);
   border: 0;
@@ -477,7 +480,7 @@
 
 .createGroup {
   padding: 4px 8px 2px;
-  font-size: 9px;
+  font-size: var(--mf-font-size-2xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--mf-text-tertiary);
@@ -490,7 +493,7 @@
   gap: 6px;
   width: 100%;
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: var(--mf-font-size-xs);
   text-align: left;
   color: var(--mf-text-primary);
   background: none;
@@ -512,13 +515,13 @@
 
 .createEmpty {
   padding: 8px;
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
 }
 
 .createHint {
   padding: 2px 8px 4px;
-  font-size: 10px;
+  font-size: var(--mf-font-size-2xs);
   color: var(--mf-text-tertiary);
   border-top: 1px solid var(--mf-border-subtle);
 }
@@ -534,7 +537,7 @@
   justify-content: center;
   gap: 8px;
   color: var(--mf-text-tertiary);
-  font-size: 12px;
+  font-size: var(--mf-font-size-sm);
   text-align: center;
   pointer-events: none;
 }

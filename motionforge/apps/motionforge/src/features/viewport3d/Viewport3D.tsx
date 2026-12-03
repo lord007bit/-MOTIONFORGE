@@ -71,6 +71,7 @@ import { shownTargetTransform } from '../../commands/scene3dShown';
 import {
   DEFAULT_ORBIT,
   dolly,
+  orbitKey,
   frameSphere,
   orbit,
   pan,
@@ -753,9 +754,19 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
       if (event.key === 'Escape' && gestureRef.current?.kind === 'gizmo') {
         event.preventDefault();
         finishGesture(false);
+        return;
       }
+      // R8.2: the keyboard alternative to orbit / pan / zoom. Only the editor view moves; the scene
+      // camera view is the document's camera, which navigation must not change. Chords with Ctrl,
+      // Alt or Meta stay the application's shortcuts.
+      if (viewMode !== 'editor' || gestureRef.current || event.ctrlKey || event.altKey || event.metaKey) return;
+      const next = orbitKey(orbitState, event.key, event.shiftKey, cssH || 1);
+      if (!next) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOrbitState(next);
     },
-    [finishGesture],
+    [finishGesture, viewMode, orbitState, cssH],
   );
 
   // ---- keyboard alternative: nudge ----------------------------------------------
@@ -1013,7 +1024,7 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
             onLostPointerCapture={() => { if (gestureRef.current?.kind === 'gizmo') finishGesture(true); }}
             onWheel={onWheel}
             onKeyDown={onKeyDown}
-            aria-label="3D scene. Click to select, shift-click to add to the selection. Drag empty space to orbit, shift-drag to pan, scroll to zoom. Drag a gizmo handle to transform the selection; the buttons beside the gizmo do the same from the keyboard."
+            aria-label="3D scene. Click to select, shift-click to add to the selection. Drag empty space or press the arrow keys to orbit, shift-drag or shift-arrows to pan, scroll or plus and minus to zoom. Drag a gizmo handle to transform the selection; the buttons beside the gizmo do the same from the keyboard."
             tabIndex={0}
             style={{ cursor: preview ? 'grabbing' : hoverHandle ? 'grab' : undefined }}
           />
@@ -1123,7 +1134,7 @@ export function Viewport3D(props: Viewport3DProps): React.ReactElement {
             {drawState === 'drawing' ? 'Rendering… · ' : ''}
             {viewMode === 'camera'
               ? `Through ${scene.cameras.find((c) => c.id === scene.activeCameraId)?.name ?? scene.cameras[0]?.name ?? 'the default camera'} · Click: select`
-              : `Click: select · Shift-click: add · Drag: orbit · Shift-drag: pan · Scroll: zoom · ${Math.round(orbitState.distance * 10) / 10} units`}
+              : `Click: select · Shift-click: add · Drag or arrows: orbit · Shift-drag or Shift+arrows: pan · Scroll or +/−: zoom · ${Math.round(orbitState.distance * 10) / 10} units`}
           </div>
 
           {primary && primaryInfo && (gizmo !== 'scale' || primary.kind === 'object') && (

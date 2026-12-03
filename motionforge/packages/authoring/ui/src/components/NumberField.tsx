@@ -59,6 +59,8 @@ export interface NumberFieldProps {
   readonly unit?: string;
   readonly disabled?: boolean;
   readonly testId?: string;
+  /** The input's id, when a caller needs a stable one (the node graph's `param-<name>`). */
+  readonly id?: string;
   /** Accessible description of what the field controls, shown on hover. */
   readonly title?: string;
   /**
@@ -109,12 +111,14 @@ export function NumberField({
   unit,
   disabled = false,
   testId,
+  id: givenId,
   title,
   onScrub,
   onScrubStart,
   onScrubEnd,
 }: NumberFieldProps) {
-  const id = useId();
+  const autoId = useId();
+  const id = givenId ?? autoId;
   const [draft, setDraft] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   // React state updates are batched: Enter's native blur can re-enter before draft clears.

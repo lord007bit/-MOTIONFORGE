@@ -43,7 +43,7 @@ import {
 } from 'react';
 import type { NodeGraph } from '@mf/doc';
 import { definitionsByCategory, type NodeDefinition } from '@mf/graph';
-import { IconButton } from '@mf/ui';
+import { IconButton, NumberField } from '@mf/ui';
 import {
   MAX_PREVIEWS,
   NODE_HEIGHT,
@@ -1301,18 +1301,18 @@ function NodeInspector({
                 : authored;
               return (
                 <div key={param.name} className={styles.field} data-animated={animated ? 'true' : undefined}>
-                  <label className={styles.fieldLabel} htmlFor={id}>{param.label}</label>
-                  <input
+                  {/* The shared field (R8.1): it commits on Enter or blur, so a typed value is one
+                      undo entry, not one per keystroke; it clamps on commit, steps with the arrow
+                      keys and scrubs on its label. */}
+                  <NumberField
                     id={id}
-                    className={styles.fieldInput}
-                    type="number"
-                    step={param.min !== undefined && param.max !== undefined && param.max - param.min <= 1 ? 0.01 : 1}
-                    min={param.min}
-                    max={param.max}
+                    label={param.label}
                     value={value}
-                    onChange={(event) => {
-                      const next = Number(event.target.value);
-                      if (!Number.isFinite(next)) return;
+                    {...(param.min !== undefined ? { min: param.min } : {})}
+                    {...(param.max !== undefined ? { max: param.max } : {})}
+                    step={param.min !== undefined && param.max !== undefined && param.max - param.min <= 1 ? 0.01 : 1}
+                    precision={3}
+                    onCommit={(next) => {
                       if (animated) animation!.onKey(node.id, param.name, next);
                       else onParam(param.name, next);
                     }}

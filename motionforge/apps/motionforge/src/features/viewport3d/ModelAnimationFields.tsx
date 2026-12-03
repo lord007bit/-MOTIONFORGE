@@ -3,9 +3,13 @@
  * which layer frame, and whether it loops. Native controls only, so every one is reachable and
  * operable from the keyboard; the clip list comes from the parsed model, which is why a model that
  * has not loaded yet says so instead of offering an empty list.
+ *
+ * Speed and start frame are the shared `@mf/ui` number field (R8.1): one commit per edit, on Enter
+ * or blur, like every other number in the inspector. R8.8 shipped a field of its own that sent
+ * every finished keystroke, so typing `0.75` was three edits.
  */
-import { useEffect, useState } from 'react';
 import type { ModelAnimation } from '@mf/doc';
+import { NumberField } from '@mf/ui';
 
 export interface ModelAnimationFieldsProps {
   /** The model's clips, in file order; empty when it has none (or has not loaded). */
@@ -14,42 +18,6 @@ export interface ModelAnimationFieldsProps {
   readonly loaded: boolean;
   readonly animation: ModelAnimation | null;
   readonly onChange: (animation: ModelAnimation | null) => void;
-}
-
-/** A finished number, or `null` while the field holds something that is not one yet. */
-const numberOf = (text: string): number | null => {
-  if (text.trim() === '') return null;
-  const value = Number(text);
-  return Number.isFinite(value) ? value : null;
-};
-
-/**
- * A number field that keeps what is typed ("0.", "-") while it is not a number yet, sends each
- * finished number, and follows the document when the value changes elsewhere (undo) — without
- * remounting, so typing never loses focus.
- */
-function NumberField({ label, value, step, min, max, onValue }: { readonly label: string; readonly value: number; readonly step: number; readonly min?: number; readonly max?: number; readonly onValue: (value: number) => void }): React.ReactElement {
-  const [text, setText] = useState(String(value));
-  useEffect(() => {
-    setText((current) => (numberOf(current) === value ? current : String(value)));
-  }, [value]);
-  return (
-    <label className="vp3d__field">
-      <span>{label}</span>
-      <input
-        type="number"
-        step={step}
-        {...(min !== undefined ? { min } : {})}
-        {...(max !== undefined ? { max } : {})}
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-          const parsed = numberOf(event.target.value);
-          if (parsed !== null) onValue(parsed);
-        }}
-      />
-    </label>
-  );
 }
 
 export function ModelAnimationFields({ clips, loaded, animation, onChange }: ModelAnimationFieldsProps): React.ReactElement {
@@ -86,8 +54,8 @@ export function ModelAnimationFields({ clips, loaded, animation, onChange }: Mod
           </label>
           {animation && (
             <>
-              <NumberField label="Speed" value={animation.speed} step={0.1} min={-10} max={10} onValue={(speed) => onChange({ ...animation, speed })} />
-              <NumberField label="Start at frame" value={animation.offsetFrames} step={1} onValue={(offsetFrames) => onChange({ ...animation, offsetFrames })} />
+              <NumberField label="Speed" value={animation.speed} step={0.1} min={-10} max={10} precision={3} onCommit={(speed) => { onChange({ ...animation, speed }); }} />
+              <NumberField label="Start at frame" value={animation.offsetFrames} step={1} precision={0} onCommit={(offsetFrames) => { onChange({ ...animation, offsetFrames }); }} />
               <label className="vp3d__field vp3d__field--check">
                 <input type="checkbox" checked={animation.loop} onChange={(event) => onChange({ ...animation, loop: event.target.checked })} />
                 <span>Loop</span>

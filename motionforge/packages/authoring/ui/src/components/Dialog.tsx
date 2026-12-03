@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IconButton } from './IconButton.js';
 
 export interface DialogProps {
@@ -56,6 +56,25 @@ export function Dialog({ open, title, onClose, children, footer }: DialogProps) 
     };
   }, [open]);
 
+  /**
+   * Whether the body scrolls (R8.2). A body that scrolls but holds nothing focusable — the keyboard
+   * shortcuts list — cannot be scrolled from the keyboard at all, so then the body itself takes
+   * focus (arrow keys and Page Up / Down scroll it). Only then: a body that fits adds no tab stop.
+   */
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!open || !body) return;
+    const measure = (): void => { setScrolls(body.scrollHeight > body.clientHeight + 1 || body.scrollWidth > body.clientWidth + 1); };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return; // measured once (jsdom, very old engines)
+    const observer = new ResizeObserver(measure);
+    observer.observe(body);
+    for (const child of body.children) observer.observe(child);
+    return () => { observer.disconnect(); };
+  }, [open, children]);
+
   if (!open) return null;
 
   return (
@@ -76,7 +95,13 @@ export function Dialog({ open, title, onClose, children, footer }: DialogProps) 
             </svg>
           </IconButton>
         </header>
-        <div className="mf-dialog-body">{children}</div>
+        <div
+          className="mf-dialog-body"
+          ref={bodyRef}
+          {...(scrolls ? { tabIndex: 0, role: 'region', 'aria-label': `${title} (scrolls)` } : {})}
+        >
+          {children}
+        </div>
         {footer && <footer className="mf-dialog-footer">{footer}</footer>}
       </div>
     </div>

@@ -173,6 +173,8 @@
 .mf-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: var(--mf-space-3); padding: var(--mf-space-3) var(--mf-space-4); border-bottom: 1px solid var(--mf-border); }
 .mf-dialog-title { margin: 0; font-size: var(--mf-font-size-lg); font-weight: 600; }
 .mf-dialog-body { padding: var(--mf-space-4); overflow: auto; color: var(--mf-text-secondary); font-size: var(--mf-font-size-md); line-height: 1.5; }
+/* A scrolling body takes focus (R8.2); its ring is drawn inside, where the dialog does not clip it. */
+.mf-dialog-body:focus-visible { border-radius: 0; box-shadow: inset 0 0 0 2px var(--mf-accent); }
 .mf-dialog-footer { display: flex; justify-content: flex-end; gap: var(--mf-space-2); padding: var(--mf-space-3) var(--mf-space-4); border-top: 1px solid var(--mf-border); background: var(--mf-surface-1); }
 
 .mf-toolbar { display: flex; align-items: center; gap: var(--mf-space-1); }
@@ -222,7 +224,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(72px, 110px);
   align-items: center;
   gap: var(--mf-space-2);
-  min-height: var(--mf-control-h-sm);
+  min-height: 24px;
 }
 
 .mf-number-label {
@@ -234,6 +236,13 @@
   padding: 2px 0;
   border-radius: var(--mf-radius-sm);
   min-width: 0;
+  /* SC 2.5.8 (R8.2): the label is a pointer target (drag to scrub), so it is 24 px tall like the
+     input beside it. Both were 22 px (--mf-control-h-sm); spaced rows passed on the spacing
+     exception, but the tighter Vec2 pairs (a solid's Size X / Y) did not. */
+  box-sizing: border-box;
+  min-height: 24px;
+  display: flex;
+  align-items: center;
   /* The field sits inside a right-aligned value cell; a name reads left-to-right like
      every other inspector row, so it takes the leading edge of the row instead. */
   text-align: left;
@@ -246,7 +255,7 @@
 .mf-number-label::after {
   content: '⇔';
   margin-left: var(--mf-space-1);
-  font-size: 9px;
+  font-size: var(--mf-font-size-2xs);
   opacity: 0;
   transition: opacity 120ms ease;
 }
@@ -262,7 +271,9 @@
 
 .mf-number-input {
   width: 100%;
-  height: var(--mf-control-h-sm);
+  box-sizing: border-box;
+  height: 24px; /* SC 2.5.8 (R8.2); was --mf-control-h-sm (22 px). From the style, not the font (BUG-57). */
+  min-height: 24px;
   padding: 0 var(--mf-space-2);
   font-family: var(--mf-font-mono);
   font-size: var(--mf-font-size-sm);

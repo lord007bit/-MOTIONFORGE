@@ -818,6 +818,7 @@ test.describe('J3 · graph layer → animate parameters → preview → export p
     await page.locator('[data-node-id]').nth(1).click({ position: { x: 60, y: 8 } });
     await expect(inspector.getByTestId('graph-view-on-canvas'), 'the output node has no image of its own to view').toHaveCount(0);
     await inspector.locator('#param-opacity').fill('0');
+    await inspector.locator('#param-opacity').press('Enter'); // the shared field commits on Enter (R8.1)
     await expect.poll(centreGreen, { timeout: 20_000 }).toBeLessThan(40);
 
     // View the solid node: green again, and the document still names the output node.
@@ -1400,6 +1401,7 @@ test.describe('J5 · text, mask, effect stack and track matte → WebM and MP4 �
     const text = await addAndSelect('Text');
     await page.getByTestId('text-content').fill('MMMM');
     await page.getByTestId('text-size').fill('96');
+    await page.getByTestId('text-size').press('Enter'); // the shared field commits on Enter (R8.1)
     await setNumber('X', 20);
     await setNumber('Y', 50);
 
