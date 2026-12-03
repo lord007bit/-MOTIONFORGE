@@ -45,7 +45,11 @@ test.describe('boot', () => {
     page.on('pageerror', (e) => { errors.push(e.message); });
     await page.goto('/');
     await expect(page.getByRole('banner')).toBeVisible();
-    await page.waitForTimeout(500);
+    // Boot is finished when storage has answered and the bundled faces are in: the two
+    // asynchronous starts that could log an error after the shell paints.
+    await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.waitForLoadState('networkidle');
     expect(errors).toEqual([]);
   });
 
@@ -244,7 +248,7 @@ test.describe('shell interaction', () => {
     const ruler = page.getByRole('slider', { name: 'Playhead position' });
 
     await page.getByRole('button', { name: 'Play', exact: true }).click();
-    await page.waitForTimeout(400);
+    await expect.poll(async () => Number(await ruler.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     const advanced = Number(await ruler.getAttribute('aria-valuenow'));
     expect(advanced).toBeGreaterThan(0);

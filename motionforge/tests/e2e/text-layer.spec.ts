@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { historyKey } from '../support/conditions.js';
 
 /**
  * Stage 7 end to end: a text layer, in the real built app, over real bundled fonts.
@@ -61,9 +62,7 @@ async function readDoc(page: Page): Promise<{ layers: DocLayer[]; selected: stri
 }
 
 async function undo(page: Page): Promise<void> {
-  await page.locator('body').click({ position: { x: 5, y: 5 } });
-  await page.keyboard.press('Control+z');
-  await page.waitForTimeout(120);
+  await historyKey(page, 'Control+z');
 }
 
 /**
@@ -102,9 +101,10 @@ test.describe('Stage 7 text layers', () => {
 
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();
-    // Six faces load at boot; the shell being up plus this wait is enough for all of them.
-    await expect.poll(() => requested.length, { timeout: 15_000 }).toBeGreaterThan(0);
-    await page.waitForTimeout(500);
+    // Six faces load at boot: wait for six, then for the network to go quiet, so a seventh
+    // (a glob matching too much) would have arrived before the exact count below.
+    await expect.poll(() => requested.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(6);
+    await page.waitForLoadState('networkidle');
 
     /**
      * All six, not merely "at least one": a glob that half-matches is the failure this
@@ -434,7 +434,7 @@ test.describe('Stage 7 gap — fonts in a portable package', () => {
      */
     await page.getByTestId('text-content').fill('שלום');
     await expect(page.getByTestId('text-font-problem')).toHaveCount(0);
-    await page.waitForTimeout(400);
+    await expect(page.locator('canvas[data-render-status]')).toHaveAttribute('data-render-status', 'ready');
     const ink = await page.evaluate(() => {
       const canvas = document.querySelector('canvas[data-render-status]');
       return canvas ? { width: canvas.width, height: canvas.height } : null;

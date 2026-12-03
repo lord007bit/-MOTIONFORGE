@@ -18,6 +18,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { CAPTURE_EVIDENCE, evidencePath } from '../support/evidence-path.js';
+import { settled } from '../support/conditions.js';
 
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'];
 test.use({ launchOptions: { args: GPU_ARGS }, viewport: { width: 1440, height: 900 } });
@@ -312,7 +313,7 @@ test.describe('R5 screenshots (capture tool)', () => {
         await setTheme(page, theme);
         for (const state of states) {
           await state.enter();
-          await page.waitForTimeout(250);
+          await settled(page);
           await page.screenshot({ path: evidencePath(`${OUT}/r5-${state.name}-${String(width)}-${theme}.jpg`), type: 'jpeg', quality: 72 });
         }
       }

@@ -12,6 +12,7 @@ import { chooseExport, startExport, waitForExportDialog } from './export-dialog.
 import { decodePng } from './png-decode.js';
 import { readZip, zipSourceFromBytes } from '../../packages/engine/export/src/zip.js';
 import { demuxMp4 } from '../../packages/engine/export/src/mp4-read.js';
+import { observeFor } from '../support/conditions.js';
 
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'];
 test.use({ launchOptions: { args: GPU_ARGS }, viewport: { width: 1600, height: 1000 } });
@@ -428,7 +429,7 @@ test.describe('R7 export through the application', () => {
       expect(Date.now(), 'the streamed export finishes').toBeLessThan(deadline);
       expect(await rows.last().getAttribute('data-testid')).not.toBe('export-job-failed');
       peak = Math.max(peak, await heap());
-      await page.waitForTimeout(250);
+      await observeFor(page, 250, 'heap sampling interval while the streamed export runs');
     }
     const picked = await page.evaluate(() => (window as unknown as { __mfPickedName: string }).__mfPickedName);
     await expect(rows.last().getByTestId('export-saved-to')).toHaveText(`Saved to “${picked}”`);

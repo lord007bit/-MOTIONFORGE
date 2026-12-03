@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { waitForPresented } from '../support/preview-presented.js';
 
 const GPU_ARGS = [
   '--enable-unsafe-webgpu',
@@ -78,12 +79,13 @@ async function setUp(page: Page): Promise<void> {
 test.describe('effects the menu offers are effects the renderer performs', () => {
   test('directional blur changes the frame', async ({ page }) => {
     await setUp(page);
-    await page.waitForTimeout(1_500);
+    await waitForPresented(page, async () => JSON.stringify(await digestAt(page)));
     const before = await digestAt(page);
     expect(before.ink).toBeGreaterThan(0);
 
     await page.getByTestId('add-effect-directional-blur').click();
-    await page.waitForTimeout(2_000);
+    await expect.poll(async () => (await digestAt(page)).hash, { timeout: 20_000 }).not.toBe(before.hash);
+    await waitForPresented(page, async () => JSON.stringify(await digestAt(page)));
 
     const after = await digestAt(page);
     expect(after.hash, `directional blur left the frame identical (ink ${String(after.ink)})`).not.toBe(before.hash);
@@ -92,12 +94,13 @@ test.describe('effects the menu offers are effects the renderer performs', () =>
 
   test('drop shadow changes the frame', async ({ page }) => {
     await setUp(page);
-    await page.waitForTimeout(1_500);
+    await waitForPresented(page, async () => JSON.stringify(await digestAt(page)));
     const before = await digestAt(page);
     expect(before.ink).toBeGreaterThan(0);
 
     await page.getByTestId('add-effect-drop-shadow').click();
-    await page.waitForTimeout(2_000);
+    await expect.poll(async () => (await digestAt(page)).hash, { timeout: 20_000 }).not.toBe(before.hash);
+    await waitForPresented(page, async () => JSON.stringify(await digestAt(page)));
 
     const after = await digestAt(page);
     expect(after.ink, 'the frame stopped drawing anything').toBeGreaterThan(0);

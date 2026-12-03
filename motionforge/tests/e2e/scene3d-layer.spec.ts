@@ -221,7 +221,7 @@ test.describe('3D layer and viewport', () => {
 
     // Save, reload the page, reopen the project from the library.
     await page.getByRole('button', { name: 'Save' }).first().click();
-    await page.waitForTimeout(1500);
+    await expect(page.getByText('Project saved.').first()).toBeVisible();
     await page.reload();
     await page.waitForFunction(() => !document.body.innerText.includes('No saved projects'), null, { timeout: 30_000 });
 

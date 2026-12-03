@@ -19,6 +19,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { CAPTURE_EVIDENCE, evidencePath } from '../support/evidence-path.js';
 import { encodePng } from '../golden/png.js';
+import { settled } from '../support/conditions.js';
 
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'];
 test.use({ launchOptions: { args: GPU_ARGS }, viewport: { width: 1440, height: 900 } });
@@ -186,7 +187,7 @@ async function r6States(page: Page): Promise<{ name: string; enter: () => Promis
         // Pointer off the rows: their actions fade in over 120 ms on hover, and a scan taken during
         // the fade measures a half-transparent button (seen once as contrast 1.14).
         await page.mouse.move(2, 2);
-        await page.waitForTimeout(300);
+        await settled(page);
       },
     },
     {
@@ -259,7 +260,7 @@ test.describe('R6 screenshots (capture tool)', () => {
         await setTheme(page, theme);
         for (const state of states) {
           await state.enter();
-          await page.waitForTimeout(250);
+          await settled(page);
           await page.screenshot({ path: evidencePath(`${OUT}/r6-${state.name}-${String(width)}-${theme}.jpg`), type: 'jpeg', quality: 72 });
         }
       }

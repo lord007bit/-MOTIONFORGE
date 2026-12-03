@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { editsDocument } from '../support/conditions.js';
 
 /**
  * Software WebGPU for the whole file.
@@ -59,11 +60,12 @@ const connectPorts = async (page: Page, fromIndex: number, toIndex: number): Pro
   const out = await page.locator('[data-node-id] [data-port="out"][data-direction="out"]').nth(fromIndex).boundingBox();
   const into = await page.locator('[data-node-id] [data-port="in"][data-direction="in"]').nth(toIndex).boundingBox();
   if (!out || !into) throw new Error('ports not laid out');
-  await page.mouse.move(out.x + out.width / 2, out.y + out.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(into.x + into.width / 2, into.y + into.height / 2, { steps: 8 });
-  await page.mouse.up();
-  await page.waitForTimeout(200);
+  await editsDocument(page, async () => {
+    await page.mouse.move(out.x + out.width / 2, out.y + out.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(into.x + into.width / 2, into.y + into.height / 2, { steps: 8 });
+    await page.mouse.up();
+  }, 'connecting the ports');
 };
 
 const layersPanel = (page: Page) => page.locator('section[aria-labelledby="layers-panel-title"]');
@@ -351,12 +353,12 @@ test.describe('node graph editor', () => {
     // Then colour the solid: a #00ff00 source is unmistakable in a screenshot.
     await page.locator('[data-node-id]').first().click({ position: { x: 60, y: 8 } });
     const inspector = page.locator('aside[aria-label="Node inspector"]');
-    await inspector.locator('#param-color').fill('#00ff00');
-    await page.waitForTimeout(400);
+    await editsDocument(page, () => inspector.locator('#param-color').fill('#00ff00'), 'the colour');
 
     await page.locator('[data-node-id]').nth(1).click({ position: { x: 60, y: 8 }, button: 'right' });
-    await page.getByRole('menuitem', { name: 'Use as graph output' }).click();
-    await page.waitForTimeout(1200);
+    await editsDocument(page, () => page.getByRole('menuitem', { name: 'Use as graph output' }).click(), 'Use as graph output');
+    await expect.poll(async () => (await viewportSample(page)).image, { timeout: 15_000 }).not.toEqual(before.image);
+    await expect(page.locator('canvas[data-render-status]').first()).toHaveAttribute('data-render-status', 'ready');
 
     const after = await viewportSample(page);
     expect(after.image).not.toBeNull();

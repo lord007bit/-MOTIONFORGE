@@ -19,7 +19,9 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Download, type Page } from '@playwright/test';
 import { decodePng } from './png-decode.js';
 import { waitForPresented } from '../support/preview-presented.js';
+import { projectRecords, waitForAutosavedLayers } from '../support/project-records.js';
 import { savedSequenceFrames, startExport, videoCentrePixels, waitForExportDialog } from './export-dialog.js';
+import { observeFor } from '../support/conditions.js';
 
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--no-sandbox'];
 test.use({ launchOptions: { args: GPU_ARGS }, viewport: { width: 1600, height: 1000 } });
@@ -201,10 +203,82 @@ test.describe('J1 · create → every layer kind → select/transform → save/r
     await expect.poll(xy).toEqual({ x: before.x, y: before.y });
   });
 
-  test.fixme('every layer kind is exported where the viewport handles put it [J1 completion R8.5]', () => {
-    // Steps: transform each kind with the handles → export one PNG frame → assert the exported pixels
-    // match the preview.
-  });
+  /**
+   * J1 completion (R8.5): a layer moved with the viewport handles is exported where the preview
+   * shows it. Each kind is tried alone on frame 30 (particles have live particles then). The
+   * measure is the centre of the bright pixels (luma > 90: the default layers are bright, the
+   * near-black background and the dim safe-area guides are not), as a fraction of the frame, in
+   * the on-screen artboard (screenshotted with nothing selected, so no outline is captured) and in
+   * the exported 1920×1080 still. They must agree within 2 % of the frame, and the
+   * export must show the layer moved right and down from where it was created.
+   */
+  const inkCentre = (png: { width: number; height: number; pixels: Uint8Array }) => {
+    let n = 0; let sx = 0; let sy = 0;
+    for (let y = 0; y < png.height; y += 2) {
+      for (let x = 0; x < png.width; x += 2) {
+        const i = (y * png.width + x) * 4;
+        const luma = 0.2126 * png.pixels[i]! + 0.7152 * png.pixels[i + 1]! + 0.0722 * png.pixels[i + 2]!;
+        if (luma > 90) { n += 1; sx += x; sy += y; }
+      }
+    }
+    return n === 0 ? null : { x: sx / n / png.width, y: sy / n / png.height };
+  };
+  for (const item of ['Rectangle', 'Ellipse', 'Text', 'Particle system']) {
+    test(`a ${item} moved with the viewport handles is exported where the preview shows it [J1 R8.5]`, async ({ page }) => {
+      test.setTimeout(180_000);
+      await createProject(page);
+      await addFromMenu(page, item);
+      const frame = page.getByRole('spinbutton', { name: 'Current frame' });
+      await frame.fill('30');
+      await frame.press('Enter');
+      await layersPanel(page).getByRole('row').first().click();
+      const overlay = page.getByTestId('selection-overlay');
+      await expect(overlay).toBeVisible();
+      const box = await overlay.locator('polygon').boundingBox();
+      const art = await page.locator('div[role="img"]').first().boundingBox();
+      if (!box || !art) throw new Error('selection outline not drawn');
+      const artboard = page.locator('div[role="img"]').first();
+
+      // Where it was created, in the preview.
+      const start = { x: (box.x + box.width / 2 - art.x) / art.width, y: (box.y + box.height / 2 - art.y) / art.height };
+
+      const transform = () => readDoc(page).then((d) => JSON.stringify((d.compositions[0]!.layers.at(-1) as unknown as { transform: unknown }).transform));
+      const created = await transform();
+
+      // Drag it a fifth of the frame right and a sixth down with the handles' move gesture.
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i += 1) await page.mouse.move(cx + (art.width / 5) * (i / 10), cy + (art.height / 6) * (i / 10));
+      await page.mouse.up();
+      await expect.poll(transform).not.toBe(created);
+
+      // Deselect by pressing empty canvas (top-left; the layer went right and down) so the
+      // screenshot holds only rendered pixels.
+      await page.mouse.click(art.x + 4, art.y + 4);
+      await expect.poll(() => selectedId(page)).toBeNull();
+      await waitForPresented(page, async () => JSON.stringify(inkCentre(decodePng(await artboard.screenshot()))));
+      const preview = inkCentre(decodePng(await artboard.screenshot()));
+      if (!preview) throw new Error('nothing drawn in the preview');
+
+      await page.getByRole('button', { name: 'Export media' }).click();
+      const download = page.waitForEvent('download', { timeout: 150_000 });
+      await startExport(page, { format: 'still', stillFrame: 30 });
+      const queue = page.getByTestId('export-queue');
+      await expect(queue.getByText('Done', { exact: false })).toBeVisible({ timeout: 150_000 });
+      await queue.getByRole('button', { name: 'Save' }).first().click();
+      const exported = decodePng(new Uint8Array(readFileSync((await (await download).path())!)));
+      expect(exported.width).toBe(1920);
+      const file = inkCentre(exported);
+      if (!file) throw new Error('nothing drawn in the export');
+
+      const near = (a: number, b: number) => Math.abs(a - b) <= 0.02;
+      expect(near(file.x, preview.x) && near(file.y, preview.y), `export centre ${JSON.stringify(file)} vs preview ${JSON.stringify(preview)}`).toBe(true);
+      expect(file.x, `moved right from ${start.x.toFixed(3)}`).toBeGreaterThan(start.x + 0.1);
+      expect(file.y, `moved down from ${start.y.toFixed(3)}`).toBeGreaterThan(start.y + 0.08);
+    });
+  }
 });
 
 /* ------------------------------------------------------------------------------------------ J2 */
@@ -1433,10 +1507,74 @@ test.describe('J6 · multi-clip audio → export → mixdown parity', () => {
 /* ------------------------------------------------------------------------------------------ J7 */
 
 test.describe('J7 · crash recovery and two-tab guard', () => {
-  test.fixme('an unsaved edit survives a crash and a second tab cannot overwrite the project [R8.5]', () => {
-    // Covered piecemeal today by tests/e2e/persistence.spec.ts and the project write guard
-    // (apps/motionforge/src/platform/project-write-guard.ts). The journey combines them:
-    // edit → kill the page without saving → reopen → recover → open a second tab → assert the guard.
+  /**
+   * R8.5: one journey across the two protections, which were tested only piecemeal
+   * (`persistence.spec.ts`, `project-two-tabs.spec.ts`). Every wait is a condition: the journal
+   * row that holds the edit, the recovery banner, the lock's refusal notice. A crash is a page
+   * closed without saving or unload handlers, in the same browser profile.
+   *
+   * 1. Save a project with one layer, add a second; autosave journals it (read from IndexedDB).
+   * 2. Crash. A new tab offers the unsaved work back by its layer count; restoring keeps it unsaved.
+   * 3. A second tab opens the same project: it is told another tab owns it; its explicit save and
+   *    its autosave are both refused with that sentence, and the stored records do not change.
+   * 4. The owner saves; the stored project has the recovered two layers.
+   */
+  test('an unsaved edit survives a crash and a second tab cannot overwrite the project [R8.5]', async ({ page, context }) => {
+    test.setTimeout(180_000);
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Create a project' }).first().click();
+    await page.getByRole('button', { name: 'Save project' }).click();
+    await expect(page.getByText('Project saved.')).toBeVisible();
+    await page.keyboard.press('F2');
+    await page.getByLabel('Project name').fill('J7 Reel');
+    await page.getByRole('button', { name: 'Rename', exact: true }).click();
+    await page.getByRole('button', { name: 'Layers panel', exact: true }).click();
+    await addFromMenu(page, 'Solid');
+    await page.getByRole('button', { name: 'Save project' }).click();
+    await expect(page.getByText('Project saved.').first()).toBeVisible();
+    await expect(layersPanel(page).getByRole('row')).toHaveCount(1);
+    await expect.poll(async () => (await projectRecords(page)).filter((r) => r.key.startsWith('project:')).length).toBe(1);
+
+    // 1. An unsaved second layer, journalled by autosave.
+    await addFromMenu(page, 'Solid');
+    await expect(layersPanel(page).getByRole('row')).toHaveCount(2);
+    await waitForAutosavedLayers(page, 2);
+
+    // 2. Crash, then come back in a new tab.
+    await page.close({ runBeforeUnload: false });
+    const back = await context.newPage();
+    await back.goto('/');
+    await back.getByRole('option', { name: /J7 Reel/ }).click();
+    await back.getByRole('button', { name: 'Media', exact: true }).click();
+    const banner = back.getByTestId('recovery-banner');
+    await expect(banner).toBeVisible({ timeout: 10_000 });
+    await expect(banner).toContainText('2 layers');
+    await back.getByRole('button', { name: 'Restore unsaved changes' }).click();
+    await back.getByRole('button', { name: 'Layers panel', exact: true }).click();
+    await expect(layersPanel(back).getByRole('row')).toHaveCount(2);
+    await expect(back.locator('[data-dirty]').first()).toHaveAttribute('data-dirty', 'true');
+
+    // 3. A second tab on the same project is refused, visibly, and writes nothing.
+    const intruder = await context.newPage();
+    await intruder.goto('/');
+    await intruder.getByRole('option', { name: /J7 Reel/ }).click();
+    await expect(intruder.getByTestId('project-conflict-warning')).toContainText('Another tab owns');
+    const before = await projectRecords(back);
+    await intruder.getByRole('button', { name: 'Layers panel', exact: true }).click();
+    await addFromMenu(intruder, 'Rectangle');
+    await intruder.getByRole('button', { name: 'Save project' }).click();
+    await expect(intruder.getByText(/could not be written: Another tab owns/)).toBeVisible();
+    // The edit's autosave runs after its debounce and is refused with the same sentence.
+    await expect(intruder.getByText(/Autosave failed \(Another tab owns/).first()).toBeVisible({ timeout: 15_000 });
+    expect(await projectRecords(back), 'the second tab wrote nothing').toEqual(before);
+
+    // 4. The owner saves what it recovered.
+    await back.getByRole('button', { name: 'Save project' }).click();
+    await expect(back.getByText('Project saved.').first()).toBeVisible();
+    await expect.poll(async () => {
+      const row = (await projectRecords(back)).find((r) => r.key.startsWith('project:'));
+      return row ? (JSON.parse(row.value) as { compositions: { layers: unknown[] }[] }).compositions[0]!.layers.length : -1;
+    }).toBe(2);
   });
 });
 
@@ -1572,7 +1710,7 @@ test.describe('J8 · long timeline: zoom, scroll, edit the last frame, work-area
     page.on('download', (d) => { downloads.push(d); });
     await queue.getByRole('button', { name: 'Save 5 files' }).click();
     await expect.poll(() => downloads.length, { timeout: 30_000 }).toBe(5);
-    await page.waitForTimeout(500);
+    await observeFor(page, 500, 'an absence: no sixth download follows the five');
     expect(downloads, 'exactly the work area’s frames, no more').toHaveLength(5);
     const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), bytes: new Uint8Array(readFileSync((await d.path())!)) })));
     files.sort((a, b) => a.name.localeCompare(b.name));

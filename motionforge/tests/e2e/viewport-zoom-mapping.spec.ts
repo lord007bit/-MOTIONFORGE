@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { waitForPresented } from '../support/preview-presented.js';
 
 const GPU_ARGS = [
   '--enable-unsafe-webgpu',
@@ -58,21 +59,28 @@ test.describe('the viewport maps the composition onto the canvas at every zoom',
       'ready',
       { timeout: 20_000 },
     );
-    await page.waitForTimeout(2_000);
+    await waitForPresented(page, async () => String(await litPixels(page)));
 
-    const zoomIn = page.getByRole('toolbar', { name: 'Viewport controls' }).getByRole('button', { name: 'Zoom in' });
+    const toolbar = page.getByRole('toolbar', { name: 'Viewport controls' });
+    const zoomIn = toolbar.getByRole('button', { name: 'Zoom in' });
+    /** One zoom step: the readout changes, then the new surface is presented. */
+    const zoomOnce = async (): Promise<void> => {
+      const before = await toolbar.innerText();
+      await zoomIn.click();
+      await expect(toolbar).not.toHaveText(before);
+    };
 
     /** Every step must draw something. A single zoom is not evidence of a mapping. */
     const at33 = await litPixels(page);
     expect(at33, 'nothing drawn at 33 %').toBeGreaterThan(500);
 
-    await zoomIn.click();
-    await page.waitForTimeout(1_500);
+    await zoomOnce();
+    await waitForPresented(page, async () => String(await litPixels(page)));
     const at67 = await litPixels(page);
     expect(at67, 'nothing drawn at 67 %').toBeGreaterThan(800);
 
-    await zoomIn.click();
-    await page.waitForTimeout(2_000);
+    await zoomOnce();
+    await waitForPresented(page, async () => String(await litPixels(page)));
     const at100 = await litPixels(page);
     expect(at100, 'nothing drawn at 100 %').toBeGreaterThan(1_500);
   });

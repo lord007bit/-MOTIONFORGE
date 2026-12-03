@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import * as nodeZlib from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
+import { waitForAutosavedLayers } from '../support/project-records.js';
 
 /**
  * The software WebGPU backend, for the whole file.
@@ -131,11 +132,11 @@ test.describe('stage 5: persistence', () => {
     await expect(layersPanel(page).getByRole('row')).toHaveCount(2);
 
     /**
-     * Wait for the autosave debounce (1200 ms) to commit, then reload **without
-     * saving**. This is the crash: the document on disk still has one layer, the
-     * journal has two.
+     * Wait until autosave has journalled the two-layer document (read from IndexedDB, R8.5: a
+     * condition, not a timer), then reload **without saving**. This is the crash: the document on
+     * disk still has one layer, the journal has two.
      */
-    await page.waitForTimeout(2000);
+    await waitForAutosavedLayers(page, 2);
     await page.reload();
 
     await page.getByRole('option', { name: /Crash Reel/ }).click();
@@ -162,7 +163,7 @@ test.describe('stage 5: persistence', () => {
     await createProjectWithLayer(page, 'Decline Reel');
     await page.getByRole('button', { name: 'Layers panel', exact: true }).click();
     await addSolidLayer(page);
-    await page.waitForTimeout(2000);
+    await waitForAutosavedLayers(page, 2);
 
     await page.reload();
     await page.getByRole('option', { name: /Decline Reel/ }).click();

@@ -59,7 +59,7 @@ describe('BUG-43: the scene hash', () => {
   });
 });
 
-describe('a model\'s clip and time are part of the picture (R8.8)', () => {
+describe('a model\'s clip and time are part of the picture (R8.8, BUG-60)', () => {
   it('two times, two clips, or a clip against none, hash differently; the same pose hashes the same', () => {
     const base = sceneNodeWithX(0);
     const model = { assetId: 'asset-rig', meshes: [], boundsMin: [0, 0, 0], boundsMax: [1, 1, 1], triangles: 0 } as const;

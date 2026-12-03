@@ -12,6 +12,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { waitForPresented } from '../support/preview-presented.js';
+import { historyKey, observeFor } from '../support/conditions.js';
 
 const GPU_ARGS = [
   '--enable-unsafe-webgpu',
@@ -55,15 +56,11 @@ async function readDoc(page: Page): Promise<AudioDoc> {
 }
 
 async function undo(page: Page): Promise<void> {
-  await page.locator('body').click({ position: { x: 5, y: 5 } });
-  await page.keyboard.press('Control+z');
-  await page.waitForTimeout(150);
+  await historyKey(page, 'Control+z');
 }
 
 async function redo(page: Page): Promise<void> {
-  await page.locator('body').click({ position: { x: 5, y: 5 } });
-  await page.keyboard.press('Control+Shift+z');
-  await page.waitForTimeout(150);
+  await historyKey(page, 'Control+Shift+z');
 }
 
 /** Boot, create a project, and add a particle layer so there is something to bind. */
@@ -134,7 +131,9 @@ async function goToFrame(page: Page, frame: number): Promise<void> {
   const field = page.getByRole('spinbutton', { name: 'Current frame' });
   await field.fill(String(frame));
   await field.blur();
-  await page.waitForTimeout(350);
+  // The frame is drawn (the renderer says which frame it finished), then presented.
+  await expect(page.locator('canvas[data-render-status]')).toHaveAttribute('data-rendered-frame', String(frame), { timeout: 20_000 });
+  await waitForPresented(page, async () => String(await litPixels(page)));
 }
 
 /**
@@ -456,9 +455,9 @@ test.describe('Stage 9 — audio', () => {
     expect(before.audio!.clips).toHaveLength(1);
 
     await page.getByTestId('audio-demo-spectrum').click();
-    await page.waitForTimeout(2500);
+    // The demo has landed when its layers are in; at that moment there is still one clip.
+    await expect.poll(async () => (await readDoc(page)).compositions[0]!.layers.length, { timeout: 15_000 }).toBe(3);
     expect((await readDoc(page)).audio!.clips).toHaveLength(1);
-    expect((await readDoc(page)).compositions[0]!.layers.length).toBe(3);
 
     await undo(page);
     const after = await readDoc(page);
@@ -529,9 +528,7 @@ test.describe('Stage 9 — audio', () => {
     const overlaysOn = await overlayPixels();
     expect(overlaysOn).toBeGreaterThan(150);
     await page.getByTestId('audio-overlay-amplitude').click();
-    await page.waitForTimeout(250);
-    const overlaysOff = await overlayPixels();
-    expect(overlaysOff).toBeLessThan(overlaysOn * 0.5);
+    await expect.poll(overlayPixels).toBeLessThan(overlaysOn * 0.5);
     await page.getByTestId('audio-overlay-amplitude').click();
 
     /** Range inspection reports the dragged span, clamped to the audio that exists. */
@@ -548,9 +545,7 @@ test.describe('Stage 9 — audio', () => {
     await page.getByTestId('audio-waveform').focus();
     const beforeKeys = (await readDoc(page)) && (await page.getByRole('spinbutton', { name: 'Current frame' }).inputValue());
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(200);
-    const afterKeys = await page.getByRole('spinbutton', { name: 'Current frame' }).inputValue();
-    expect(afterKeys).not.toBe(beforeKeys);
+    await expect(page.getByRole('spinbutton', { name: 'Current frame' })).not.toHaveValue(beforeKeys);
   });
   /**
    * OQ-9: the rAF transport is the clock and the audio follows it.
@@ -619,7 +614,7 @@ test.describe('Stage 9 — audio', () => {
 
     // (2) Playing opens exactly one context and starts exactly one source.
     await page.getByRole('button', { name: /^Play$/ }).first().click();
-    await page.waitForTimeout(1500);
+    await expect.poll(async () => (await readings()).starts.length, { timeout: 15_000 }).toBeGreaterThan(0);
     const playing = await readings();
     expect(playing.contexts).toBe(1);
     expect(playing.buffers).toBe(1);
@@ -627,17 +622,15 @@ test.describe('Stage 9 — audio', () => {
 
     // (3) The playhead moves, and it moves because the transport says so.
     const frameA = Number(await page.getByRole('spinbutton', { name: 'Current frame' }).inputValue());
-    await page.waitForTimeout(600);
-    const frameB = Number(await page.getByRole('spinbutton', { name: 'Current frame' }).inputValue());
-    expect(frameB).toBeGreaterThan(frameA);
+    await expect.poll(async () => Number(await page.getByRole('spinbutton', { name: 'Current frame' }).inputValue())).toBeGreaterThan(frameA);
 
     // Still one source after a second of running: a healthy source is not restarted per frame.
+    await observeFor(page, 1000, 'an absence: no second source starts during a second of playback');
     expect((await readings()).starts).toHaveLength(1);
 
     // Pausing stops the source rather than leaving it running muted.
     await page.getByRole('button', { name: /^Pause$/ }).first().click();
-    await page.waitForTimeout(400);
-    expect((await readings()).stops).toBeGreaterThanOrEqual(1);
+    await expect.poll(async () => (await readings()).stops).toBeGreaterThanOrEqual(1);
   });
   /**
    * A maximum-length import is analysed **in full**, and says nothing about truncation.
