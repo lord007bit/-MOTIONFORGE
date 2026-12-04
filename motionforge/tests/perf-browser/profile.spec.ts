@@ -115,6 +115,12 @@ for (const file of sceneFiles) {
         ? { vendor: info['vendor'], architecture: info['architecture'], device: info['device'], description: info['description'] }
         : null;
     });
+    if (process.env['MF_PERF_ADAPTER'] === 'hardware') {
+      // D11: a hardware run that silently fell back to the software rasteriser must not be reported
+      // as a hardware figure.
+      const software = adapter === null || adapter.vendor?.toLowerCase() === 'google' || /swiftshader/i.test(`${adapter.architecture ?? ''} ${adapter.description ?? ''}`);
+      expect(software, `MF_PERF_ADAPTER=hardware, but WebGPU gave this page ${JSON.stringify(adapter)}: a software or missing adapter. See "Troubleshooting" in docs/SETUP_AND_GPU_PERFORMANCE_GUIDE.md.`).toBe(false);
+    }
     const userAgent = await page.evaluate(() => navigator.userAgent);
     // Warm-up samples (initial load, font loading, first compile, cold graph execution) are kept
     // separately: they are the cost of opening the project or editing a graph, not of scrubbing.

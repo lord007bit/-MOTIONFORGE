@@ -19,6 +19,7 @@
     "test:gpu": "playwright test --config playwright.gpu.config.ts",
     "perf": "vitest run --config vitest.perf.config.ts",
     "perf:profile": "vitest run --config vitest.perf.config.ts tests/perf/profile-scenes.test.ts && playwright test --config playwright.perf.config.ts && node tools/perf/summarise.mjs",
+    "perf:profile:hardware": "node tools/perf/run-hardware.mjs",
     "evidence:p9": "vitest run --config vitest.evidence.config.ts",
     "lint:layers": "depcruise --config tools/dependency-cruiser.cjs packages apps",
     "verify": "corepack pnpm run typecheck && corepack pnpm run test && corepack pnpm run lint:layers && corepack pnpm run build"

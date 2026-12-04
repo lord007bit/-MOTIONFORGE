@@ -52,7 +52,7 @@ with Correction Stage 2 resolutions). Below are the issues that matter for the r
 | UX-03 | No delete, duplicate, reorder, rename, lock or parenting for layers (GAP-01) | Confirmed: `journeys.spec.ts` J1 `test.fail` | `*-layers.jpg` (row has only a visibility toggle) | R3 |
 | UX-04 | Timeline rows exist only for properties that already have keys. There is no stopwatch or add-key affordance in the timeline (GAP-04) | Confirmed in code (`TimelineEditor.tsx`) | — | R4 |
 | UX-05 | The zoomed-in timeline can't scroll horizontally (BUG-06), and the visible range goes stale on resize (BUG-07) | **Fixed in R2**: scrollbar, Fit, Shift/Ctrl wheel, keyboard. e2e J8 | `r2-ux/r2-timeline-scrolled-to-end.jpg` | R2 |
-| UX-06 | At 1024×768 the bottom dock shows about 1½ timeline rows, because the curve graph takes most of the height. The export panel's size field is clipped | **Partly fixed in R8**: the 372 px dock is split 134 px timeline (two whole layer rows; the list scrolls for more) and a 237 px graph. Three rows by default would take height from the viewport or the node graph; R8 measured both and rejected them (R8_RESULTS). e2e `r8-ux` "UX-06" | `r8-ux/light-1024x768-layers.jpg` | R4 / R8 |
+| UX-06 | At 1024×768 the bottom dock shows about 1½ timeline rows, because the curve graph takes most of the height. The export panel's size field is clipped | **Fixed in R8**: beside the curve editor the timeline keeps three whole layer rows at every size (163 px minimum); beside the node graph editor two rows at a 720 px window, so the canvas keeps 200 px, and three from 749 px, because the default dock grows with the window (372 → 401 px) (R8_RESULTS). e2e `r8-ux` "UX-06" | `r8-ux/light-1024x768-layers.jpg` | R4 / R8 |
 | UX-07 | The "Sample project opened" toast covers the lower-right of the viewport until it is dismissed | **Closed in R8, by design**: an informational notice fades after 5 s (the captures are taken inside that window) and errors stay; the fade is now a time limit the user can turn off (BUG-69, SC 2.2.1). e2e `r8-ux` "BUG-69" | `r8-ux/*-1024x768-*.jpg` (inside the 5 s window) | R8 |
 | UX-08 | Shortcut labels render with a stray "+" (for example "⌘⇧+Z"), because `formatChord` replaces only the first match (BUG-08) | **Fixed in R2**: `unit/format-chord` | — | R2 |
 | UX-09 | Export is limited to WebM and one download per sequence frame. There is no MP4, ZIP, range or presets (GAP-09) | Confirmed | `*-export.jpg` | R7 |
@@ -70,7 +70,7 @@ next to `r1-ux/` with the same file names. Three `r2-*.jpg` captures of the stat
 
 R8 recaptured the full grid with `MF_UX_STAGE=r8` into [`docs/evidence/renovation/r8-ux/`](../evidence/renovation/r8-ux/)
 after its fixes, with the same file names as `r1-ux/`. These 32 images are the **release reference** for 1.0.0-rc.1 (plan R8,
-UX track). The R8-owned issues above (UX-07, UX-10, UX-11, UX-12) are closed, and UX-06 partly fixed, with tests in `tests/e2e/r8-ux.spec.ts`;
+UX track). The R8-owned issues above (UX-06, UX-07, UX-10, UX-11, UX-12) are closed, with tests in `tests/e2e/r8-ux.spec.ts`;
 details in [`R8_RESULTS.md`](R8_RESULTS.md).
 
 ## How later stages use this

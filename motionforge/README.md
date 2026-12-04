@@ -32,6 +32,10 @@ corepack pnpm install --frozen-lockfile   # pnpm 9.15.9 via corepack, Node 20 (.
 corepack pnpm dev                         # http://localhost:5173
 ```
 
+New to this? [`docs/SETUP_AND_GPU_PERFORMANCE_GUIDE.md`](docs/SETUP_AND_GPU_PERFORMANCE_GUIDE.md) walks
+through installing Git and Node, cloning (the repository name starts with a hyphen), launching, and
+checking WebGPU, on Windows, macOS and Linux.
+
 ## Verification
 
 ```bash
@@ -40,7 +44,8 @@ corepack pnpm run verify                                         # typecheck, un
 corepack pnpm exec playwright install chromium                   # pinned Playwright Chromium
 corepack pnpm exec playwright test --config playwright.config.ts      # e2e (built app)
 corepack pnpm exec playwright test --config playwright.gpu.config.ts  # real-WebGPU pixel suites (SwiftShader)
-corepack pnpm run perf:profile                                   # profiling harness (docs/renovation/PROFILING.md)    
+corepack pnpm run perf:profile                                   # profiling harness (docs/renovation/PROFILING.md)
+corepack pnpm run perf:profile:hardware -- --chrome --headed     # the same on this machine's GPU (owner item D11)
 python3 tools/recompute_stage12_scorecard.py --check
 python3 tools/recompute_stage3_scorecard.py --check
 ```
@@ -91,7 +96,7 @@ These are confirmed in code. The plan stage that addresses each is shown.
 | A ZIP built in memory is capped at 128 MiB; Firefox and Safari have no save picker | Long sequences there: separate files, a shorter range or a smaller size (the message says so) | — |
 | Video layers, expressions, beat detection, Firefox/Safari | Postponed (plan §13) | — |
 | Particles are CPU-only | The GPU kernel exists and is tested but has no production call site (ADR-0007) | Postponed |
-| No hardware-GPU performance figure | Timings are from SwiftShader; 3D scenes are slow there (seconds per scrub step) and say nothing about a real GPU | Owner item ([performance report](docs/renovation/PERFORMANCE_REPORT.md)) |
+| No hardware-GPU performance figure | Timings are from SwiftShader; 3D scenes are slow there (seconds per scrub step) and say nothing about a real GPU | Owner item D11 ([performance report](docs/renovation/PERFORMANCE_REPORT.md); how to run it: [setup and GPU performance guide](docs/SETUP_AND_GPU_PERFORMANCE_GUIDE.md#part-b-performance-on-a-hardware-gpu-d11)) |
 | Four drag-only refinements (2D free pan offset, 3D free orbit angle, a graph node's exact position, a dock's exact size) | Each has a keyboard path and a single-pointer alternative for its common use; the free value needs a drag or the arrow keys | WCAG SC 2.5.7 exceptions, owner approval ([R8_RESULTS](docs/renovation/R8_RESULTS.md#r82--wcag-22-aa-checklist)) |
 
 The R3–R6 limitations previously listed here (layer management, compositions and precomps,
@@ -165,8 +170,11 @@ Dependencies point downward only, enforced mechanically (`corepack pnpm run lint
 ## Licence and provenance
 
 Third-party code and fonts shipped in the build, with their licences (MIT; **Apache-2.0** for the Draco decoder;
-**SIL OFL 1.1** for the Noto fonts), are listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The repository
-does not yet declare a licence for MotionForge itself; choosing one is the owner's decision before a public release.
+**SIL OFL 1.1** for the Noto fonts; Unicode-3.0 for the character data in HarfBuzz), are listed in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The build writes every licence text into `dist/licenses/`, and
+**Help → About** links to it; keep that folder when hosting the app. The repository does not yet declare a licence for
+MotionForge itself; choosing one is the owner's decision before a public release (D12). The licence families, their
+compatibility with what MotionForge ships, and a recommendation are in [`docs/LICENSE_GUIDE.md`](docs/LICENSE_GUIDE.md).
 
 Historical external guidance is not a repository dependency. No external skill code was copied into this application; the
 versioned documentation and tests define its reproducible requirements.

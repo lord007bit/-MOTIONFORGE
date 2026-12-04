@@ -1,12 +1,14 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
+import { licenceNotices } from './vite-plugins/licenceNotices.js';
 
 const pkg = (p: string): string => fileURLToPath(new URL(`../../packages/${p}/src/index.ts`, import.meta.url));
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
-  plugins: [react()],
+  // licenceNotices: third-party licence texts in dist/licenses/ (BUG-73).
+  plugins: [react(), licenceNotices()],
   resolve: {
     alias: [
       // Exact-match aliases only: a prefix match would rewrite subpaths such as

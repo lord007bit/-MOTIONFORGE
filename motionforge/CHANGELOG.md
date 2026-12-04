@@ -57,9 +57,14 @@ sign-off (R8.7). Requirements: desktop Chromium with WebGPU; see [Known limitati
 - **Cohesion (R8.1).** One type scale (six size tokens instead of 57 literal font sizes), one focus
   ring, one set of state glyphs, and one number field everywhere except three raw inputs that are
   kept on purpose. Number fields now take a value on Enter or blur.
-- The About dialog shows the release version (it said "0.1.0-stage1").
-- The default bottom dock keeps its 372 px but shows two whole timeline layer rows instead of none;
-  the graph editor's share is 237 px (UX-06).
+- The About dialog shows the release version (it said "0.1.0-stage1"), describes the current
+  application instead of "Stage 1", and links the third-party licences (BUG-73).
+- The timeline shows three whole layer rows beside the curve editor at every window size, and
+  beside the node graph editor from a 749 px window; the default bottom dock is 372 px up to a
+  720 px window and grows with it to 401 px (UX-06).
+- The production build carries every third-party licence text in `dist/licenses/` (BUG-73).
+- `perf:profile:hardware` runs the profiling harness on the machine's own GPU and refuses a
+  software adapter (D11); the setup and GPU performance guide covers cloning to launching.
 - CI runs typecheck, unit/integration tests, the layer lint and the build on every push and PR,
   and the Playwright e2e and GPU suites on `main`, nightly and on request (R1).
 
@@ -85,7 +90,8 @@ check. Among them:
 - Notifications faded after 5 s with no way to keep them (BUG-69); a control scrolled into view
   could stop at the window edge with its focus ring cut off (BUG-70); "Add node" could place a
   node under the graph editor's toolbar (BUG-71) (R8).
-- The timeline showed no whole layer row with the graph editor open (now two), the frame field
+- `.nvmrc` said `node 20`, which `nvm use` could not read (BUG-72).
+- The timeline showed no whole layer row with the graph editor open (now three), the frame field
   cut off three-digit frames, and the inspector said "Composition" twice with nothing selected
   (UX-06, UX-12, UX-11; R8 UX track).
 - Five panels had numeric fields of their own that behaved differently (BUG-67, R8.1).

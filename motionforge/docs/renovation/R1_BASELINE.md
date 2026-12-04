@@ -12,7 +12,7 @@ is estimated. Where a check could not be run here, it says so.
 | Item | Value |
 |---|---|
 | Machine | Shared Linux sandbox, kernel 6.1, 2 vCPU Intel Xeon @ 2.60 GHz, about 3 GB RAM, **no GPU** |
-| Node | v20.20.2, matching `.nvmrc` (`node 20`). The unit suite was also run on v22.22.3 |
+| Node | v20.20.2, matching `.nvmrc` (`node 20` at R1; R8 rewrote it to `20`, which nvm also reads: BUG-72). The unit suite was also run on v22.22.3 |
 | Package manager | pnpm 9.15.9 through corepack (`packageManager`) |
 | Install | `corepack pnpm install --frozen-lockfile`. Passes |
 | Browser | Chromium 131 headless, driven by Playwright 1.49.1. WebGPU via SwiftShader (`vendor: google, architecture: swiftshader`) |

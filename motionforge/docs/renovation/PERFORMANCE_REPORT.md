@@ -122,11 +122,14 @@ use, the pose in the scene hash) cost nothing that this harness can resolve on S
 ## Owner item D11: a hardware adapter
 
 The plan sets hardware targets "when a hardware adapter is measured". None could be measured
-here. To record one:
+here. To record one (full walkthrough, from cloning onwards:
+[`SETUP_AND_GPU_PERFORMANCE_GUIDE.md`](../SETUP_AND_GPU_PERFORMANCE_GUIDE.md), Part B):
 
 1. On a desktop with a hardware WebGPU adapter, check out this tree and run
-   `corepack pnpm install --frozen-lockfile`, then `corepack pnpm exec playwright install chromium`.
-2. In `playwright.perf.config.ts`, remove `--use-vulkan=swiftshader` and `--use-angle=swiftshader`
-   from `GPU_CHROME_ARGS` for that run, so Chromium picks the hardware adapter.
-3. Run `corepack pnpm run perf:profile`. `summary.json` and the table name the adapter.
-4. Add the table here under a heading naming the adapter, and set hardware targets from it.
+   `corepack pnpm install --frozen-lockfile`.
+2. Run `corepack pnpm run perf:profile:hardware -- --chrome --headed`, twice. It drops the
+   SwiftShader flags, uses the installed Chrome with a window, and **fails if WebGPU hands the page a
+   software adapter**, so a silent SwiftShader fallback cannot be recorded as hardware.
+   `summary.json` and the printed table name the adapter.
+3. Add both tables here under a heading naming the GPU, driver, browser and OS, and set hardware
+   targets from them.

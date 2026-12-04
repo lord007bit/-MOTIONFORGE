@@ -192,18 +192,21 @@
   display: grid;
   /* Timeline, then the 1 px seam, then the graph. Sizes are shares of the dock, so the three
      always sum to it and nothing can be clipped by a height that was measured against the window. */
-  /* UX-06 (R8): the timeline's minimum holds its transport (32), ruler and marker strip (24 + 18),
-     scrollbar (12) and two 25 px layer rows; the track list scrolls for more. It was 96 px, and
-     because a graph track sized `minmax(140px, var(--graph-h))` grows to its maximum before a `1fr`
-     track gets anything, the default layout left the timeline at 96 px: its controls, but not one
-     whole layer row. Keep this 134 in step with LOGICAL_MIN and DEFAULT_LAYOUT (useWorkspaceLayout.ts;
-     unit test workspace-layout-defaults), or CSS silently shrinks the graph instead. */
-  grid-template-rows: minmax(134px, 1fr) 1px minmax(140px, var(--graph-h));
+  /* UX-06 (R8): beside the curve editor the timeline's minimum holds its transport (32), ruler and
+     marker strip (24 + 18), scrollbar (12) with its 2 px gap, and three 25 px layer rows: 163 px. A graph track sized
+     `minmax(140px, var(--graph-h))` grows to its maximum before a `1fr` track gets anything, so
+     without this minimum the timeline got what the graph left (96 px before R8: not one whole row).
+     Keep 163 and 138 in step with LOGICAL_MIN and defaultBottomHeight (useWorkspaceLayout.ts; unit
+     test workspace-layout-defaults), or CSS silently shrinks one of the two instead. */
+  grid-template-rows: minmax(163px, 1fr) 1px minmax(140px, var(--graph-h));
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
 }
 /* Graph collapsed: the timeline takes the whole dock. */
+/* Beside the node graph editor its 200 px canvas comes first: the timeline keeps two whole rows, and
+   the default dock grows with the window to fit the third (defaultBottomHeight). */
+.bottomStack[data-graph-kind='node'] { grid-template-rows: minmax(138px, 1fr) 1px minmax(140px, var(--graph-h)); }
 .bottomStack[data-graph='closed'] { grid-template-rows: minmax(0, 1fr); }
 .bottomStack > * { min-height: 0; overflow: hidden; }
 .graphSplit { position: relative; z-index: 2; }

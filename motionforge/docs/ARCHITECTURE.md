@@ -505,6 +505,19 @@ it lives in its own store and is read through subscription.
 CSS Grid with three collapsible regions. Collapsing sets a grid track to zero and unmounts that
 panel without remounting the centre — the composition stage keeps its canvas and zoom.
 
+**Bottom dock sizes (R8, UX-06).** The dock is a grid of timeline, seam and graph editor
+(`Workspace.module.css` `.bottomStack`). The timeline's minimum is three whole layer rows (163 px,
+with a 2 px gap above the timeline scrollbar for SC 2.5.8 spacing) beside the curve editor and two
+(138 px) beside the node graph editor (`data-graph-kind="node"`),
+whose canvas keeps a 200 px floor. The default dock height comes from the window
+(`defaultBottomHeight` in `useWorkspaceLayout.ts`): 372 px up to a 720 px window, then growing 1 : 1
+to 401 px. A saved layout keeps its own sizes; **View → Reset panel layout** returns to these
+defaults. `unit/workspace-layout-defaults` reads the CSS to keep the two in step.
+
+**Build output.** Besides the app, `vite build` writes the third-party licence texts and the notices
+index into `dist/licenses/` (`apps/motionforge/vite-plugins/licenceNotices.ts`, BUG-73); the dev
+server serves the same files. About links to `licenses/THIRD_PARTY_NOTICES.txt`.
+
 **Every visible control performs a real action.** Verified by an e2e test that clicks the
 theme toggle, zoom controls, rail navigation and save button and asserts observable effects,
 plus a test asserting that controls which should be disabled (Save with no project) actually are.

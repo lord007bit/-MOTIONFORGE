@@ -19,3 +19,6 @@ corepack pnpm run verify     # typecheck, unit/integration tests, layer lint, bu
 ```
 
 Requirements: Node 20 (see `motionforge/.nvmrc`), corepack, and a Chromium-based browser with WebGPU.
+Step-by-step setup from GitHub to a running app, and running the performance harness on a real GPU:
+[`motionforge/docs/SETUP_AND_GPU_PERFORMANCE_GUIDE.md`](motionforge/docs/SETUP_AND_GPU_PERFORMANCE_GUIDE.md).
+Licence status and choices: [`motionforge/docs/LICENSE_GUIDE.md`](motionforge/docs/LICENSE_GUIDE.md).

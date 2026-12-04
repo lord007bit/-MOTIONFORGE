@@ -9,7 +9,12 @@ These numbers describe this harness on this machine. They are not hardware GPU p
 ```sh
 cd motionforge
 corepack pnpm run perf:profile
+corepack pnpm run perf:profile:hardware -- --chrome --headed   # on this machine's GPU (D11)
 ```
+
+The hardware variant (`MF_PERF_ADAPTER=hardware`, set by `tools/perf/run-hardware.mjs`) drops the
+SwiftShader flags, adds `--enable-unsafe-webgpu` (plus Vulkan on Linux), and fails the browser stage
+if the adapter is software. Walkthrough: [`SETUP_AND_GPU_PERFORMANCE_GUIDE.md`](../SETUP_AND_GPU_PERFORMANCE_GUIDE.md).
 
 The command runs three steps. Output goes to `test-results/perf/` (ignored by git):
 

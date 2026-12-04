@@ -5,6 +5,8 @@
  *
  * - UX-06: with the default layout the graph editor took the bottom dock and the timeline showed
  *   its transport, ruler and markers but not one whole layer row, at 1024 × 768 and at 1600 × 1000.
+ *   Now all three rows of the sample show beside the curve editor at every size, and beside the
+ *   node graph editor wherever the window has room for both (from 749 px tall).
  * - UX-07 / BUG-69: a notice covers part of the viewport. It fades after a few seconds, which is a
  *   time limit (SC 2.2.1) that could be neither turned off nor extended.
  * - UX-11: with nothing selected the inspector said "Composition" twice in a row: the identity
@@ -26,23 +28,43 @@ async function openSample(page: Page, size: { width: number; height: number }): 
   await expect(page.getByTestId('timeline').locator('[data-layer-id]')).toHaveCount(3);
 }
 
-for (const size of [{ width: 1600, height: 1000 }, { width: 1024, height: 768 }]) {
-  test(`UX-06: two whole layer rows show in the timeline with the graph open, and the rest scroll into view (${String(size.width)}×${String(size.height)}) [R8]`, async ({ page }) => {
-    await openSample(page, size);
-    const tracks = page.getByTestId('timeline').locator('[data-layer-id]');
-    await expect(tracks).toHaveCount(3);
-    await expect(page.locator('[data-graph]'), 'the graph editor is open by default').toHaveAttribute('data-graph', 'open');
-    // Hit-test the middle of a row's header and its bottom edge: something else on top (the graph,
-    // the scrollbar) or a clipped dock fails this; layout boxes alone would not.
-    const fullyShown = (i: number) => tracks.nth(i).evaluate((el) => {
+/**
+ * Hit-test a layer row at the middle of its header and on its last pixel row (the hairline): the
+ * graph or the scrollbar on top, or a track list that clips the row by even a pixel, fails this —
+ * layout boxes alone would not (a 134 px timeline clipped the second row by 2 px and a probe at
+ * +22 px missed it).
+ */
+async function wholeRows(page: Page): Promise<number> {
+  const tracks = page.getByTestId('timeline').locator('[data-layer-id]');
+  let whole = 0;
+  for (let i = 0; i < await tracks.count(); i++) {
+    const shown = await tracks.nth(i).evaluate((el) => {
       const r = el.getBoundingClientRect();
       const probe = (y: number) => { const hit = document.elementFromPoint(r.left + 40, y); return hit !== null && el.contains(hit); };
-      return { middle: probe(r.top + 12), bottom: probe(r.top + 22) };
+      return probe(r.top + 12) && probe(r.top + 24);
     });
-    for (let i = 0; i < 2; i++) expect(await fullyShown(i), `layer row ${String(i + 1)} is fully on screen`).toEqual({ middle: true, bottom: true });
-    // The third is one scroll of the track list away, not clipped out of reach.
-    await tracks.nth(2).scrollIntoViewIfNeeded();
-    expect(await fullyShown(2), 'layer row 3 scrolls fully into view').toEqual({ middle: true, bottom: true });
+    if (!shown) break;
+    whole += 1;
+  }
+  return whole;
+}
+
+/** Give the first layer a node graph, so the node graph editor takes the graph slot. */
+async function openNodeGraph(page: Page): Promise<number> {
+  await page.getByRole('button', { name: 'Layers panel', exact: true }).click();
+  await page.getByRole('grid', { name: 'Composition layers' }).getByRole('row').first().click();
+  await page.getByRole('button', { name: 'Add node graph' }).click();
+  const canvas = page.getByRole('application', { name: /Node graph canvas/ });
+  await expect(canvas).toBeVisible();
+  return (await canvas.boundingBox())?.height ?? 0;
+}
+
+for (const size of [{ width: 1600, height: 1000 }, { width: 1024, height: 768 }, { width: 1280, height: 720 }]) {
+  test(`UX-06: every layer row of the sample shows whole in the timeline beside the curve editor (${String(size.width)}×${String(size.height)}) [R8]`, async ({ page }) => {
+    await openSample(page, size);
+    await expect(page.getByTestId('timeline').locator('[data-layer-id]')).toHaveCount(3);
+    await expect(page.locator('[data-graph]'), 'the graph editor is open by default').toHaveAttribute('data-graph', 'open');
+    expect(await wholeRows(page), 'whole layer rows on screen').toBe(3);
     // The height the timeline gains comes out of the docks above it: the longest of them, the
     // export form, must still scroll its action into view and be able to press it.
     await page.getByRole('button', { name: 'Export media', exact: true }).click();
@@ -54,6 +76,19 @@ for (const size of [{ width: 1600, height: 1000 }, { width: 1024, height: 768 }]
       return hit !== null && el.contains(hit);
     });
     expect(reachable, 'Start export scrolls into view and is not covered').toBe(true);
+  });
+}
+
+
+for (const size of [{ width: 1600, height: 1000 }, { width: 1024, height: 768 }, { width: 1280, height: 720 }]) {
+  const roomy = size.height >= 749;
+  test(`UX-06: beside the node graph editor the canvas keeps 200 px and the timeline shows ${roomy ? 'every row' : 'two whole rows'} (${String(size.width)}×${String(size.height)}) [R8]`, async ({ page }) => {
+    await openSample(page, size);
+    const canvasHeight = await openNodeGraph(page);
+    expect(canvasHeight, 'the node graph canvas keeps its 200 px floor').toBeGreaterThanOrEqual(200);
+    // At 720 px the window has no height to spare: the node graph keeps its floor and the timeline
+    // two whole rows, with the third one scroll away. From 749 px the dock grows and all three show.
+    expect(await wholeRows(page), 'whole layer rows on screen').toBe(roomy ? 3 : 2);
   });
 }
 

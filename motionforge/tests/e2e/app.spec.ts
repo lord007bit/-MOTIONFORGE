@@ -271,13 +271,32 @@ test.describe('shell interaction', () => {
     await expect(dialog).toBeHidden();
   });
 
-  test('shows the about dialog with an honest stage statement', async ({ page }) => {
+  /**
+   * BUG-73 (R8): this test used to require "Stage 1" and "later stages", so it pinned a statement
+   * that had been false since Stage 2. It now checks the dialog is current and that the licence
+   * texts the build must carry are linked and served.
+   */
+  test('the about dialog is current and links the third-party licences the build serves', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'Help' }).click();
     await page.getByRole('menuitem', { name: 'About MOTIONFORGE' }).click();
     const dialog = page.getByRole('dialog', { name: 'About MOTIONFORGE' });
-    await expect(dialog).toContainText('Stage 1');
-    await expect(dialog).toContainText('later stages');
+    await expect(dialog).toContainText('1.0.0-rc.1');
+    await expect(dialog).not.toContainText('Stage 1');
+    await expect(dialog).not.toContainText('not present yet');
+    const link = dialog.getByRole('link', { name: 'Third-party licences' });
+    const href = await link.getAttribute('href');
+    const index = await page.request.get(new URL(href ?? '', page.url()).toString());
+    expect(index.status()).toBe(200);
+    const text = await index.text();
+    expect(text).toContain('# Third-party notices');
+    const files = [...text.matchAll(/`licenses\/([\w.-]+)`/g)].map((m) => m[1]);
+    expect(files.length).toBeGreaterThanOrEqual(10);
+    for (const f of files) {
+      const r = await page.request.get(new URL(`licenses/${f}`, page.url()).toString());
+      expect(r.status(), f).toBe(200);
+      expect((await r.text()).length, f).toBeGreaterThan(400);
+    }
   });
 
   test('rename validation rejects an empty name', async ({ page }) => {

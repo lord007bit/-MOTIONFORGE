@@ -195,8 +195,15 @@ test.describe('R5 effects: glow, gradient ramp, fill, tint', () => {
     // halfway along the top edge t = 51200 / 134800 = 0.380 → 166.
     const points = [[0.5, 0.5], [319.5, 179.5], [160, 90], [160, 0.5], [80, 135]] as const;
     const got = await sample(page, points);
+    // `sample` reads canvas pixel px = round(x·k). The frame is rendered at composition size and
+    // scaled up to the canvas, so that pixel shows composition texel floor((px + ½) / k), centred
+    // ½ further on. Compare against the ramp there: at a fit zoom that is not a whole number (150 %
+    // once the R8 dock grows with a 1000 px window) the pixel nearest (0.5, 0.5) shows texel 1, and
+    // the sRGB curve is steep enough near black for that to move the value from 6 to 17.
+    const k = await page.locator('canvas[data-render-status]').evaluate((c) => (c as HTMLCanvasElement).width / 320);
+    const at = (u: number, max: number) => Math.min(max - 1, Math.floor((Math.min(max * k - 1, Math.round(u * k)) + 0.5) / k)) + 0.5;
     points.forEach(([x, y], i) => {
-      const v = encode8(rampT(x, y));
+      const v = encode8(rampT(at(x, 320), at(y, 180)));
       expect(near(got[i]!, [v, v, v], 3), `linear ramp at (${String(x)}, ${String(y)}): ${String(got[i])} vs ${String(v)}`).toBe(true);
     });
     expect(encode8(rampT(160, 90))).toBe(188);

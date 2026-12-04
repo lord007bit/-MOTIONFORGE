@@ -45,12 +45,16 @@ const STORAGE_KEY = 'mf.workspace.layout.v1';
 /**
  * The bottom dock's row geometry, as CSS sees it.
  *
- * `Workspace.module.css` declares `minmax(134px, 1fr) 1px minmax(140px, var(--graph-h))` (134 px since
- * R8, UX-06: the transport, ruler, marker strip and scrollbar, 84 px, plus two 25 px layer rows). These are
- * exported so a unit test can check that `DEFAULT_LAYOUT.bottomHeight` is large enough to hold them
- * *plus* `graphHeight` — a check that used to be an e2e failure about a 173 px canvas.
+ * `Workspace.module.css` declares `minmax(163px, 1fr) 1px minmax(140px, var(--graph-h))` beside the
+ * curve editor and `minmax(138px, 1fr) …` beside the node graph editor. **R8 (UX-06):** 163 px is the
+ * timeline with three whole layer rows, measured: transport 32, ruler 24, marker strip 18, scrollbar
+ * 12 plus a 2 px gap above it (axe's SC 2.5.8 spacing, `Timeline.module.css` `.tracks`), and 25 px
+ * per row. 138 px is two rows; beside the node graph the canvas's 200 px floor comes
+ * first and the dock grows with the window (`defaultBottomHeight`) to fit the third. These are
+ * exported so a unit test can check the defaults against them, a check that used to be an e2e
+ * failure about a 173 px canvas.
  */
-export const LOGICAL_MIN = Object.freeze({ timeline: 134, seam: 1 });
+export const LOGICAL_MIN = Object.freeze({ timeline: 163, timelineBesideNodeGraph: 138, seam: 1 });
 
 export const LEFT_MIN = 200;
 export const RIGHT_MIN = 240;
@@ -84,15 +88,19 @@ const BOTTOM_MAX_FRACTION = 0.6;
  * arithmetic is now checked in `useWorkspaceLayout`'s test rather than discovered by a canvas
  * measuring 173.
  *
- * The dock is therefore 372 px. Until R8 it held a 275 px graph and a 96 px timeline, which shows the
- * transport and ruler but not one whole layer row (UX-06). **R8 keeps the 372 px dock and splits it
- * differently: a 134 px timeline (two whole layer rows; the track list scrolls for more) and a
- * 237 px graph row, whose canvas (the row less its ~30 px header) is about 207 px, above the node
- * editor's 200 px.** Two larger docks were tried and rejected on measurement:
- * - 380 px with a 176 px timeline (three rows): CSS shrank the graph to a 173 px canvas, and
- *   `e2e/node-graph` failed.
- * - 422 px with a 245 px graph: at the default 1280 × 720 window the centre lost 50 px. The 3D
- *   canvas fell to 80 px, and nine CI specs failed, including viewport clicks and pixel counts.
+ * The dock is therefore 372 px at a 720 px window. Until R8 it held a 275 px graph and a 96 px
+ * timeline, which shows the transport and ruler but not one whole layer row (UX-06). R8 measured
+ * three dead ends before the fix:
+ * - a 380 px dock with a 176 px timeline: CSS shrank the graph to a 173 px canvas (`e2e/node-graph`);
+ * - a fixed 422 px dock: at 1280 × 720 the centre lost 50 px, the 3D canvas fell to 80 px and nine
+ *   CI specs failed;
+ * - a 134 px timeline: two rows, the second clipped by 2 px.
+ *
+ * **The fix:** beside the curve editor the timeline's minimum is three rows (163 px) and the curve
+ * graph takes the rest (208 px at 372). Beside the node graph editor the canvas keeps its 200 px
+ * first. The default dock grows with the window above 720 px, by no more than the window grew and
+ * by at most 29 px, so the node graph mode also shows three rows from 749 px
+ * (`defaultBottomHeight`).
  *
  * The audit's complaint was a *340 px dock holding 476 px of content* — the
 , not that the dock was tall. Splitting the dock between a
@@ -112,16 +120,36 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/** The window height at which the default dock is 372 px: Playwright's default and a common laptop. */
+const DOCK_BASE_WINDOW = 720;
+
+/**
+ * The default bottom dock for a window `windowHeight` px tall (R8, UX-06).
+ *
+ * 372 px up to a 720 px window, so the centre there is exactly what it was before R8. Above that the
+ * dock takes the window's extra height, one for one, until it holds three timeline rows beside a full
+ * node graph (163 + 1 + 237 = 401 px); everything above goes to the viewport.
+ */
+export function defaultBottomHeight(windowHeight: number): number {
+  const full = LOGICAL_MIN.timeline + LOGICAL_MIN.seam + DEFAULT_LAYOUT.graphHeight;
+  return clamp(DEFAULT_LAYOUT.bottomHeight + Math.round(windowHeight - DOCK_BASE_WINDOW), DEFAULT_LAYOUT.bottomHeight, full);
+}
+
+/** The layout a first-run user gets in a window `windowHeight` px tall. */
+export function defaultLayout(windowHeight: number): WorkspaceLayout {
+  return { ...DEFAULT_LAYOUT, bottomHeight: defaultBottomHeight(windowHeight) };
+}
+
 function read(windowWidth: number, windowHeight: number): WorkspaceLayout {
   if (typeof window === 'undefined') return DEFAULT_LAYOUT;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_LAYOUT;
+    if (!raw) return defaultLayout(windowHeight);
     const parsed = JSON.parse(raw) as Partial<WorkspaceLayout>;
     return {
       leftWidth: clampNum(parsed.leftWidth, DEFAULT_LAYOUT.leftWidth, LEFT_MIN, windowWidth * LEFT_MAX_FRACTION),
       rightWidth: clampNum(parsed.rightWidth, DEFAULT_LAYOUT.rightWidth, RIGHT_MIN, windowWidth * RIGHT_MAX_FRACTION),
-      bottomHeight: clampNum(parsed.bottomHeight, DEFAULT_LAYOUT.bottomHeight, BOTTOM_MIN, windowHeight * BOTTOM_MAX_FRACTION),
+      bottomHeight: clampNum(parsed.bottomHeight, defaultBottomHeight(windowHeight), BOTTOM_MIN, windowHeight * BOTTOM_MAX_FRACTION),
       graphHeight: clampNum(parsed.graphHeight, DEFAULT_LAYOUT.graphHeight, GRAPH_MIN, GRAPH_MAX),
       leftOpen: parsed.leftOpen !== false,
       rightOpen: parsed.rightOpen !== false,
@@ -130,7 +158,7 @@ function read(windowWidth: number, windowHeight: number): WorkspaceLayout {
   } catch {
     // A corrupt record is not worth a crash: fall back to the defaults, which is what a fresh
     // install gets anyway.
-    return DEFAULT_LAYOUT;
+    return defaultLayout(windowHeight);
   }
 }
 
@@ -290,7 +318,7 @@ export function useWorkspaceLayout(): UseWorkspaceLayoutResult {
   const toggleLeft = useCallback(() => { setLayout((p) => ({ ...p, leftOpen: !p.leftOpen })); }, []);
   const toggleRight = useCallback(() => { setLayout((p) => ({ ...p, rightOpen: !p.rightOpen })); }, []);
   const toggleBottom = useCallback(() => { setLayout((p) => ({ ...p, bottomOpen: !p.bottomOpen })); }, []);
-  const reset = useCallback(() => { setLayout(DEFAULT_LAYOUT); }, []);
+  const reset = useCallback(() => { setLayout(defaultLayout(window.innerHeight)); }, []);
 
   return {
     layout, bounds, compact, openDrawer, closeDrawers,

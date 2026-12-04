@@ -6,6 +6,8 @@ works today" and "Known limitations").
 
 ## Before you start
 
+- **Running it yourself**: [`SETUP_AND_GPU_PERFORMANCE_GUIDE.md`](SETUP_AND_GPU_PERFORMANCE_GUIDE.md)
+  covers installing, launching and checking WebGPU.
 - **Use a desktop Chromium browser with WebGPU** (Chrome or Edge, current release). MotionForge
   has no fallback renderer: without WebGPU the viewport says "GPU unavailable", gives the reason,
   and nothing draws. Firefox and Safari are not supported.
@@ -31,7 +33,8 @@ graph editor; `Mod` is Ctrl, or ⌘ on a Mac). **View → Reset panel layout** r
 sizes. Drag a splitter to resize a panel, or focus it and use the arrow keys.
 
 The **command palette** (`F1`) runs any command by name, and **Help → Keyboard shortcuts**
-(`Shift+?`) lists every shortcut by panel.
+(`Shift+?`) lists every shortcut by panel. **Help → About MOTIONFORGE** shows the version and links
+the licences of the open-source software and fonts MotionForge includes.
 
 On a narrow window (down to 320 CSS px) the side panels become drawers, opened from the tool
 rail and closed with Escape; everything stays reachable.

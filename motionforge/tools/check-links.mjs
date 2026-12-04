@@ -23,6 +23,12 @@ const STRICT = [
   'motionforge/docs/adr',
   'motionforge/docs/archive/root-history/README.md',
   'motionforge/tools/probes/README.md',
+  'motionforge/THIRD_PARTY_NOTICES.md',
+  'motionforge/CHANGELOG.md',
+  'motionforge/docs/USER_GUIDE.md',
+  'motionforge/docs/SETUP_AND_GPU_PERFORMANCE_GUIDE.md',
+  'motionforge/docs/LICENSE_GUIDE.md',
+  'motionforge/licenses/README.md',
 ];
 const all = process.argv.includes('--all');
 

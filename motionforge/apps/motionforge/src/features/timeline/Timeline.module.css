@@ -180,8 +180,11 @@
 }
 
 /* --- tracks -------------------------------------------------------- */
-/* Below the 24px ruler and the 18px work-area / marker strip (R4.5). */
-.tracks { overflow: hidden auto; position: absolute; inset: 42px 0 12px 0; }
+/* Below the 24px ruler and the 18px work-area / marker strip (R4.5). The bottom inset is the 12 px
+   scrollbar plus a 2 px gap: with the rows filling the list exactly (UX-06, R8), the last layer bar
+   sat 5 px above the scrollbar, and axe's SC 2.5.8 spacing check wants 6 (a 24 px circle on the
+   12 px bar). Keep 14 in step with LOGICAL_MIN (useWorkspaceLayout.ts). */
+.tracks { overflow: hidden auto; position: absolute; inset: 42px 0 14px 0; }
 /* Marquee key selection (R4.6): drawn over the lanes while the pointer is held on an empty lane. */
 .marquee {
   position: absolute; z-index: 3; pointer-events: none;

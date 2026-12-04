@@ -196,16 +196,18 @@ export function AboutDialog({ open, onClose, version }: { readonly open: boolean
       onClose={onClose}
       footer={<Button variant="primary" onClick={onClose}>Close</Button>}
     >
-      <p className={styles['aboutLead']}>Motion graphics and visual effects production environment.</p>
+      {/* BUG-73 (R8): this dialog said "Stage 1 — application foundation" and that animation,
+          effects, text, audio and 3D were "not present yet", eight stages after they shipped. */}
+      <p className={styles['aboutLead']}>Motion graphics, compositing and 3D in the browser, rendered with WebGPU.</p>
       <dl className={styles['chords']}>
-        <div className={styles['chordRow']}><dt>Build</dt><dd className="mf-mono">{version}</dd></div>
-        <div className={styles['chordRow']}><dt>Stage</dt><dd>Stage 1 — application foundation</dd></div>
-        <div className={styles['chordRow']}><dt>Storage</dt><dd>Local only. Nothing is uploaded.</dd></div>
+        <div className={styles['chordRow']}><dt>Version</dt><dd className="mf-mono">{version}</dd></div>
+        <div className={styles['chordRow']}><dt>Renderer</dt><dd>WebGPU, desktop Chrome or Edge</dd></div>
+        <div className={styles['chordRow']}><dt>Storage</dt><dd>In this browser. Nothing is uploaded.</dd></div>
       </dl>
       <p className={styles['footnote']}>
-        This build implements the foundation: document model, persistence, shell and design system.
-        Timeline animation, compositing, effects, typography, particles, audio and 3D are later stages
-        and are not present yet.
+        MOTIONFORGE includes open-source software and fonts: React, three.js, the Draco and
+        meshoptimizer decoders, HarfBuzz and the Noto fonts.{' '}
+        <a href="licenses/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener noreferrer">Third-party licences</a>
       </p>
     </Dialog>
   );

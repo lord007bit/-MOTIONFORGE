@@ -2119,6 +2119,7 @@ export function App({ boot, theme, onThemeChange }: AppProps) {
               <div
                 className={workspace['bottomStack']}
                 data-graph={showGraph ? 'open' : 'closed'}
+                data-graph-kind={selectedGraph ? 'node' : 'curves'}
                 style={{
                   ['--graph-h' as string]: `${String(layout.graphHeight)}px`,
                   ['--bottom-h' as string]: `${String(layout.bottomHeight)}px`,
